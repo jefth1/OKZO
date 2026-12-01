@@ -309,6 +309,55 @@ class VistasTest {
             falta.complete(sp.getContent().getLayoutBounds().getHeight() - sp.getViewportBounds().getHeight());
         });
         assertTrue(falta.get(5, TimeUnit.SECONDS) <= 1, "La apertura cabe sin desplazar");
+
+        // 6) Otra ventana abre el turno mientras se muestra la apertura: se continúa en ese turno
+        CompletableFuture<Integer> capasTrasAbrir = new CompletableFuture<>();
+        capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8f-caja-turno-abierto-fuera", raiz -> {
+            Contenedor.turnos().abrir(50_000); // "la otra ventana"
+            // La apertura se muestra en el siguiente turno de JavaFX (Platform.runLater en initialize)
+            Platform.runLater(() -> {
+                try {
+                    javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                    capas.applyCss();
+                    TextField fondo = (TextField) capas.getChildren().get(1).lookupAll(".text-field").iterator().next();
+                    fondo.setText("300");
+                    fondo.fireEvent(new javafx.event.ActionEvent());
+                    capasTrasAbrir.complete(capas.getChildren().size());
+                } catch (Throwable falla) {
+                    capasTrasAbrir.completeExceptionally(falla);
+                }
+            });
+        });
+        assertEquals(1, capasTrasAbrir.get(5, TimeUnit.SECONDS), "La apertura se cerró y se sigue en el turno existente");
+
+        // 7) El turno se cierra mientras se captura un peso: se cierra el peso, se ofrece la apertura, el código queda
+        capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8g-caja-turno-cerrado-en-peso", raiz -> {
+            escanear(raiz, "7509");
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            var resumen = Contenedor.turnos().resumen();
+            Contenedor.turnos().cerrar(resumen.turnoId(), resumen.esperadoCentavos(), resumen.esperadoCentavos());
+            TextField peso = (TextField) capas.getChildren().get(1).lookupAll(".text-field").iterator().next();
+            peso.setText("0.500");
+            peso.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(2, capas.getChildren().size());
+            assertEquals("Abrir caja", ((javafx.scene.control.Label) capas.getChildren().get(1).lookup(".dialogo-titulo")).getText());
+            assertEquals("7509", ((TextField) raiz.lookup("#campoCodigo")).getText(), "El código se conserva");
+        });
+
+        // 8) La contraseña del jefe se borra al cancelar, aunque la pantalla registre su propio alCerrar
+        capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8h-autorizacion-cancelada", raiz -> {
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            var autorizacion = new com.pos.modulos.trabajador.dialogos.AutorizacionDialogo(
+                    com.pos.core.service.AuthService.Autorizacion.Operacion.CANCELAR_VENTA, "Prueba");
+            autorizacion.alCerrar(() -> { }).mostrar(capas, a2 -> { });
+            capas.applyCss();
+            javafx.scene.control.PasswordField clave = (javafx.scene.control.PasswordField)
+                    capas.getChildren().get(capas.getChildren().size() - 1).lookup(".password-field");
+            clave.setText("secreta");
+            autorizacion.cerrar();
+            assertEquals("", clave.getText(), "No queda escrita");
+        });
     }
 
     private static void escanear(Parent raiz, String codigo) {

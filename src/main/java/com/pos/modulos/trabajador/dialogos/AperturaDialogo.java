@@ -3,6 +3,7 @@ package com.pos.modulos.trabajador.dialogos;
 import com.pos.app.Contenedor;
 import com.pos.app.Navegador;
 import com.pos.core.model.Caja.Turno;
+import com.pos.core.service.TurnoService;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
 import javafx.scene.Node;
@@ -25,7 +26,9 @@ public class AperturaDialogo extends Dialogo<Turno> {
         // Única salida además de abrir la caja (la barra superior queda bloqueada mientras tanto)
         // Si la sesión no se puede cerrar (la venta en curso no se pudo pausar), la apertura sigue aquí
         boton("Cerrar sesión", false, () -> {
-            if (!Navegador.cerrarSesion()) {
+            if (Navegador.cerrarSesion()) {
+                cerrar(); // libera sus listeners de la ventana (la pantalla ya cambió al login)
+            } else {
                 error("No se pudo cerrar sesión: la venta en curso no se pudo guardar. "
                         + "Abre la caja para cobrarla o cancelarla.");
             }
@@ -42,7 +45,12 @@ public class AperturaDialogo extends Dialogo<Turno> {
                 error("Escribe el fondo en pesos, por ejemplo 500 o 500.50.");
                 return;
             }
-            aceptar(Contenedor.turnos().abrir(centavos));
+            try {
+                aceptar(Contenedor.turnos().abrir(centavos));
+            } catch (TurnoService.TurnoYaAbiertoException e) {
+                // Otra ventana lo abrió mientras tanto: se sigue vendiendo en ese turno (no se pide otro fondo)
+                Contenedor.turnos().abierto().ifPresentOrElse(this::aceptar, () -> error(e.getMessage()));
+            }
         });
     }
 

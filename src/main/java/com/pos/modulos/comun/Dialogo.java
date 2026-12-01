@@ -184,6 +184,13 @@ public abstract class Dialogo<T> {
         return this;
     }
 
+    /**
+     * Limpieza del propio diálogo al cerrarse (p. ej. borrar una contraseña). A diferencia de
+     * {@link #alCerrar}, que registra la pantalla que lo abre, este gancho siempre corre.
+     */
+    protected void alCerrarPropio() {
+    }
+
     /** Control que recibe el foco al abrir. */
     protected abstract Node enfoqueInicial();
 
@@ -209,6 +216,7 @@ public abstract class Dialogo<T> {
             deshabilitados.clear();
             capas.getProperties().put(ACTIVO, debajo);
             capas = null;
+            alCerrarPropio();
             alCerrar.run();
             // Si este diálogo estaba encima de otro (p. ej. la autorización sobre Ventas en pausa),
             // el teclado vuelve al de abajo, nunca a la barra superior

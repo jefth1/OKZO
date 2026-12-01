@@ -65,7 +65,7 @@ public class TurnoService {
         long id = bd.enTransaccion(c -> {
             Usuario usuario = permisos.exigirUsuario();
             if (turnos.abierto().isPresent()) {
-                throw new ValidacionException("La caja ya está abierta.");
+                throw new TurnoYaAbiertoException();
             }
             long nuevo = turnos.abrir(usuario.id(), Fechas.marca(reloj), fondoCentavos);
             bitacora.registrar(usuario.id(), Evento.TURNO_ABIERTO, "Fondo inicial " + Dinero.formato(fondoCentavos));
@@ -122,7 +122,6 @@ public class TurnoService {
         return turnos.buscar(turnoId).orElseThrow();
     }
 
-    /** Hubo movimientos entre que el cajero vio el corte y lo confirmó: debe revisarlo otra vez. */
     /** No hay turno abierto (p. ej. otra ventana hizo el corte): la pantalla puede ofrecer la apertura. */
     public static class SinTurnoException extends ValidacionException {
 
@@ -131,6 +130,15 @@ public class TurnoService {
         }
     }
 
+    /** Otra ventana abrió el turno mientras se mostraba la apertura: se continúa en ese turno. */
+    public static class TurnoYaAbiertoException extends ValidacionException {
+
+        public TurnoYaAbiertoException() {
+            super("La caja ya está abierta.");
+        }
+    }
+
+    /** Hubo movimientos entre que el cajero vio el corte y lo confirmó: debe revisarlo otra vez. */
     public static class CorteDesactualizadoException extends ValidacionException {
 
         public CorteDesactualizadoException() {

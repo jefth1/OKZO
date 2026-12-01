@@ -160,8 +160,9 @@ public class CajaController {
     private void escanear() {
         String codigo = campoCodigo.getText();
         intentar(() -> {
-            agregarOPedirPeso(Contenedor.catalogo().porCodigo(codigo));
-            campoCodigo.clear(); // solo si se agregó (o se pidió el peso): ante un rechazo, el código se queda
+            // El código se borra solo cuando el producto quedó en el ticket (en granel, al aplicar el peso):
+            // ante un rechazo o si se cancela el peso, el código se queda para reintentar
+            agregarOPedirPeso(Contenedor.catalogo().porCodigo(codigo), campoCodigo::clear);
         });
         campoCodigo.selectAll(); // si hubo error, el código queda seleccionado para reintentar
     }
@@ -171,15 +172,24 @@ public class CajaController {
      *
      * @throws ValidacionException si no se puede agregar (quien llama decide cómo avisar)
      */
-    private void agregarOPedirPeso(Producto p) {
+    private void agregarOPedirPeso(Producto p, Runnable trasAgregar) {
         if (p.esGranel()) {
             if (ticket.vacio()) {
                 Contenedor.turnos().exigirAbierto(); // sin turno no tiene caso pedir el peso
             }
-            mostrar(new CantidadDialogo(p.nombre(), Unidad.KG, p.precioCentavos(), 0, gramos -> agregarDirecto(p, gramos)),
-                    gramos -> { });
+            mostrar(new CantidadDialogo(p.nombre(), Unidad.KG, p.precioCentavos(), 0, gramos -> {
+                try {
+                    agregarDirecto(p, gramos);
+                    trasAgregar.run();
+                } catch (TurnoService.SinTurnoException e) {
+                    // Otra ventana hizo el corte durante la captura: el diálogo se cierra y se ofrece la apertura
+                    aperturaPendiente = ticket.vacio();
+                    throw e;
+                }
+            }), gramos -> { });
         } else {
             agregarDirecto(p, Unidad.MIL);
+            trasAgregar.run();
         }
     }
 
@@ -231,7 +241,7 @@ public class CajaController {
 
     @FXML
     private void buscar() {
-        mostrar(new BusquedaDialogo(), p -> intentar(() -> agregarOPedirPeso(p)));
+        mostrar(new BusquedaDialogo(), p -> intentar(() -> agregarOPedirPeso(p, () -> { })));
     }
 
     private void moverSeleccion(int paso) {
@@ -343,6 +353,9 @@ public class CajaController {
                 + Dinero.formato(v.cambioCentavos())));
     }
 
+    /** Un diálogo se cerró porque ya no hay turno: al quedar libre la pantalla, se ofrece la apertura. */
+    private boolean aperturaPendiente;
+
     private void abrirCaja() {
         mostrar(new AperturaDialogo(), turno -> aviso.setText("Caja abierta con fondo de "
                 + Dinero.formato(turno.fondoCentavos()) + "."));
@@ -367,11 +380,15 @@ public class CajaController {
         // su propio botón "Cerrar sesión".
         raiz.getTop().setDisable(true);
         dialogo.alCerrar(() -> {
-            if (capas.getChildren().size() == 1) {
-                raiz.getTop().setDisable(false);
-            }
             refrescar();
             enfocarEscaneo();
+            if (capas.getChildren().size() == 1) {
+                raiz.getTop().setDisable(false);
+                if (aperturaPendiente) {
+                    aperturaPendiente = false;
+                    abrirCaja();
+                }
+            }
         }).alAviso(this::error).mostrar(capas, alAceptar);
     }
 

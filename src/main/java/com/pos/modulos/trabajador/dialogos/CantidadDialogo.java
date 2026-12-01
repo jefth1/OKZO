@@ -2,6 +2,7 @@ package com.pos.modulos.trabajador.dialogos;
 
 import com.pos.core.model.Unidad;
 import com.pos.core.service.ValidacionException;
+import com.pos.core.service.TurnoService;
 import com.pos.core.service.VentaService;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
@@ -60,8 +61,8 @@ public class CantidadDialogo extends Dialogo<Long> {
             limpiarError();
             aplicar.accept(cantidad);
             aceptar(cantidad);
-        } catch (VentaService.TomaPerdidaException e) {
-            cerrarConAviso(e.getMessage()); // ya no hay venta que corregir aquí
+        } catch (VentaService.TomaPerdidaException | TurnoService.SinTurnoException e) {
+            cerrarConAviso(e.getMessage()); // ya no hay venta (o turno) en que aplicar el cambio
         } catch (ValidacionException e) {
             error(e.getMessage()); // corregible: se queda abierto con lo capturado
             campo.selectAll();

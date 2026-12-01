@@ -1,13 +1,13 @@
 package com.pos.modulos.trabajador.dialogos;
 
 import com.pos.app.Contenedor;
-import com.pos.core.service.DevolucionService;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.model.Caja.LineaVendida;
 import com.pos.core.model.Caja.VentaDetalle;
 import com.pos.core.service.AuthService.Autorizacion.Operacion;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import javafx.scene.Node;
@@ -126,9 +126,16 @@ public class DevolucionDialogo extends Dialogo<String> {
             return;
         }
         long folioVenta = venta.folio();
-        intentar(() -> {
+        long importe;
+        try {
+            limpiarError();
             // El jefe ve qué autoriza: productos, cantidades e importe (mismo cálculo que el servicio)
-            long importe = Contenedor.devoluciones().calcularReembolso(folioVenta, elegidas);
+            importe = Contenedor.devoluciones().calcularReembolso(folioVenta, elegidas);
+        } catch (ValidacionException e) {
+            recargar(e.getMessage()); // p. ej. otra ventana devolvió parte: se muestran cifras al día
+            return;
+        }
+        {
             StringBuilder resumen = new StringBuilder("Devolución del folio " + folioVenta + ":");
             for (LineaVendida l : venta.lineas()) {
                 Long cantidad = elegidas.get(l.lineaId());
@@ -143,18 +150,48 @@ public class DevolucionDialogo extends Dialogo<String> {
                             limpiarError();
                             aceptar(avisoReembolso(folioVenta,
                                     Contenedor.devoluciones().devolver(folioVenta, elegidas, importe, autorizacion)));
-                        } catch (DevolucionService.ReembolsoDesactualizadoException ex) {
-                            // Lo disponible cambió: se recarga la venta para que se capture sobre cifras al día
-                            intentar(() -> {
-                                venta = Contenedor.devoluciones().buscar(folioVenta);
-                                mostrarLineas();
-                            });
-                            error(ex.getMessage());
                         } catch (ValidacionException ex) {
-                            error(ex.getMessage());
+                            // Importe o disponible cambiaron mientras el jefe revisaba: cifras al día y a corregir
+                            recargar(ex.getMessage());
                         }
                     });
-        });
+        }
+    }
+
+    /**
+     * Vuelve a leer la venta (lo ya devuelto pudo cambiar en otra ventana) conservando lo capturado, y
+     * señala la primera cantidad que ya no cabe.
+     */
+    private void recargar(String motivo) {
+        Map<Long, String> escritas = new HashMap<>();
+        cantidades.forEach((linea, campo) -> escritas.put(linea.lineaId(), campo.getText()));
+        try {
+            venta = Contenedor.devoluciones().buscar(venta.folio());
+        } catch (ValidacionException e) {
+            error(e.getMessage());
+            return;
+        }
+        mostrarLineas();
+        TextField aCorregir = null;
+        for (Map.Entry<LineaVendida, TextField> e : cantidades.entrySet()) {
+            String texto = escritas.get(e.getKey().lineaId());
+            if (texto == null || texto.isBlank() || e.getValue().isDisabled()) {
+                continue;
+            }
+            e.getValue().setText(texto);
+            try {
+                if (aCorregir == null && e.getKey().unidad().leer(texto.trim()) > e.getKey().cantidadDisponible()) {
+                    aCorregir = e.getValue();
+                }
+            } catch (IllegalArgumentException ex) {
+                // formato inválido: lo señala la validación normal al volver a presionar Devolver
+            }
+        }
+        if (aCorregir != null) {
+            senalar(aCorregir, motivo);
+        } else {
+            error(motivo);
+        }
     }
 
     private void senalar(TextField campo, String texto) {
