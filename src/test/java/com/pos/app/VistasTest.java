@@ -466,21 +466,34 @@ class VistasTest {
                     clave.fireEvent(new javafx.event.ActionEvent());
                     assertEquals(3, capas.getChildren().size(), "Se pide confirmar la exclusión");
                     Parent confirmacion = (Parent) capas.getChildren().get(2);
-                    assertEquals("Productos ya devueltos",
+                    // Era lo único pedido: no se ofrece "continuar", sino cerrar o corregir
+                    assertEquals("Ya no queda nada que devolver",
                             ((javafx.scene.control.Label) confirmacion.lookup(".dialogo-titulo")).getText());
                     Platform.runLater(() -> {
                         try {
                             Node foco = raiz.getScene().getFocusOwner();
                             assertTrue(foco != null && esDescendiente(foco, confirmacion), "El foco está en la confirmación");
-                            confirmacion.lookupAll(".button").stream().map(n -> (Button) n)
-                                    .filter(b -> b.getText().startsWith("Corregir")).findFirst().orElseThrow().fire();
+                            boton(confirmacion, "Corregir").fire();
                             Platform.runLater(() -> {
                                 try {
                                     var nuevos = new java.util.ArrayList<>(devolucion.lookupAll(".text-field"));
                                     assertEquals(nuevos.get(1), raiz.getScene().getFocusOwner(),
                                             "El foco volvió a la primera cantidad (enfoqueInicial)");
+                                    // Pide otro producto: ahora sí se ofrece continuar sin el agotado
+                                    ((TextField) nuevos.get(1)).setText("1");
                                     devolver.fire();
-                                    assertEquals(3, capas.getChildren().size(), "Devolver vuelve a pedir la confirmación");
+                                    Parent otra = (Parent) capas.getChildren().get(2);
+                                    assertEquals("Productos ya devueltos",
+                                            ((javafx.scene.control.Label) otra.lookup(".dialogo-titulo")).getText());
+                                    boton(otra, "Continuar sin ellos").fire();
+                                    Parent autorizacion = (Parent) capas.getChildren().get(2);
+                                    assertEquals("Autorización del jefe",
+                                            ((javafx.scene.control.Label) autorizacion.lookup(".dialogo-titulo")).getText());
+                                    // El jefe cancela; al volver a Devolver, la exclusión confirmada no se pregunta otra vez
+                                    boton(autorizacion, "Cancelar").fire();
+                                    devolver.fire();
+                                    assertEquals("Autorización del jefe", ((javafx.scene.control.Label)
+                                            capas.getChildren().get(2).lookup(".dialogo-titulo")).getText());
                                     exclusion.complete(null);
                                 } catch (Throwable falla) {
                                     exclusion.completeExceptionally(falla);
@@ -496,6 +509,11 @@ class VistasTest {
             });
         }, 1000, 640);
         exclusion.get(5, TimeUnit.SECONDS);
+    }
+
+    private static Button boton(Parent dentro, String empiezaCon) {
+        return dentro.lookupAll(".button").stream().map(n -> (Button) n)
+                .filter(b -> b.getText().startsWith(empiezaCon)).findFirst().orElseThrow();
     }
 
     private static boolean esDescendiente(Node nodo, Node ancestro) {

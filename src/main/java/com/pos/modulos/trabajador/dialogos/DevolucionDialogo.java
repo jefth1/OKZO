@@ -8,11 +8,11 @@ import com.pos.core.service.AuthService.Autorizacion.Operacion;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.ConfirmacionDialogo;
-import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -34,10 +34,12 @@ public class DevolucionDialogo extends Dialogo<String> {
     /** Cantidad señalada para corregir: ahí vuelve el foco (p. ej. al cerrar la autorización). */
     private TextField aRevisar;
     /**
-     * Productos pedidos que otra ventana ya devolvió por completo. Mientras haya alguno, Devolver pide
-     * confirmar que se continúa sin ellos: nunca se excluyen en silencio.
+     * Renglones pedidos (cantidad positiva) que otra ventana ya devolvió por completo: id de línea → nombre.
+     * Mientras haya alguno, Devolver pide confirmar que se continúa sin ellos: nunca se excluyen en silencio.
      */
-    private final List<String> excluidos = new ArrayList<>();
+    private final Map<Long, String> excluidos = new LinkedHashMap<>();
+    /** Exclusiones ya confirmadas para este folio: no se vuelven a preguntar. */
+    private final Set<Long> confirmados = new HashSet<>();
 
     public DevolucionDialogo() {
         super("Devolución");
@@ -66,6 +68,7 @@ public class DevolucionDialogo extends Dialogo<String> {
         venta = null;
         aRevisar = null;
         excluidos.clear();
+        confirmados.clear();
         lineas.getChildren().clear();
         cantidades.clear();
     }
@@ -142,6 +145,7 @@ public class DevolucionDialogo extends Dialogo<String> {
             error("Escribe cuánto se devuelve de al menos un producto.");
             return;
         }
+        aRevisar = null; // todo validado: si el jefe cancela, el foco vuelve a la primera cantidad
         long folioVenta = venta.folio();
         long importe;
         try {
@@ -180,6 +184,7 @@ public class DevolucionDialogo extends Dialogo<String> {
      * señala la primera cantidad que ya no cabe.
      */
     private void recargar(String motivo) {
+        excluidos.clear();
         Map<Long, String> escritas = new HashMap<>();
         cantidades.forEach((linea, campo) -> escritas.put(linea.lineaId(), campo.getText()));
         try {
@@ -195,14 +200,19 @@ public class DevolucionDialogo extends Dialogo<String> {
             if (texto == null || texto.isBlank()) {
                 continue;
             }
-            e.getValue().setText(texto);
             if (e.getValue().isDisabled()) {
-                // Otra ventana lo devolvió por completo: lo pedido sigue a la vista, marcado, y no se devolverá
-                e.getValue().getStyleClass().add("campo-a-revisar");
-                e.getValue().setTooltip(new javafx.scene.control.Tooltip("Ya devuelto por completo"));
-                excluidos.add(e.getKey().nombre());
+                // Otra ventana lo devolvió por completo. Solo cuenta si el cajero lo pidió (cantidad positiva)
+                // y no confirmó ya continuar sin él: queda a la vista, marcado, y se pedirá confirmar.
+                long id = e.getKey().lineaId();
+                if (pedidoPositivo(e.getKey(), texto) && !confirmados.contains(id)) {
+                    e.getValue().setText(texto);
+                    e.getValue().getStyleClass().add("campo-a-revisar");
+                    e.getValue().setTooltip(new javafx.scene.control.Tooltip("Ya devuelto por completo"));
+                    excluidos.put(id, e.getKey().nombre());
+                }
                 continue;
             }
+            e.getValue().setText(texto);
             try {
                 if (aCorregir == null && e.getKey().unidad().leer(texto.trim()) > e.getKey().cantidadDisponible()) {
                     aCorregir = e.getValue();
@@ -221,17 +231,50 @@ public class DevolucionDialogo extends Dialogo<String> {
         }
     }
 
-    /** El cajero confirma que la devolución sigue sin los productos que otra ventana ya devolvió. */
+    /**
+     * El cajero decide qué hacer con los productos que otra ventana ya devolvió: si aún pidió otros,
+     * continuar sin ellos; si no queda nada de lo pedido, cerrar la devolución (o volver a la lista).
+     */
     private void confirmarExclusion() {
-        String productos = String.join(", ", excluidos);
+        String productos = String.join(", ", excluidos.values());
+        if (!quedaAlgoPedido()) {
+            new ConfirmacionDialogo("Ya no queda nada que devolver",
+                    "Otra ventana ya devolvió por completo: " + productos + ". De lo que pediste no queda nada "
+                            + "por devolver. Cierra la devolución, o corrige para elegir otro producto.",
+                    "Cerrar devolución")
+                    .mostrar(capas(), ok -> cerrar());
+            return;
+        }
         new ConfirmacionDialogo("Productos ya devueltos",
                 "Otra ventana ya devolvió por completo: " + productos + ". No se pueden incluir. "
-                        + "Revisa lo que queda en la lista; si continúas, se pedirá la autorización solo por lo demás.",
+                        + "Si continúas, se pedirá la autorización solo por lo demás que escribiste.",
                 "Continuar sin ellos")
                 .mostrar(capas(), ok -> {
+                    // Confirmado para este folio: esos renglones salen de la solicitud y no se vuelve a preguntar
+                    confirmados.addAll(excluidos.keySet());
+                    cantidades.forEach((linea, campo) -> {
+                        if (excluidos.containsKey(linea.lineaId())) {
+                            campo.clear();
+                            campo.getStyleClass().remove("campo-a-revisar");
+                        }
+                    });
                     excluidos.clear();
                     devolver();
                 });
+    }
+
+    /** ¿Queda alguna cantidad escrita en un renglón que aún se puede devolver? (Un formato inválido cuenta.) */
+    private boolean quedaAlgoPedido() {
+        return cantidades.entrySet().stream().anyMatch(e -> !e.getValue().isDisabled()
+                && !e.getValue().getText().isBlank() && pedidoPositivo(e.getKey(), e.getValue().getText()));
+    }
+
+    private static boolean pedidoPositivo(LineaVendida linea, String texto) {
+        try {
+            return linea.unidad().leer(texto.trim()) > 0;
+        } catch (IllegalArgumentException e) {
+            return true; // no se entiende: se trata como pedido (la validación normal lo señalará)
+        }
     }
 
     private void senalar(TextField campo, String texto) {

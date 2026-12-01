@@ -92,8 +92,9 @@
   en ese turno (`TurnoYaAbiertoException`).
 - Devolución: ante cualquier cambio de lo disponible (al calcular o al guardar), se recarga la venta conservando lo
   capturado y se señala la línea a corregir (el foco vuelve a ella al cerrar un diálogo encima). Si un producto pedido
-  ya se devolvió por completo en otra ventana, queda marcado y **se pide confirmar** que se continúa sin él antes de
-  volver a pedir la autorización; nunca se excluye en silencio.
+  (con cantidad positiva) ya se devolvió por completo en otra ventana, queda marcado y **se pide confirmar** que se
+  continúa sin él antes de volver a pedir la autorización; nunca se excluye en silencio. Lo confirmado no se vuelve a
+  preguntar mientras siga el mismo folio. Si de lo pedido no queda nada, se ofrece cerrar la devolución o corregir.
 - Diálogos: `alCerrarPropio()` es la limpieza del propio diálogo (siempre corre); `alCerrar(...)` es de la pantalla
   que lo abre. La contraseña del jefe se borra antes de validarla y en toda salida.
 - Cobro: el texto junto al monto dice qué hará Enter en ese momento (efectivo exacto, agregar a un método o finalizar).
