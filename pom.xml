@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ============================================================
+  Punto de Venta (POS) - JavaFX
+  Archivo de construcción Maven.
+
+  Módulos funcionales del sistema:
+    1. Login
+    2. Panel de trabajador (cajero)
+    3. Panel de administrador
+
+  Ejecutar:   mvn javafx:run
+  Compilar:   mvn clean package
+  ============================================================
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.pos</groupId>
+    <artifactId>punto-de-venta</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <name>Punto de Venta</name>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Java 21 LTS como nivel de lenguaje (el JDK instalado es 25, compatible) -->
+        <maven.compiler.release>21</maven.compiler.release>
+        <!-- JavaFX 21 LTS: ya está en la caché local de Maven -->
+        <javafx.version>21.0.5</javafx.version>
+        <junit.version>5.11.3</junit.version>
+        <!-- Clase de arranque. Se creará en la fase de código: com.pos.app.MainApp -->
+        <main.class>com.pos.app.MainApp</main.class>
+    </properties>
+
+    <dependencies>
+        <!-- Interfaz gráfica: controles + vistas FXML -->
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-controls</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.openjfx</groupId>
+            <artifactId>javafx-fxml</artifactId>
+            <version>${javafx.version}</version>
+        </dependency>
+
+        <!--
+          PENDIENTE (se decide en la fase de diseño):
+            - Driver de base de datos (SQLite / MySQL / PostgreSQL)
+            - Librería de hash de contraseñas (BCrypt)
+            - Impresión de tickets / generación de PDF
+        -->
+
+        <!-- Pruebas unitarias -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
+            </plugin>
+            <!-- Permite lanzar la app con: mvn javafx:run -->
+            <plugin>
+                <groupId>org.openjfx</groupId>
+                <artifactId>javafx-maven-plugin</artifactId>
+                <version>0.0.8</version>
+                <configuration>
+                    <mainClass>${main.class}</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
