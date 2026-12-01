@@ -67,9 +67,16 @@ public class ProductoDAOSQLite implements ProductoDAO {
         return bd.usar(c -> {
             String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 ORDER BY nombre COLLATE NOCASE";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
-                return filtrarPorTexto(lista(ps), texto).stream().limit(limite).toList();
+                return ordenar(filtrarPorTexto(lista(ps), texto)).stream().limit(limite).toList();
             }
         });
+    }
+
+    /** Por nombre sin que mayúsculas ni acentos cambien el orden ("Águila" junto a "aguacate", no al final). */
+    private static List<Producto> ordenar(List<Producto> productos) {
+        return productos.stream()
+                .sorted(java.util.Comparator.comparing((Producto p) -> Textos.normalizar(p.nombre())).thenComparing(Producto::id))
+                .toList();
     }
 
     /** Productos cuyo nombre o código contiene el texto, sin distinguir mayúsculas ni acentos. */
@@ -180,7 +187,7 @@ public class ProductoDAOSQLite implements ProductoDAO {
                     ps.setLong(1, filtro.categoriaId());
                 }
                 // El texto se filtra en Java: sin mayúsculas ni acentos
-                return filtrarPorTexto(lista(ps), filtro.texto());
+                return ordenar(filtrarPorTexto(lista(ps), filtro.texto()));
             }
         });
     }

@@ -51,6 +51,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
     private final Label margen = new Label();
     private final TextField minimo = new TextField();
     private final TextField inicial = new TextField();
+    private final Label ayudaUnidad = new Label();
     private final CheckBox alcohol = new CheckBox("Es bebida alcohólica (Caja no la vende fuera del horario permitido)");
 
     /**
@@ -81,11 +82,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
         kilo.setToggleGroup(unidad);
         Controles.evitarDeseleccion(unidad);
         unidad.selectToggle(actual != null && actual.unidad() == Unidad.KG ? kilo : pieza);
-        Label ayudaUnidad = new Label(unidadFija
-                ? "Ya tiene movimientos de inventario: la unidad no se puede cambiar."
-                : "Revísala bien: después del primer movimiento ya no se puede cambiar.");
-        pieza.setDisable(unidadFija);
-        kilo.setDisable(unidadFija);
+        fijarUnidad(unidadFija);
         unidad.selectedToggleProperty().addListener((o, a, n) -> actualizarEjemplos());
 
         if (actual != null) {
@@ -124,6 +121,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
         rejilla.add(Campos.campo("Proveedor", proveedor, proveedores.isEmpty()
                 ? new Label("Los proveedores se dan de alta en su sección (próximamente).") : null), 1, 1);
         rejilla.add(Campos.campo("Se vende por", chips, ayudaUnidad), 0, 2, 2, 1);
+        ayudaUnidad.setWrapText(true);
         rejilla.add(Campos.campo("Precio de venta", precio), 0, 3);
         rejilla.add(Campos.campo("Costo", costo), 1, 3);
         rejilla.add(margen, 0, 4, 2, 1);
@@ -141,6 +139,15 @@ public class ProductoDialogo extends Dialogo<Producto> {
 
         botonCancelar();
         boton("Guardar  Enter", true, this::guardar);
+    }
+
+    /** Con movimientos o en una venta en pausa, la unidad ya no se puede cambiar. */
+    private void fijarUnidad(boolean fija) {
+        ayudaUnidad.setText(fija
+                ? "Ya tiene movimientos de inventario o está en una venta en pausa: la unidad no se puede cambiar."
+                : "Revísala bien: después del primer movimiento ya no se puede cambiar.");
+        pieza.setDisable(fija);
+        kilo.setDisable(fija);
     }
 
     private static void llenar(ComboBox<Elegible> combo, String ninguna, List<Elegible> opciones, Long elegido) {
@@ -210,6 +217,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
             error(e.getMessage());
             try {
                 original = DatosProducto.de(Contenedor.productos().buscar(actual.id()));
+                fijarUnidad(Contenedor.productos().unidadFija(actual.id()));
             } catch (ValidacionException noExiste) {
                 error(noExiste.getMessage());
             }

@@ -51,6 +51,8 @@ public class InventarioSeccion extends VistaSeccion {
     private final Button anteriores = new Button("Cargar anteriores");
     /** Mostrar el historial de todos los productos aunque haya uno elegido. */
     private boolean historialGeneral;
+    /** Último producto elegido (para distinguir "eligió otro" de "la lista se recargó"). */
+    private Long idElegido;
     /** ¿La última página vino llena? (Entonces puede haber movimientos anteriores.) */
     private boolean hayMas;
 
@@ -83,7 +85,12 @@ public class InventarioSeccion extends VistaSeccion {
         productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
                 p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5));
         productos.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> {
-            historialGeneral = false;
+            // Solo al elegir OTRO producto se vuelve a su historial; una recarga (que vuelve a elegir el
+            // mismo) respeta "ver movimientos de todos"
+            if (n != null && (idElegido == null || idElegido != n.id())) {
+                historialGeneral = false;
+                idElegido = n.id();
+            }
             actualizarBotones();
             recargarHistorial();
         });
