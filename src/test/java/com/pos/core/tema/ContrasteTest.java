@@ -30,6 +30,7 @@ class ContrasteTest {
                 revisar(fallas, nombre, "texto-suave/fondo", p.textoSuave(), p.fondo());
                 revisar(fallas, nombre, "texto-primario/primario", p.textoPrimario(), p.primario());
                 revisar(fallas, nombre, "acento/superficie", p.acento(), p.superficie());
+                revisar(fallas, nombre, "acento/superficie-2 (renglón elegido)", p.acento(), p.superficie2());
                 revisar(fallas, nombre, "error/superficie", estados.error(), p.superficie());
                 revisar(fallas, nombre, "error/fondo", estados.error(), p.fondo());
                 revisar(fallas, nombre, "exito/superficie", estados.exito(), p.superficie());

@@ -74,8 +74,14 @@
 
 ### Comportamiento de la pantalla (sección B)
 - Cantidad y peso se aplican con el diálogo abierto: un error corregible lo deja abierto con lo capturado.
-- Cobro: métodos alcanzables con Tab, botón "Agregar pago", efectivo exacto con **un solo Enter** (monto vacío).
-- Devolución: las cantidades se validan contra lo disponible **antes** de pedir la contraseña del jefe.
+- Cobro: métodos alcanzables con Tab. El botón "Agregar pago" **solo agrega** (se deshabilita con el total
+  cubierto); finaliza "Finalizar venta" o el Enter del campo de monto. Efectivo exacto con **un solo Enter**
+  (monto vacío, sin pagos previos), indicado junto al campo.
+- Devolución: las cantidades se validan contra lo disponible **antes** de pedir la contraseña del jefe, y el jefe ve
+  productos, cantidades e importe (`DevolucionService.calcularReembolso`, sin escribir) antes de autorizar. El aviso
+  al cajero nombra el folio y se borra al empezar la siguiente venta.
+- Apertura de caja: trae su propio "Cerrar sesión"; con cualquier diálogo abierto la barra superior se bloquea.
+- Todo diálogo mide lo que su contenido (máximo 92 % de la pantalla) y desplaza la vista hasta el campo enfocado.
 - Al cerrar sesión, la venta en curso se pausa; si no se puede, la sesión no se cierra y se explica qué hacer.
 
 ## Módulo 3 · Jefe (administrador)

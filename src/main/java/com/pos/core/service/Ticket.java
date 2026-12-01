@@ -176,7 +176,7 @@ public final class Ticket {
             }
         } else {
             if (cantidad <= 0) {
-                throw new ValidacionException("Escribe el peso en kilos, por ejemplo 0.350.");
+                throw new ValidacionException("El peso debe ser mayor que cero, por ejemplo 0.350 kg.");
             }
             if (cantidad > MAX_GRAMOS) {
                 throw new ValidacionException("Máximo " + MAX_GRAMOS / Unidad.MIL + " kg por renglón.");

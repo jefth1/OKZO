@@ -1,6 +1,7 @@
 package com.pos.modulos.trabajador.dialogos;
 
 import com.pos.app.Contenedor;
+import com.pos.app.Navegador;
 import com.pos.core.model.Caja.Turno;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
@@ -21,6 +22,11 @@ public class AperturaDialogo extends Dialogo<Turno> {
         fondo.setPromptText("Fondo inicial, por ejemplo 500");
         fondo.setOnAction(e -> abrir());
         cuerpo.getChildren().addAll(ayuda, fondo);
+        // Única salida además de abrir la caja (la barra superior queda bloqueada mientras tanto)
+        boton("Cerrar sesión", false, () -> {
+            cerrar();
+            Navegador.cerrarSesion();
+        });
         boton("Abrir caja  Enter", true, this::abrir);
     }
 

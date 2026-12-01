@@ -478,6 +478,17 @@ class CajaReglasTest {
     }
 
     @Test
+    void elReembolsoSeCalculaSinGuardarConElMismoRedondeo() {
+        Producto sal = caja.producto(null, "Sal a granel", Unidad.KG, 100, 10, false);
+        caja.ventas.agregar(ticket, sal, 13);
+        long folio = caja.ventas.cobrar(ticket, List.of(efectivo(1))).folio();
+        long linea = caja.devoluciones.buscar(folio).lineas().get(0).lineaId();
+        assertEquals(1, caja.devoluciones.calcularReembolso(folio, Map.of(linea, 6L)));
+        assertEquals(0, entero("SELECT COUNT(*) FROM devoluciones"), "No guardó nada");
+        assertThrows(ValidacionException.class, () -> caja.devoluciones.calcularReembolso(folio, Map.of(linea, 99L)));
+    }
+
+    @Test
     void cantidadesNulasSeRechazanSinErrorTecnico() {
         Map<Long, Long> conNulo = new java.util.HashMap<>();
         conNulo.put(1L, null);

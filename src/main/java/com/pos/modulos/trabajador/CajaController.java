@@ -158,6 +158,9 @@ public class CajaController {
 
     private void escanear() {
         String codigo = campoCodigo.getText();
+        if (ticket.vacio()) {
+            aviso.setText(""); // empieza otra venta: el aviso anterior (cambio, devolución) ya no aplica
+        }
         intentar(() -> {
             Producto p = Contenedor.catalogo().porCodigo(codigo);
             campoCodigo.clear();
@@ -302,7 +305,7 @@ public class CajaController {
 
     @FXML
     private void devolucion() {
-        mostrar(new DevolucionDialogo(), reembolso -> aviso.setText(DevolucionDialogo.avisoReembolso(reembolso)));
+        mostrar(new DevolucionDialogo(), aviso::setText);
     }
 
     @FXML
@@ -352,9 +355,9 @@ public class CajaController {
     /** Muestra un diálogo; al cerrarse, la pantalla se actualiza y el foco vuelve al escaneo. */
     private <T> void mostrar(Dialogo<T> dialogo, java.util.function.Consumer<T> alAceptar) {
         limpiarError();
-        // Con un diálogo abierto, la barra superior tampoco recibe foco ni clics. Excepción: la apertura de
-        // caja, cuya única salida (además de abrir) es "Cerrar sesión".
-        raiz.getTop().setDisable(!(dialogo instanceof AperturaDialogo));
+        // Con un diálogo abierto, la barra superior tampoco recibe foco ni clics. La apertura de caja trae
+        // su propio botón "Cerrar sesión".
+        raiz.getTop().setDisable(true);
         dialogo.alCerrar(() -> {
             if (capas.getChildren().size() == 1) {
                 raiz.getTop().setDisable(false);
@@ -402,6 +405,11 @@ public class CajaController {
             error("No se pudo pausar la venta antes de salir: " + e.getMessage()
                     + " Cóbrala, páusala o cancélala y vuelve a cerrar sesión.");
             refrescar();
+            return false;
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // detalle técnico a la consola; al cajero, qué hacer
+            error("No se pudo guardar la venta antes de salir. Intenta cerrar sesión otra vez; "
+                    + "si sigue fallando, cobra o cancela la venta.");
             return false;
         }
     }

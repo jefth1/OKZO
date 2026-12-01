@@ -57,12 +57,22 @@ public class DevolucionService {
     }
 
     /**
-     * Devuelve las cantidades indicadas de una venta.
+     * Importe que se reembolsaría, <b>sin guardar nada</b>: mismas validaciones y el mismo redondeo
+     * acumulado que {@link #devolver}. La pantalla lo muestra al jefe antes de pedir su contraseña.
      *
-     * @param cantidades línea de venta → cantidad a devolver (en milésimas, como en la venta)
-     * @return total reembolsado en efectivo, en centavos
+     * @throws ValidacionException si alguna cantidad no es válida
      */
-    public long devolver(long folio, Map<Long, Long> cantidades, Autorizacion autorizacion) {
+    public long calcularReembolso(long folio, Map<Long, Long> cantidades) {
+        validarEntrada(cantidades);
+        VentaDetalle venta = buscar(folio);
+        long total = 0;
+        for (Map.Entry<Long, Long> e : cantidades.entrySet()) {
+            total += importeADevolver(lineaDe(venta, e.getKey()), e.getValue());
+        }
+        return total;
+    }
+
+    private static void validarEntrada(Map<Long, Long> cantidades) {
         if (cantidades == null || cantidades.isEmpty()) {
             throw new ValidacionException("Elige qué productos se devuelven.");
         }
@@ -72,6 +82,23 @@ public class DevolucionService {
                 throw new ValidacionException("Indica la cantidad de cada producto que se devuelve.");
             }
         }
+    }
+
+    private static LineaVendida lineaDe(VentaDetalle venta, long lineaId) {
+        return venta.lineas().stream()
+                .filter(l -> l.lineaId() == lineaId)
+                .findFirst()
+                .orElseThrow(() -> new ValidacionException("Ese producto no es de la venta " + venta.folio() + "."));
+    }
+
+    /**
+     * Devuelve las cantidades indicadas de una venta.
+     *
+     * @param cantidades línea de venta → cantidad a devolver (en milésimas, como en la venta)
+     * @return total reembolsado en efectivo, en centavos
+     */
+    public long devolver(long folio, Map<Long, Long> cantidades, Autorizacion autorizacion) {
+        validarEntrada(cantidades);
         return bd.enTransaccion(c -> {
             Usuario usuario = permisos.exigirUsuario();
             Turno turno = turnos.exigirAbierto();
@@ -81,10 +108,7 @@ public class DevolucionService {
             List<LineaDevuelta> lineas = new ArrayList<>();
             long total = 0;
             for (Map.Entry<Long, Long> e : cantidades.entrySet()) {
-                LineaVendida linea = venta.lineas().stream()
-                        .filter(l -> l.lineaId() == e.getKey())
-                        .findFirst()
-                        .orElseThrow(() -> new ValidacionException("Ese producto no es de la venta " + folio + "."));
+                LineaVendida linea = lineaDe(venta, e.getKey());
                 long importe = importeADevolver(linea, e.getValue());
                 lineas.add(new LineaDevuelta(linea.lineaId(), e.getValue(), importe));
                 total += importe;

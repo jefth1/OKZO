@@ -485,6 +485,11 @@
     -fx-text-fill: -okzo-texto;
 }
 
+/* La marca "Alcohol" conserva su acento también en el renglón elegido (contraste verificado en ContrasteTest) */
+.table-row-cell:selected .etiqueta-alcohol {
+    -fx-text-fill: -okzo-acento;
+}
+
 .numero {
     -fx-alignment: center-right;
 }

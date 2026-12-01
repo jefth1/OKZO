@@ -5,6 +5,7 @@ import com.pos.core.util.Controles;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import javafx.beans.value.ChangeListener;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -31,7 +32,19 @@ import javafx.scene.layout.VBox;
  */
 public abstract class Dialogo<T> {
 
-    protected final VBox tarjeta = new VBox();
+    /** Altura máxima permitida (92 % de la pantalla); hasta entonces la tarjeta mide lo que su contenido. */
+    private double alturaMaxima = Double.MAX_VALUE;
+
+    /**
+     * La tarjeta mide lo que su contenido pide y nunca más que {@link #alturaMaxima}. (Un StackPane
+     * estira a sus hijos hasta su altura máxima: por eso el máximo se calcula, no se fija.)
+     */
+    protected final VBox tarjeta = new VBox() {
+        @Override
+        protected double computeMaxHeight(double ancho) {
+            return Math.min(computePrefHeight(ancho), alturaMaxima);
+        }
+    };
     protected final VBox cuerpo = new VBox();
     protected final HBox botones = new HBox();
     private final Label mensaje = new Label();
@@ -44,6 +57,16 @@ public abstract class Dialogo<T> {
     private Dialogo<?> debajo;
     /** Lo que se deshabilitó al abrir este diálogo (para que Tab y Enter no lleguen a la pantalla de abajo). */
     private final List<Node> deshabilitados = new ArrayList<>();
+    private ScrollPane desplazable; // se asigna en el constructor (lo usa el listener seguirFoco)
+    /**
+     * Cuando el foco entra a un campo del cuerpo (Tab, foco por código), la vista se desplaza hasta él:
+     * nunca se captura una cantidad en un campo que no se ve.
+     */
+    private final ChangeListener<Node> seguirFoco = (o, antes, ahora) -> {
+        if (ahora != null && dentroDelCuerpo(ahora)) {
+            Platform.runLater(() -> Controles.desplazarHasta(desplazable, ahora));
+        }
+    };
 
     /** Clave en las propiedades de las capas para saber qué diálogo está arriba. */
     private static final String ACTIVO = "okzo.dialogoActivo";
@@ -57,9 +80,8 @@ public abstract class Dialogo<T> {
         mensaje.setWrapText(true);
         Controles.mostrarMensaje(mensaje, null);
         tarjeta.getStyleClass().add("dialogo");
-        tarjeta.setMaxHeight(Region.USE_PREF_SIZE); // mide lo que su contenido, centrada en la capa
         // Contenido largo (p. ej. una devolución con muchos productos): se desplaza; título y botones siempre visibles
-        ScrollPane desplazable = new ScrollPane(cuerpo);
+        desplazable = new ScrollPane(cuerpo);
         desplazable.setFitToWidth(true);
         desplazable.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         desplazable.setMinViewportHeight(0);
@@ -96,9 +118,13 @@ public abstract class Dialogo<T> {
                 deshabilitados.add(n);
             }
         }
-        // Nunca más alto que la pantalla: el cuerpo se desplaza
-        tarjeta.maxHeightProperty().bind(capas.heightProperty().multiply(0.92));
+        // Nunca más alto que la pantalla: el cuerpo se desplaza solo si hace falta
+        actualizarAlturaMaxima(capas.getHeight());
+        capas.heightProperty().addListener((o, antes, ahora) -> actualizarAlturaMaxima(ahora.doubleValue()));
         capas.getChildren().add(capa);
+        if (capas.getScene() != null) {
+            capas.getScene().focusOwnerProperty().addListener(seguirFoco);
+        }
         alAbrir();
         Platform.runLater(() -> enfoqueInicial().requestFocus());
     }
@@ -118,6 +144,20 @@ public abstract class Dialogo<T> {
     protected void cerrarConAviso(String texto) {
         cerrar();
         alAviso.accept(texto);
+    }
+
+    private boolean dentroDelCuerpo(Node nodo) {
+        for (Node n = nodo; n != null; n = n.getParent()) {
+            if (n == cuerpo) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void actualizarAlturaMaxima(double altoCapas) {
+        alturaMaxima = altoCapas > 0 ? altoCapas * 0.92 : Double.MAX_VALUE;
+        tarjeta.requestLayout();
     }
 
     /** Acción adicional al cerrarse el diálogo (aceptado o no). */
@@ -141,6 +181,9 @@ public abstract class Dialogo<T> {
 
     public void cerrar() {
         if (capas != null) {
+            if (capas.getScene() != null) {
+                capas.getScene().focusOwnerProperty().removeListener(seguirFoco);
+            }
             capas.getChildren().remove(capa);
             deshabilitados.forEach(n -> n.setDisable(false));
             deshabilitados.clear();

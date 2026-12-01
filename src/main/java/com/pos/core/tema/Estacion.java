@@ -12,7 +12,7 @@ public enum Estacion implements Opcion {
 
     PRIMAVERA("Primavera", "Melocotón, rosa y lila", Ornamento.FLORES,
             new Paleta("#FFF7F4", "#FFFFFF", "#FCEBF0", "#3A2638", "#7A6276", "#F0D9E2",
-                    "#C8466E", "#FFFFFF", "#4F7D3D",
+                    "#C8466E", "#FFFFFF", "#467335",
                     "#C3AEE8", "#F9B4C3", "#FFE3C2", "#FFD58A", "#EDB3C6", "#CF93B9", "#A07FB3", "#3A2638",
                     "#FFFFFF", "#FFFFFF", "#C8466E"),
             new Paleta("#1E1620", "#2A1F2D", "#36283A", "#F7ECF1", "#C3AFC0", "#45334A",
@@ -22,7 +22,7 @@ public enum Estacion implements Opcion {
 
     VERANO("Verano", "Dorado, naranja y coral", Ornamento.MAR,
             new Paleta("#FFF9EE", "#FFFFFF", "#FFF0D9", "#3B2412", "#7D6249", "#F3E0C4",
-                    "#F2994A", "#3B1C05", "#C93B57",
+                    "#F2994A", "#3B1C05", "#BC3451",
                     "#F58A8A", "#FFB45E", "#FFE89A", "#FFF3B8", "#F0A060", "#E37C67", "#D0606E", "#3B1C05",
                     "#FFFFFF", "#FFFFFF", "#B85A0F"),
             new Paleta("#1F1610", "#2C2017", "#3A2A1E", "#FBEFE2", "#CDB59D", "#4A3626",
@@ -42,7 +42,7 @@ public enum Estacion implements Opcion {
 
     INVIERNO("Invierno", "Azul hielo, malva y durazno", Ornamento.NIEVE,
             new Paleta("#F5F7FC", "#FFFFFF", "#E9EEF8", "#1F2A44", "#5E6A85", "#D9E0EE",
-                    "#4A66A8", "#FFFFFF", "#A35C8E",
+                    "#4A66A8", "#FFFFFF", "#94527F",
                     "#B9D3EE", "#D3BFE6", "#F7C7B4", "#FFEBD9", "#EEF2FA", "#C9D4EA", "#9AAAD0", "#1F2A44",
                     "#7E8FBD", "#FFFFFF", "#4A66A8"),
             new Paleta("#141927", "#1E2537", "#283049", "#E9EEF8", "#A9B4CC", "#333D58",

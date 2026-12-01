@@ -20,7 +20,7 @@ import javafx.scene.layout.Priority;
  * Devolución (F9): se busca la venta por folio, se indica qué se devuelve de cada producto y el
  * jefe autoriza. Devuelve el importe reembolsado en efectivo.
  */
-public class DevolucionDialogo extends Dialogo<Long> {
+public class DevolucionDialogo extends Dialogo<String> {
 
     private final TextField folio = new TextField();
     private final GridPane lineas = new GridPane();
@@ -124,9 +124,21 @@ public class DevolucionDialogo extends Dialogo<Long> {
             return;
         }
         long folioVenta = venta.folio();
-        new AutorizacionDialogo(Operacion.DEVOLUCION, "Devolución de productos del folio " + folioVenta)
-                .mostrar(capas(), autorizacion -> intentar(() ->
-                        aceptar(Contenedor.devoluciones().devolver(folioVenta, elegidas, autorizacion))));
+        intentar(() -> {
+            // El jefe ve qué autoriza: productos, cantidades e importe (mismo cálculo que el servicio)
+            long importe = Contenedor.devoluciones().calcularReembolso(folioVenta, elegidas);
+            StringBuilder resumen = new StringBuilder("Devolución del folio " + folioVenta + ":");
+            for (LineaVendida l : venta.lineas()) {
+                Long cantidad = elegidas.get(l.lineaId());
+                if (cantidad != null) {
+                    resumen.append("\n•  ").append(l.nombre()).append(": ").append(l.unidad().formato(cantidad));
+                }
+            }
+            resumen.append("\nSe entregan ").append(Dinero.formato(importe)).append(" en efectivo.");
+            new AutorizacionDialogo(Operacion.DEVOLUCION, resumen.toString())
+                    .mostrar(capas(), autorizacion -> intentar(() -> aceptar(avisoReembolso(folioVenta,
+                            Contenedor.devoluciones().devolver(folioVenta, elegidas, autorizacion)))));
+        });
     }
 
     private void senalar(TextField campo, String texto) {
@@ -142,8 +154,8 @@ public class DevolucionDialogo extends Dialogo<Long> {
                 .<Node>map(c -> c).orElse(folio);
     }
 
-    /** Texto para avisar al cajero cuánto entregar. */
-    public static String avisoReembolso(long centavos) {
-        return "Entrega " + Dinero.formato(centavos) + " en efectivo al cliente.";
+    /** Texto para avisar al cajero cuánto entregar, identificando la devolución. */
+    public static String avisoReembolso(long folio, long centavos) {
+        return "Devolución del folio " + folio + ": entrega " + Dinero.formato(centavos) + " en efectivo al cliente.";
     }
 }

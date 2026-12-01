@@ -6,7 +6,8 @@
    F7 reanudar · F8 cancelar · F9 devolución · F10 corte · F12 cobrar · Esc cerrar diálogo · Enter confirmar.
    Cada atajo tiene también su botón (para ratón o pantalla táctil).
    Con un diálogo abierto, el foco queda **confinado** a él (lo de abajo se deshabilita) y, al cerrarse un diálogo
-   anidado, vuelve al de abajo. La apertura de caja no se cierra con Esc (su salida es "Cerrar sesión").
+   anidado, vuelve al de abajo. La apertura de caja no se cierra con Esc: su salida es su propio botón
+   "Cerrar sesión" (la barra superior queda bloqueada con cualquier diálogo abierto).
 2. **El foco vuelve al campo de escaneo** después de cada acción, para que el lector siempre funcione.
 3. **Velocidad:** escanear el mismo producto suma una pieza; cobrar exacto en efectivo es un solo Enter.
 4. **Confirmar lo destructivo** (cancelar venta, quitar varias líneas, cerrar turno) y explicar la consecuencia.

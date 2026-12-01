@@ -266,6 +266,7 @@ class VistasTest {
                 com.pos.core.model.Caja.MetodoPago.EFECTIVO, t.totalCentavos(), ""))).folio();
         Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
         Sesion.iniciar(ana, grande);
+        var desplazableDevolucion = new java.util.concurrent.atomic.AtomicReference<javafx.scene.control.ScrollPane>();
         capturar(Vista.PANEL_TRABAJADOR, grande, "8d-devolucion-larga-1000x640", raiz -> {
             raiz.lookupAll(".button").stream().map(n -> (Button) n)
                     .filter(b -> "Devolución  F9".equals(b.getText())).findFirst().orElseThrow().fire();
@@ -274,7 +275,21 @@ class VistasTest {
             TextField campoFolio = (TextField) capas.getChildren().get(1).lookupAll(".text-field").iterator().next();
             campoFolio.setText(Long.toString(folio));
             campoFolio.fireEvent(new javafx.event.ActionEvent());
+            capas.applyCss();
+            capas.layout();
+            // El foco en el último campo desplaza la vista hasta él (nunca se captura a ciegas)
+            var campos = new java.util.ArrayList<>(capas.getChildren().get(1).lookupAll(".text-field"));
+            javafx.scene.control.ScrollPane desplazable =
+                    (javafx.scene.control.ScrollPane) capas.getChildren().get(1).lookup(".scroll-pane");
+            // En el siguiente turno: el foco inicial del diálogo (encolado al buscar) ya se aplicó
+            Platform.runLater(() -> ((TextField) campos.get(campos.size() - 1)).requestFocus());
+            desplazableDevolucion.set(desplazable);
         }, 1000, 640);
+        // La captura corre después de lo encolado por el foco: la vista ya debe estar abajo
+        CompletableFuture<Double> vvalue = new CompletableFuture<>();
+        Platform.runLater(() -> vvalue.complete(desplazableDevolucion.get().getVvalue()));
+        double v = vvalue.get(5, TimeUnit.SECONDS);
+        assertTrue(v > 0.5, "La vista siguió al foco hasta el último campo: vvalue=" + v);
     }
 
     private static void escanear(Parent raiz, String codigo) {
