@@ -25,5 +25,5 @@ Claude Opus actúa como **desarrollador principal especializado en puntos de ven
 
 ## Estado
 - [x] Módulo 1: Login (configuración inicial, login PIN/contraseña, apariencia por trabajador)
-- [ ] Módulo 2: Caja
+- [x] Módulo 2: Caja (venta, cobro, pausas, devoluciones, cancelación, apertura y corte; impresión de ticket pendiente)
 - [ ] Módulo 3: Jefe
