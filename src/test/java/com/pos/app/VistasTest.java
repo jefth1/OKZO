@@ -672,7 +672,7 @@ class VistasTest {
                     .filter(n -> ((javafx.scene.control.ToggleButton) n).getText().startsWith("Kilo")).findFirst()
                     .orElseThrow()).isSelected(), "La unidad se puso al día");
             String aviso = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
-            assertTrue(aviso.contains("Revisa precio $16.00") && aviso.contains("se guardarían por kilo"), aviso);
+            assertTrue(aviso.contains("Revisa el precio de $16.00") && aviso.contains("se guardará por kilo"), aviso);
             assertEquals("16.00", precio.getText(), "Su captura se conserva para que la revise");
             assertTrue(precio.getStyleClass().contains("campo-a-revisar"), "Queda marcado");
 
@@ -765,14 +765,15 @@ class VistasTest {
             precio.fireEvent(new javafx.event.ActionEvent());
             javafx.scene.control.Label mensaje = (javafx.scene.control.Label) dialogo.lookup(".mensaje-error");
             assertTrue(mensaje.getText().contains("Revisa el nombre"), mensaje.getText());
-            assertTrue(mensaje.getText().contains("precio $16.00"), mensaje.getText());
+            assertTrue(mensaje.getText().contains("el precio de $16.00"), mensaje.getText());
+            assertTrue(mensaje.getText().endsWith("Después guarda otra vez."), "Una sola instrucción, al final");
             elegirUnidad(dialogo, "Pieza");
-            assertTrue(mensaje.getText().contains("Revisa el nombre, el precio"),
+            assertTrue(mensaje.getText().contains("Revisa el nombre y el precio"),
                     "Lo que cambió en ambas ventanas se conserva: " + mensaje.getText());
-            assertFalse(mensaje.getText().contains("precio $16.00"), "Ya no hay duda de unidad: está pensado por pieza");
+            assertFalse(mensaje.getText().contains("precio de $16.00"), "Ya no hay duda de unidad: está pensado por pieza");
             assertFalse(precio.getStyleClass().contains("campo-a-revisar"));
             elegirUnidad(dialogo, "Kilo");
-            assertTrue(mensaje.getText().contains("Revisa el nombre") && mensaje.getText().contains("precio $16.00"),
+            assertTrue(mensaje.getText().contains("Revisa el nombre") && mensaje.getText().contains("precio de $16.00"),
                     mensaje.getText());
         });
 

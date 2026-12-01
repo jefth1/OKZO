@@ -287,12 +287,20 @@ public class ProductoDialogo extends Dialogo<Producto> {
         String unidadTexto = null;
         if (!pendientes.isEmpty()) {
             String valores = String.join(", ", pendientes.stream().map(this::describir).toList());
+            boolean uno = pendientes.size() == 1;
             unidadTexto = confirmacionMostradaEn == unidadElegida()
                     ? "Confirma que estos valores son por " + nombreUnidad() + ": " + valores
                             + ". Si están bien, presiona Guardar otra vez; si no, corrígelos."
-                    : "Revisa " + valores + ": se escribieron en otra unidad y se guardarían por " + nombreUnidad() + ".";
+                    : uno
+                            ? "Revisa " + nombreDe(pendientes.get(0)) + " de " + cifra(pendientes.get(0))
+                                    + ": se escribió en otra unidad y se guardará por " + nombreUnidad() + "."
+                            : "Revisa " + valores + ": se escribieron en otra unidad y se guardarán por "
+                                    + nombreUnidad() + ".";
         }
-        String texto = java.util.stream.Stream.of(avisoConflicto, unidadTexto)
+        // Una sola instrucción de guardar, al final (la confirmación ya trae la suya)
+        boolean confirmando = !pendientes.isEmpty() && confirmacionMostradaEn == unidadElegida();
+        String cierre = avisoConflicto != null && !confirmando ? "Después guarda otra vez." : null;
+        String texto = java.util.stream.Stream.of(avisoConflicto, unidadTexto, cierre)
                 .filter(Objects::nonNull).collect(java.util.stream.Collectors.joining(" "));
         avisoCompuesto = !texto.isEmpty();
         if (avisoCompuesto) {
@@ -353,9 +361,10 @@ public class ProductoDialogo extends Dialogo<Producto> {
             // Lo que cambió en ambas ventanas (también precio, costo o mínimo) se queda en la parte del conflicto
             // hasta el siguiente Guardar: elegir la unidad aclara cómo leer la cifra, pero falta decidir cuál
             // conservar. La parte de unidad del aviso solo dice qué cifras están pensadas en otra unidad.
+            // Sin instrucción de guardar aquí: actualizarAviso() pone una sola al final, después de la unidad
             avisoConflicto = e.getMessage() + (ambos.isEmpty()
-                    ? " El formulario ya muestra esos cambios; guarda otra vez para aplicar los tuyos."
-                    : " Revisa " + String.join(", ", new java.util.LinkedHashSet<>(ambos)) + " y guarda otra vez.");
+                    ? " El formulario ya muestra esos cambios."
+                    : " Revisa " + enumerar(List.copyOf(new java.util.LinkedHashSet<>(ambos))) + ".");
             actualizarAviso();
             try {
                 fijarUnidad(Contenedor.productos().unidadFija(actual.id()));
@@ -448,6 +457,19 @@ public class ProductoDialogo extends Dialogo<Producto> {
 
     private String nombreDe(TextField c) {
         return c == precio ? "el precio" : c == costo ? "el costo" : c == inicial ? "la existencia inicial" : "el stock mínimo";
+    }
+
+    /** "a", "a y b", "a, b y c". */
+    private static String enumerar(List<String> partes) {
+        if (partes.size() <= 1) {
+            return String.join("", partes);
+        }
+        return String.join(", ", partes.subList(0, partes.size() - 1)) + " y " + partes.get(partes.size() - 1);
+    }
+
+    /** "$16.00" o "12" (sin el nombre del campo). */
+    private String cifra(TextField c) {
+        return (c == precio || c == costo ? "$" : "") + c.getText().trim();
     }
 
     /** "precio $16.00" para la confirmación de valores en duda. */
