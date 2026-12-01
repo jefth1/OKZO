@@ -138,7 +138,10 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   producto al abrir, la elegida cuando el jefe lo escribe, la de la otra ventana si se adopta, la confirmada). Regla
   única: al guardar, **todo valor pensado en otra unidad que la que se va a guardar se marca y se confirma
   explícitamente** en esa unidad (primer Guardar lo muestra; el segundo confirma). Cambiar Pieza/Kilo invalida la
-  confirmación y actualiza el aviso al momento. Vale también sin conflictos (cambiar a kilo sin reescribir el precio).
+  confirmación y actualiza el aviso al momento. Vale también sin conflictos (cambiar a kilo sin reescribir el precio)
+  y en el alta (existencia inicial). En un conflicto, un valor es "del jefe" si cambió su cifra **o** la unidad en que
+  está pensado, y la otra ventana lo cambió si cambió su cifra o la unidad del producto. El aviso tiene dos partes:
+  el conflicto (se queda hasta el siguiente Guardar) y los valores por unidad (se recalcula con cada cambio).
   Los rótulos dicen la unidad ("Precio de venta por kilo").
 - **Precio** mayor a $0.00 y hasta $100,000.00; costo de $0.00 a $100,000.00; cantidades hasta 999,999 unidades;
   piezas completas. El formulario muestra la ganancia por unidad y avisa si se vende bajo el costo.

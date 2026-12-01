@@ -583,6 +583,11 @@ class VistasTest {
             String confirmacion = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
             assertTrue(confirmacion.contains("existencia inicial 12"), confirmacion);
             assertEquals(2, capas.getChildren().size(), "No se da de alta sin confirmar");
+            // Corrige la existencia en kilos: el aviso ya no la menciona, solo lo que sigue pendiente
+            inicial.setText("8");
+            String alCorregir = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
+            assertFalse(alCorregir.contains("existencia inicial"), alCorregir);
+            assertTrue(alCorregir.contains("precio $12.00"), alCorregir);
             assertTrue(Contenedor.productos().listar(new com.pos.core.model.Inventario.FiltroProductos(
                     "Cacahuate japonés", null, true, false)).isEmpty());
         });
@@ -667,7 +672,7 @@ class VistasTest {
                     .filter(n -> ((javafx.scene.control.ToggleButton) n).getText().startsWith("Kilo")).findFirst()
                     .orElseThrow()).isSelected(), "La unidad se puso al día");
             String aviso = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
-            assertTrue(aviso.contains("el precio (por kilo)"), aviso);
+            assertTrue(aviso.contains("Revisa precio $16.00") && aviso.contains("se guardarían por kilo"), aviso);
             assertEquals("16.00", precio.getText(), "Su captura se conserva para que la revise");
             assertTrue(precio.getStyleClass().contains("campo-a-revisar"), "Queda marcado");
 
@@ -732,19 +737,59 @@ class VistasTest {
             String confirmacion = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
             assertTrue(confirmacion.contains("por kilo: precio $15.00"), confirmacion);
             assertEquals(2, capas.getChildren().size(), "No se guarda sin confirmar");
-            // Confirma $15.00 por kilo… pero la otra ventana ya cambió el precio (por pieza)
+            // Confirma $15.00 por kilo… pero la otra ventana ya cambió el precio (a $17 por pieza): el precio
+            // es del jefe (lo confirmó por kilo), así que se conserva y se le pide revisarlo
             precio.fireEvent(new javafx.event.ActionEvent());
-            assertEquals("17.00", precio.getText(), "Tomó el precio de la otra ventana…");
-            assertTrue(precio.getStyleClass().contains("campo-a-revisar"), "…que está pensado por pieza");
-            precio.fireEvent(new javafx.event.ActionEvent());
+            assertEquals("15.00", precio.getText(), "Se conserva el precio que confirmó");
             String otraVez = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
-            assertTrue(otraVez.contains("por kilo: precio $17.00"), otraVez);
-            assertEquals(2, capas.getChildren().size(), "Tampoco se guarda");
-            // De vuelta a Pieza: $17.00 ya está pensado por pieza, nada en duda
+            assertTrue(otraVez.contains("Revisa el precio"), otraVez);
+            assertEquals(2, capas.getChildren().size(), "No se guarda: hay que revisar");
+            // Si vuelve a Pieza, sus $15.00 (confirmados por kilo) quedan en duda otra vez
             elegirUnidad(dialogo, "Pieza");
-            assertFalse(precio.getStyleClass().contains("campo-a-revisar"));
+            assertTrue(precio.getStyleClass().contains("campo-a-revisar"));
             assertEquals(1700, Contenedor.productos().buscar(avena).precioCentavos(), "El catálogo sigue intacto");
             assertEquals(com.pos.core.model.Unidad.PIEZA, Contenedor.productos().buscar(avena).unidad());
+        });
+
+        // 3e) Conflicto en el nombre (ambas ventanas) y precio en duda: alternar la unidad no borra lo del nombre
+        long cacahuate = productoJefe("9708", "Cacahuate salado", null, com.pos.core.model.Unidad.PIEZA, 1500, 0, 0, 0, false);
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "9c5-conflicto-nombre-y-unidad", raiz -> {
+            Parent dialogo = editarEnPantalla(raiz, cacahuate);
+            campoConAyuda(dialogo, "Por ejemplo: Leche").setText("Cacahuate con sal");
+            TextField precio = campoConAyuda(dialogo, "Por ejemplo 29.50");
+            precio.setText("16.00");
+            var abierto = com.pos.core.model.Inventario.DatosProducto.de(Contenedor.productos().buscar(cacahuate));
+            Contenedor.productos().editar(cacahuate, abierto, new com.pos.core.model.Inventario.DatosProducto(
+                    abierto.codigoBarras(), "Cacahuate japonés salado", null, null, com.pos.core.model.Unidad.KG,
+                    9000, 0, 0, false));
+            precio.fireEvent(new javafx.event.ActionEvent());
+            javafx.scene.control.Label mensaje = (javafx.scene.control.Label) dialogo.lookup(".mensaje-error");
+            assertTrue(mensaje.getText().contains("Revisa el nombre"), mensaje.getText());
+            assertTrue(mensaje.getText().contains("precio $16.00"), mensaje.getText());
+            elegirUnidad(dialogo, "Pieza");
+            assertTrue(mensaje.getText().contains("Revisa el nombre"), "Lo del nombre se conserva: " + mensaje.getText());
+            assertFalse(mensaje.getText().contains("precio $16.00"), "El precio ya está pensado por pieza");
+            elegirUnidad(dialogo, "Kilo");
+            assertTrue(mensaje.getText().contains("Revisa el nombre") && mensaje.getText().contains("precio $16.00"),
+                    mensaje.getText());
+        });
+
+        // 3f) El jefe confirma $15 por kilo y otra ventana guarda $90 por kilo: se conservan sus $15 y se avisa
+        long pepita = productoJefe("9709", "Pepita", null, com.pos.core.model.Unidad.PIEZA, 1500, 0, 0, 0, false);
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "9c6-conflicto-misma-cifra", raiz -> {
+            Parent dialogo = editarEnPantalla(raiz, pepita);
+            TextField precio = campoConAyuda(dialogo, "Por ejemplo 29.50");
+            elegirUnidad(dialogo, "Kilo");
+            precio.fireEvent(new javafx.event.ActionEvent()); // muestra la confirmación por kilo
+            var abierto = com.pos.core.model.Inventario.DatosProducto.de(Contenedor.productos().buscar(pepita));
+            Contenedor.productos().editar(pepita, abierto, new com.pos.core.model.Inventario.DatosProducto(
+                    abierto.codigoBarras(), abierto.nombre(), null, null, com.pos.core.model.Unidad.KG, 9000, 0, 0, false));
+            precio.fireEvent(new javafx.event.ActionEvent()); // confirma $15 por kilo → conflicto
+            assertEquals("15.00", precio.getText(), "Se conservó el precio que confirmó");
+            String aviso = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
+            assertTrue(aviso.contains("Revisa el precio"), aviso);
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            assertEquals(2, capas.getChildren().size());
         });
 
         // 4) Pestañas (Verano): Inventario, ajuste por merma con la cifra en que quedará
@@ -828,6 +873,19 @@ class VistasTest {
                 .filter(b -> seccion.equals(b.getText())).findFirst().orElseThrow().fire();
         raiz.applyCss();
         raiz.layout();
+    }
+
+    /** En Productos, elige el producto y abre su edición; devuelve el diálogo. */
+    private static Parent editarEnPantalla(Parent raiz, long productoId) {
+        navegar(raiz, "Productos");
+        @SuppressWarnings("unchecked")
+        javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+        tabla.getSelectionModel().select(tabla.getItems().stream().filter(pr -> pr.id() == productoId).findFirst().orElseThrow());
+        boton(raiz, "Editar").fire();
+        javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+        capas.applyCss();
+        return (Parent) capas.getChildren().get(1);
     }
 
     private static void elegirUnidad(Parent dialogo, String empiezaCon) {

@@ -49,8 +49,13 @@ public class ProductoDialogo extends Dialogo<Producto> {
     private final java.util.Map<TextField, Unidad> unidadDe = new java.util.HashMap<>();
     /** Unidad en la que se mostró la confirmación pendiente (null si no se ha mostrado). */
     private Unidad confirmacionMostradaEn;
-    /** ¿El mensaje visible es el de revisar valores por unidad? (Se quita si ya no hay nada que revisar.) */
-    private boolean avisoDeUnidad;
+    /**
+     * Parte del aviso que describe el conflicto con la otra ventana (qué cambió, qué revisar fuera de las
+     * unidades). Se conserva hasta el siguiente Guardar; la parte de valores por unidad se recalcula sola.
+     */
+    private String avisoConflicto;
+    /** ¿El mensaje visible lo compone {@link #actualizarAviso()}? (Si no, es otro error y no se toca.) */
+    private boolean avisoCompuesto;
     /** Mientras el propio formulario cambia un campo (no cuenta como captura del jefe). */
     private boolean sincronizando;
     private final TextField codigo = new TextField();
@@ -124,6 +129,9 @@ public class ProductoDialogo extends Dialogo<Producto> {
                 if (!sincronizando) {
                     unidadDe.put(campo, unidadElegida());
                     marcar();
+                    if (avisoCompuesto) {
+                        actualizarAviso(); // el aviso nunca muestra un valor que ya se corrigió
+                    }
                 }
             });
         }
@@ -265,13 +273,31 @@ public class ProductoDialogo extends Dialogo<Producto> {
     private void alCambiarUnidad() {
         confirmacionMostradaEn = null;
         marcar();
+        if (avisoCompuesto || !pendientes().isEmpty()) {
+            actualizarAviso();
+        }
+    }
+
+    /**
+     * Compone el aviso: el conflicto con la otra ventana (si lo hubo) y los valores que aún están pensados
+     * en otra unidad, con sus cifras actuales. Si no queda nada, lo quita.
+     */
+    private void actualizarAviso() {
         List<TextField> pendientes = pendientes();
+        String unidadTexto = null;
         if (!pendientes.isEmpty()) {
-            avisoDeUnidad = true;
-            error("Ahora se guardaría por " + nombreUnidad() + ": revisa " + String.join(", ",
-                    pendientes.stream().map(this::describir).toList()) + " (se escribieron en otra unidad).");
-        } else if (avisoDeUnidad) {
-            avisoDeUnidad = false;
+            String valores = String.join(", ", pendientes.stream().map(this::describir).toList());
+            unidadTexto = confirmacionMostradaEn == unidadElegida()
+                    ? "Confirma que estos valores son por " + nombreUnidad() + ": " + valores
+                            + ". Si están bien, presiona Guardar otra vez; si no, corrígelos."
+                    : "Revisa " + valores + ": se escribieron en otra unidad y se guardarían por " + nombreUnidad() + ".";
+        }
+        String texto = java.util.stream.Stream.of(avisoConflicto, unidadTexto)
+                .filter(Objects::nonNull).collect(java.util.stream.Collectors.joining(" "));
+        avisoCompuesto = !texto.isEmpty();
+        if (avisoCompuesto) {
+            error(texto);
+        } else {
             limpiarError();
         }
     }
@@ -279,17 +305,15 @@ public class ProductoDialogo extends Dialogo<Producto> {
     private void guardar() {
         try {
             limpiarError();
-            avisoDeUnidad = false;
+            avisoConflicto = null; // el jefe ya vio el conflicto y decidió guardar
+            avisoCompuesto = false;
             Unidad u = unidadElegida();
             List<TextField> pendientes = pendientes();
             if (!pendientes.isEmpty()) {
                 if (confirmacionMostradaEn != u) {
                     // Confirmación explícita, con los valores en la unidad que se va a guardar
                     confirmacionMostradaEn = u;
-                    avisoDeUnidad = true;
-                    error("Confirma que estos valores son por " + nombreUnidad() + ": "
-                            + String.join(", ", pendientes.stream().map(this::describir).toList())
-                            + ". Si están bien, presiona Guardar otra vez; si no, corrígelos.");
+                    actualizarAviso();
                     pendientes.get(0).requestFocus();
                     return;
                 }
@@ -326,16 +350,14 @@ public class ProductoDialogo extends Dialogo<Producto> {
             original = e.vigente();
             confirmacionMostradaEn = null;
             marcar();
-            // Lo que quedó pensado en otra unidad (de este conflicto o de uno anterior) se pide revisar
-            List<TextField> pendientes = pendientes();
-            for (TextField c : pendientes) {
+            // Los valores pensados en otra unidad los describe la parte de unidad del aviso (con sus cifras)
+            for (TextField c : pendientes()) {
                 ambos.remove(nombreDe(c));
-                ambos.add(nombreDe(c) + " (por " + nombreUnidad() + ")");
             }
-            avisoDeUnidad = !pendientes.isEmpty();
-            error(e.getMessage() + (ambos.isEmpty()
+            avisoConflicto = e.getMessage() + (ambos.isEmpty()
                     ? " El formulario ya muestra esos cambios; guarda otra vez para aplicar los tuyos."
-                    : " Revisa " + String.join(", ", new java.util.LinkedHashSet<>(ambos)) + " y guarda otra vez."));
+                    : " Revisa " + String.join(", ", new java.util.LinkedHashSet<>(ambos)) + " y guarda otra vez.");
+            actualizarAviso();
             try {
                 fijarUnidad(Contenedor.productos().unidadFija(actual.id()));
             } catch (ValidacionException noExiste) {
@@ -378,21 +400,16 @@ public class ProductoDialogo extends Dialogo<Producto> {
         sincronizar(codigo, Objects.requireNonNullElse(original.codigoBarras(), ""),
                 Objects.requireNonNullElse(vigente.codigoBarras(), ""), "el código", ambos, mismoTexto);
         sincronizar(nombre, original.nombre(), vigente.nombre(), "el nombre", ambos, mismoTexto);
-        // Un valor adoptado de la otra ventana está pensado en SU unidad
-        if (sincronizar(precio, Campos.montoParaEditar(original.precioCentavos()),
-                Campos.montoParaEditar(vigente.precioCentavos()), "el precio", ambos, mismoMonto)) {
-            unidadDe.put(precio, vigente.unidad());
-        }
-        if (sincronizar(costo, original.costoCentavos() == 0 ? "" : Campos.montoParaEditar(original.costoCentavos()),
-                vigente.costoCentavos() == 0 ? "" : Campos.montoParaEditar(vigente.costoCentavos()), "el costo", ambos, mismoMonto)) {
-            unidadDe.put(costo, vigente.unidad());
-        }
+        // Precio, costo y mínimo se comparan por cifra Y unidad: $15 por kilo no es lo mismo que $15 por pieza
+        sincronizarNumero(precio, Campos.montoParaEditar(original.precioCentavos()),
+                Campos.montoParaEditar(vigente.precioCentavos()), "el precio", ambos, mismoMonto, vigente.unidad());
+        sincronizarNumero(costo, original.costoCentavos() == 0 ? "" : Campos.montoParaEditar(original.costoCentavos()),
+                vigente.costoCentavos() == 0 ? "" : Campos.montoParaEditar(vigente.costoCentavos()), "el costo", ambos,
+                mismoMonto, vigente.unidad());
         java.util.function.BiPredicate<String, String> mismaCantidad = (a, b) -> mismaCantidad(a, b, original.unidad());
-        if (sincronizar(minimo, original.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(original.unidad(), original.stockMinimo()),
+        sincronizarNumero(minimo, original.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(original.unidad(), original.stockMinimo()),
                 vigente.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(vigente.unidad(), vigente.stockMinimo()),
-                "el stock mínimo", ambos, mismaCantidad)) {
-            unidadDe.put(minimo, vigente.unidad());
-        }
+                "el stock mínimo", ambos, mismaCantidad, vigente.unidad());
         if (!Objects.equals(original.categoriaId(), vigente.categoriaId())) {
             if (Objects.equals(categoria.getValue().id(), original.categoriaId())) {
                 elegir(categoria, vigente.categoriaId());
@@ -456,6 +473,26 @@ public class ProductoDialogo extends Dialogo<Producto> {
         }
         campo.setText(ahora);
         return true;
+    }
+
+    /**
+     * Como {@link #sincronizar}, para un valor que depende de la unidad. Es "del jefe" si cambió la cifra o
+     * la unidad en que está pensado (p. ej. confirmó $15 por kilo); la otra ventana lo cambió si cambió la
+     * cifra o la unidad del producto. Si se adopta, queda pensado en la unidad de la otra ventana.
+     */
+    private void sincronizarNumero(TextField campo, String antes, String ahora, String nombre, java.util.Set<String> ambos,
+                                   java.util.function.BiPredicate<String, String> igual, Unidad unidadVigente) {
+        boolean otraCambio = !igual.test(antes, ahora) || original.unidad() != unidadVigente;
+        if (!otraCambio) {
+            return;
+        }
+        boolean delJefe = !igual.test(campo.getText(), antes) || unidadDe.get(campo) != original.unidad();
+        if (delJefe) {
+            ambos.add(nombre); // se conserva su captura; si además quedó en otra unidad, se pide confirmar
+        } else {
+            campo.setText(ahora);
+            unidadDe.put(campo, unidadVigente);
+        }
     }
 
     private static boolean mismoMonto(String a, String b) {
