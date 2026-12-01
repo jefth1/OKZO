@@ -1,0 +1,82 @@
+package com.pos.core.db;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * Crea y actualiza el esquema de la base de datos de forma ordenada.
+ *
+ * <p>Cada cambio de esquema es un script nuevo en {@code /db/migraciones/} que se agrega al
+ * final de {@link #SCRIPTS}. Nunca se edita un script ya publicado: así una tienda con datos
+ * reales se actualiza sin perder nada al instalar una versión nueva.
+ */
+public final class Migraciones {
+
+    /** Scripts en orden de aplicación. La posición (1, 2, 3…) es la versión del esquema. */
+    private static final List<String> SCRIPTS = List.of(
+            "V1__inicial.sql"
+    );
+
+    private Migraciones() {
+    }
+
+    /** Aplica, en una sola transacción, los scripts que la base de datos aún no tiene. */
+    public static void aplicar(ConexionBD bd) {
+        bd.enTransaccion(c -> {
+            try (Statement s = c.createStatement()) {
+                s.execute("CREATE TABLE IF NOT EXISTS version_esquema (version INTEGER NOT NULL)");
+            }
+            int actual = versionActual(c);
+            for (int i = actual; i < SCRIPTS.size(); i++) {
+                ejecutarScript(c, SCRIPTS.get(i));
+            }
+            if (actual < SCRIPTS.size()) {
+                try (Statement s = c.createStatement()) {
+                    s.executeUpdate("DELETE FROM version_esquema");
+                    s.executeUpdate("INSERT INTO version_esquema (version) VALUES (" + SCRIPTS.size() + ")");
+                }
+            }
+            return null;
+        });
+    }
+
+    private static int versionActual(Connection c) throws SQLException {
+        try (Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT MAX(version) FROM version_esquema")) {
+            return rs.next() ? rs.getInt(1) : 0; // getInt devuelve 0 si la tabla está vacía
+        }
+    }
+
+    private static void ejecutarScript(Connection c, String nombre) throws SQLException {
+        String sql = leerRecurso("/db/migraciones/" + nombre);
+        try (Statement s = c.createStatement()) {
+            // Los scripts solo contienen sentencias separadas por ';' (sin triggers)
+            for (String sentencia : sql.split(";")) {
+                if (!sentencia.isBlank()) {
+                    s.execute(sentencia);
+                }
+            }
+        }
+    }
+
+    private static String leerRecurso(String ruta) {
+        try (InputStream in = Migraciones.class.getResourceAsStream(ruta)) {
+            if (in == null) {
+                throw new IllegalStateException("No se encontró el script de migración " + ruta);
+            }
+            // Se quitan los comentarios de línea para que no interfieran al separar por ';'
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
+                    .filter(linea -> !linea.strip().startsWith("--"))
+                    .collect(Collectors.joining("\n"));
+        } catch (IOException e) {
+            throw new IllegalStateException("No se pudo leer " + ruta, e);
+        }
+    }
+}

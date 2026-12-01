@@ -1,0 +1,59 @@
+package com.pos.core.session;
+
+import com.pos.core.model.Usuario;
+import com.pos.core.tema.Apariencia;
+import java.util.Objects;
+
+/**
+ * Usuario que está trabajando en la caja y su apariencia.
+ * Hay una sola caja, así que basta con un estado global sencillo.
+ */
+public final class Sesion {
+
+    private static Usuario usuario;
+    private static Apariencia apariencia;
+    private static boolean aparienciaGuardada;
+
+    private Sesion() {
+    }
+
+    /**
+     * @param guardada apariencia del usuario, o null si nunca la ha configurado
+     */
+    public static void iniciar(Usuario u, Apariencia guardada) {
+        usuario = Objects.requireNonNull(u);
+        aparienciaGuardada = guardada != null;
+        apariencia = guardada != null ? guardada : Apariencia.PREDETERMINADA;
+    }
+
+    public static void cerrar() {
+        usuario = null;
+        apariencia = null;
+        aparienciaGuardada = false;
+    }
+
+    public static boolean activa() {
+        return usuario != null;
+    }
+
+    public static Usuario usuario() {
+        if (usuario == null) {
+            throw new IllegalStateException("No hay una sesión iniciada.");
+        }
+        return usuario;
+    }
+
+    public static Apariencia apariencia() {
+        return apariencia != null ? apariencia : Apariencia.PREDETERMINADA;
+    }
+
+    /** true si el usuario aún no ha elegido su apariencia (primera vez que entra). */
+    public static boolean requiereAsistente() {
+        return activa() && !aparienciaGuardada;
+    }
+
+    public static void actualizarApariencia(Apariencia nueva) {
+        apariencia = Objects.requireNonNull(nueva);
+        aparienciaGuardada = true;
+    }
+}

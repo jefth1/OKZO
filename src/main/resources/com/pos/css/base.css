@@ -1,0 +1,236 @@
+/*
+ * =============================================================
+ * OKZO · Estilos base
+ *
+ * Los colores NO se escriben aquí: se usan las variables -okzo-*
+ * que GestorTema genera según la estación y el modo del usuario.
+ * Las medidas van en em para escalar con el tamaño de letra.
+ * =============================================================
+ */
+
+/* ---------- Raíz ---------- */
+.root {
+    -fx-font-family: "Nunito", "Noto Sans", "Segoe UI", "System";
+    -fx-background-color: -okzo-fondo;
+}
+
+.label {
+    -fx-text-fill: -okzo-texto;
+}
+
+/* ---------- Tipografía ---------- */
+.marca {
+    -fx-font-size: 2.6em;
+    -fx-font-weight: 900;
+    -fx-text-fill: -okzo-texto-cielo;
+}
+
+.titulo {
+    -fx-font-size: 1.6em;
+    -fx-font-weight: bold;
+}
+
+.subtitulo {
+    -fx-font-size: 1.15em;
+    -fx-font-weight: bold;
+}
+
+.texto-suave {
+    -fx-text-fill: -okzo-texto-suave;
+}
+
+.mensaje-error {
+    -fx-text-fill: -okzo-error;
+    -fx-font-weight: bold;
+}
+
+/* ---------- Barra superior con el cielo de la estación ---------- */
+.barra-superior {
+    -fx-background-color: linear-gradient(to right, -okzo-cielo-1, -okzo-cielo-2, -okzo-cielo-3);
+    -fx-padding: 0.6em 1.2em;
+    -fx-spacing: 1em;
+    -fx-alignment: center-left;
+}
+
+.barra-superior .label {
+    -fx-text-fill: -okzo-texto-cielo;
+}
+
+.barra-superior .marca {
+    -fx-font-size: 1.6em;
+}
+
+/* ---------- Contenedores ---------- */
+.tarjeta {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 1em;
+    -fx-border-color: -okzo-linea;
+    -fx-border-radius: 1em;
+    -fx-padding: 1.2em;
+    -fx-spacing: 0.7em;
+}
+
+.panel-lateral {
+    -fx-background-color: -okzo-superficie-2;
+}
+
+.scroll-pane,
+.scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+/* ---------- Botones ---------- */
+.button,
+.toggle-button {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 0.7em;
+    -fx-border-color: -okzo-linea;
+    -fx-border-radius: 0.7em;
+    -fx-text-fill: -okzo-texto;
+    -fx-font-weight: bold;
+    -fx-padding: 0.6em 1.1em;
+    -fx-cursor: hand;
+}
+
+.button:hover,
+.toggle-button:hover {
+    -fx-border-color: -okzo-primario;
+}
+
+.button:focused,
+.toggle-button:focused {
+    -fx-border-color: -okzo-primario;
+    -fx-border-width: 2;
+}
+
+.button.primario {
+    -fx-background-color: -okzo-primario;
+    -fx-border-color: -okzo-primario;
+    -fx-text-fill: -okzo-texto-primario;
+}
+
+.button.primario:hover {
+    -fx-background-color: derive(-okzo-primario, -8%);
+}
+
+.toggle-button:selected {
+    -fx-background-color: -okzo-superficie-2;
+    -fx-border-color: -okzo-primario;
+    -fx-border-width: 2;
+}
+
+/* Botones de elección del asistente (Claro/Oscuro, tamaños…) */
+.chip {
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+}
+
+/* ---------- Campos de texto ---------- */
+.text-field,
+.password-field {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 0.6em;
+    -fx-border-color: -okzo-linea;
+    -fx-border-radius: 0.6em;
+    -fx-text-fill: -okzo-texto;
+    -fx-prompt-text-fill: -okzo-texto-suave;
+    -fx-padding: 0.6em 0.8em;
+}
+
+.text-field:focused,
+.password-field:focused {
+    -fx-border-color: -okzo-primario;
+    -fx-border-width: 2;
+}
+
+.list-view {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 0.6em;
+    -fx-border-color: -okzo-linea;
+    -fx-border-radius: 0.6em;
+}
+
+/* ---------- Login ---------- */
+.tarjeta-usuario {
+    -fx-content-display: top;
+    -fx-text-alignment: center;
+    -fx-min-width: 7.5em;
+    -fx-graphic-text-gap: 0.4em;
+}
+
+.avatar {
+    -fx-background-color: -okzo-superficie-2;
+    -fx-background-radius: 999;
+    -fx-min-width: 3em;
+    -fx-min-height: 3em;
+    -fx-max-width: 3em;
+    -fx-max-height: 3em;
+}
+
+.avatar .label {
+    -fx-font-weight: 900;
+}
+
+.avatar.avatar-jefe {
+    -fx-background-color: -okzo-primario;
+}
+
+.avatar.avatar-jefe .label {
+    -fx-text-fill: -okzo-texto-primario;
+}
+
+.campo-pin {
+    -fx-font-size: 2em;
+    -fx-alignment: center;
+    -fx-max-width: 7em;
+}
+
+.tecla-pin {
+    -fx-font-size: 1.3em;
+    -fx-min-width: 3.4em;
+    -fx-min-height: 2.6em;
+}
+
+/* ---------- Asistente de apariencia ---------- */
+.tarjeta-estacion {
+    -fx-padding: 0;
+    -fx-background-radius: 1em;
+    -fx-border-radius: 1em;
+}
+
+.tarjeta-estacion .contenido {
+    -fx-padding: 0.5em 0.8em 0.7em 0.8em;
+}
+
+.vista-previa {
+    -fx-background-color: -okzo-superficie-2;
+    -fx-background-radius: 1em;
+    -fx-padding: 1em;
+    -fx-spacing: 0.6em;
+}
+
+/* ---------- Densidad: espaciado según la elección del trabajador ---------- */
+.densidad-compacta .button,
+.densidad-compacta .toggle-button {
+    -fx-padding: 0.35em 0.8em;
+}
+
+.densidad-compacta .text-field,
+.densidad-compacta .password-field {
+    -fx-padding: 0.35em 0.6em;
+}
+
+.densidad-tactil .button,
+.densidad-tactil .toggle-button {
+    -fx-padding: 0.95em 1.4em;
+}
+
+.densidad-tactil .text-field,
+.densidad-tactil .password-field {
+    -fx-padding: 0.9em 1em;
+}
+
+.densidad-tactil .tecla-pin {
+    -fx-min-width: 4.2em;
+    -fx-min-height: 3.3em;
+}

@@ -96,8 +96,30 @@ Todo esto se puede cambiar después en **Configuración → Apariencia**.
   stock mínimo); categorías; proveedores; clientes; usuarios; reportes; historial de cortes; configuración;
   exportar a Excel. También puede autorizar con su PIN las cancelaciones y devoluciones.
 
-### Pendientes por confirmar
-- A. ¿Venden productos **a granel o por kilo** (frijol, huevo, queso)? ¿Hay báscula?
-- B. **Alcohol:** ¿bloqueamos la venta fuera del horario permitido y en días de ley seca? (horario configurable)
-- C. ¿El jefe entra con PIN igual que los cajeros, o con contraseña?
-- D. Archivo del logo (PNG o SVG) en `src/main/resources/com/pos/imagenes/`
+### Confirmaciones (2026-11-30) — diseño aprobado
+- **A. Granel: sí.** Los productos tienen una unidad de venta (pieza o kg). En Caja, los de granel piden
+  el peso con 3 decimales (`0.350 kg`) y el importe se calcula con el precio por kg. La báscula
+  se captura a mano por ahora; su conexión queda abierta igual que la impresora.
+- **B. Alcohol: sí, con bloqueo.** Los productos tienen la marca `es_alcohol`. El jefe configura el horario permitido
+  y los días de ley seca. Fuera de ese horario, Caja no deja agregar el producto y muestra el motivo.
+  El horario predeterminado debe revisarse contra el reglamento municipal vigente.
+- **C. Jefe con contraseña** que él elige (mínimo 8 caracteres). Los cajeros usan PIN de 4 dígitos.
+  Ambos se guardan con hash BCrypt. Tras 5 intentos fallidos el usuario se bloquea 30 segundos.
+- **D. Logo:** el usuario lo entrega después. Mientras tanto se usa la marca de texto "OKZO".
+- **Estación predeterminada: Invierno** (claro). Se usa en la configuración inicial y en el login.
+- **Apariencia por trabajador:** cada usuario tiene su propia apariencia (estación, modo, letra,
+  densidad, pantalla y, en el jefe, navegación). La primera vez que entra se abre el asistente
+  de apariencia; después se aplica sola al iniciar sesión y se cambia con el botón "Apariencia".
+
+### Flujo de arranque (Módulo 1)
+```
+Inicio ─┬─ ¿hay jefe registrado? ── no ──► Configuración inicial (tienda, jefe + contraseña, cajeros opcionales)
+        └─ sí ──► Login (tarjetas de usuarios → PIN o contraseña)
+                     └─► ¿el usuario ya tiene apariencia? ── no ──► Asistente de apariencia
+                                                         └─ sí ──► Panel según rol (Caja / Jefe)
+```
+
+### Ajuste técnico de temas
+Las paletas viven en una sola fuente, el enum `Estacion` en Java. `GestorTema` genera con ellas la hoja de colores
+(variables `-okzo-*`) como *data URI*, y `base.css` define los estilos usando esas variables.
+Así los colores de la interfaz y los del dibujo del ocaso nunca se desfasan.

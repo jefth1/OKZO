@@ -1,0 +1,106 @@
+package com.pos.core.db;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+/**
+ * Punto único de acceso a la base de datos SQLite.
+ *
+ * <p>Los DAO nunca abren ni cierran conexiones: piden una operación con {@link #usar} y esta
+ * clase decide qué conexión usar. Si hay una transacción en curso en el hilo actual
+ * (abierta con {@link #enTransaccion}), todas las operaciones la comparten; así varios DAO
+ * pueden escribir de forma atómica sin conocerse entre sí.
+ */
+public class ConexionBD {
+
+    /** Conexión de la transacción activa en este hilo (null si no hay transacción). */
+    private final ThreadLocal<Connection> transaccion = new ThreadLocal<>();
+    private final String url;
+
+    /**
+     * @param archivo ruta del archivo .db; sus carpetas se crean si no existen
+     */
+    public ConexionBD(Path archivo) {
+        try {
+            Path carpeta = archivo.toAbsolutePath().getParent();
+            if (carpeta != null) {
+                Files.createDirectories(carpeta);
+            }
+        } catch (IOException e) {
+            throw new DatosException("No se pudo crear la carpeta de datos: " + archivo, e);
+        }
+        this.url = "jdbc:sqlite:" + archivo.toAbsolutePath();
+    }
+
+    /**
+     * Ubicación del archivo de datos: {@code ~/.okzo/okzo.db}.
+     * Se puede cambiar con {@code -Dokzo.db=/otra/ruta.db} (útil para pruebas).
+     */
+    public static Path rutaPredeterminada() {
+        String personalizada = System.getProperty("okzo.db");
+        return personalizada != null
+                ? Path.of(personalizada)
+                : Path.of(System.getProperty("user.home"), ".okzo", "okzo.db");
+    }
+
+    /** Ejecuta una operación con la transacción actual o, si no hay, con una conexión nueva. */
+    public <T> T usar(OperacionSQL<T> operacion) {
+        Connection actual = transaccion.get();
+        try {
+            if (actual != null) {
+                return operacion.ejecutar(actual);
+            }
+            try (Connection c = abrir()) {
+                return operacion.ejecutar(c);
+            }
+        } catch (SQLException e) {
+            throw new DatosException("Error de base de datos: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Ejecuta la operación dentro de una transacción: si algo falla (incluida una
+     * validación de negocio), se revierte todo y nada queda a medias.
+     */
+    public <T> T enTransaccion(OperacionSQL<T> operacion) {
+        if (transaccion.get() != null) {
+            return usar(operacion); // ya estamos dentro de una transacción: se reutiliza
+        }
+        try (Connection c = abrir()) {
+            c.setAutoCommit(false);
+            transaccion.set(c);
+            try {
+                T resultado = operacion.ejecutar(c);
+                c.commit();
+                return resultado;
+            } catch (SQLException | RuntimeException e) {
+                c.rollback();
+                throw e;
+            } finally {
+                transaccion.remove();
+            }
+        } catch (SQLException e) {
+            throw new DatosException("Error de base de datos: " + e.getMessage(), e);
+        }
+    }
+
+    private Connection abrir() throws SQLException {
+        Connection c = DriverManager.getConnection(url);
+        try (Statement s = c.createStatement()) {
+            // SQLite no valida llaves foráneas a menos que se active en cada conexión
+            s.execute("PRAGMA foreign_keys = ON");
+        }
+        return c;
+    }
+
+    /** Operación sobre una conexión JDBC que puede lanzar {@link SQLException}. */
+    @FunctionalInterface
+    public interface OperacionSQL<T> {
+        T ejecutar(Connection conexion) throws SQLException;
+    }
+}

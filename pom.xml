@@ -30,7 +30,7 @@
         <!-- JavaFX 21 LTS: ya está en la caché local de Maven -->
         <javafx.version>21.0.5</javafx.version>
         <junit.version>5.11.3</junit.version>
-        <!-- Clase de arranque. Se creará en la fase de código: com.pos.app.MainApp -->
+        <!-- Clase de arranque para `mvn javafx:run` (VS Code usa com.pos.app.Lanzador) -->
         <main.class>com.pos.app.MainApp</main.class>
     </properties>
 
@@ -47,11 +47,24 @@
             <version>${javafx.version}</version>
         </dependency>
 
+        <!-- Base de datos local en un archivo (a futuro: servidor MySQL/PostgreSQL detrás de los DAO) -->
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <version>3.47.1.0</version>
+        </dependency>
+
+        <!-- Hash seguro de PIN y contraseñas: nunca se guardan en texto plano -->
+        <dependency>
+            <groupId>org.mindrot</groupId>
+            <artifactId>jbcrypt</artifactId>
+            <version>0.4</version>
+        </dependency>
+
         <!--
-          PENDIENTE (se decide en la fase de diseño):
-            - Driver de base de datos (SQLite / MySQL / PostgreSQL)
-            - Librería de hash de contraseñas (BCrypt)
-            - Impresión de tickets / generación de PDF
+          PENDIENTE (módulos posteriores):
+            - Exportación a Excel (Apache POI)
+            - Impresión de tickets
         -->
 
         <!-- Pruebas unitarias -->
@@ -74,6 +87,10 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.2</version>
+                <configuration>
+                    <!-- SQLite carga una librería nativa; Java 25 pide autorizarlo explícitamente -->
+                    <argLine>--enable-native-access=ALL-UNNAMED</argLine>
+                </configuration>
             </plugin>
             <!-- Permite lanzar la app con: mvn javafx:run -->
             <plugin>
@@ -82,6 +99,9 @@
                 <version>0.0.8</version>
                 <configuration>
                     <mainClass>${main.class}</mainClass>
+                    <options>
+                        <option>--enable-native-access=ALL-UNNAMED,javafx.graphics</option>
+                    </options>
                 </configuration>
             </plugin>
         </plugins>

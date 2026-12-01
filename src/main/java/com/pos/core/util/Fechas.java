@@ -1,0 +1,30 @@
+package com.pos.core.util;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+/** Formatos de fecha y hora en español de México. */
+public final class Fechas {
+
+    public static final Locale ES_MX = Locale.forLanguageTag("es-MX");
+    private static final DateTimeFormatter FECHA_LARGA = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES_MX);
+
+    private Fechas() {
+    }
+
+    /** "Buenos días" hasta las 12, "Buenas tardes" hasta las 19, después "Buenas noches". */
+    public static String saludo(LocalTime hora) {
+        if (hora.isBefore(LocalTime.NOON)) {
+            return "Buenos días";
+        }
+        return hora.isBefore(LocalTime.of(19, 0)) ? "Buenas tardes" : "Buenas noches";
+    }
+
+    /** "Lunes 30 de noviembre". */
+    public static String fechaLarga(LocalDate fecha) {
+        String texto = FECHA_LARGA.format(fecha);
+        return texto.substring(0, 1).toUpperCase(ES_MX) + texto.substring(1);
+    }
+}
