@@ -160,15 +160,6 @@ public abstract class Dialogo<T> {
         alAviso.accept(texto);
     }
 
-    /** Desplaza la vista hasta un nodo del cuerpo que no puede recibir foco (p. ej. un campo deshabilitado). */
-    protected void mostrarEnVista(Node nodo) {
-        Platform.runLater(() -> {
-            if (!visibleEnLaVista(nodo)) {
-                Controles.desplazarHasta(desplazable, nodo);
-            }
-        });
-    }
-
     /** Si el nodo ya se ve completo, no se mueve la vista (el cajero no pierde de vista lo de arriba). */
     private boolean visibleEnLaVista(Node nodo) {
         var enCuerpo = cuerpo.sceneToLocal(nodo.localToScene(nodo.getBoundsInLocal()));
@@ -232,22 +223,13 @@ public abstract class Dialogo<T> {
             capas = null;
             alCerrarPropio();
             alCerrar.run();
-            // Si este diálogo estaba encima de otro (p. ej. la autorización sobre Ventas en pausa),
-            // el teclado vuelve al de abajo, nunca a la barra superior. Pero si lo que siguió al cierre ya
-            // enfocó un campo del de abajo (p. ej. el renglón a corregir de una devolución), se respeta.
-            javafx.scene.Scene escena = this.escena;
             this.escena = null;
+            // Si este diálogo estaba encima de otro (p. ej. la autorización sobre Ventas en pausa),
+            // el teclado vuelve al de abajo, nunca a la barra superior. Cada diálogo decide en
+            // enfoqueInicial() dónde (p. ej. la devolución, en el renglón que hay que corregir).
             if (debajo != null) {
                 Dialogo<?> anterior = debajo;
-                Node focoTrasCerrar = escena != null ? escena.getFocusOwner() : null;
-                Platform.runLater(() -> {
-                    Node ahora = escena != null ? escena.getFocusOwner() : null;
-                    boolean yaEnfocado = ahora != null && ahora != focoTrasCerrar && !ahora.isDisabled()
-                            && anterior.dentroDelCuerpo(ahora);
-                    if (!yaEnfocado) {
-                        anterior.enfoqueInicial().requestFocus();
-                    }
-                });
+                Platform.runLater(() -> anterior.enfoqueInicial().requestFocus());
             }
         }
     }

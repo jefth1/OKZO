@@ -32,6 +32,7 @@ import javafx.stage.Stage;
 import javax.imageio.ImageIO;
 import javafx.application.Platform;
 import javafx.css.CssParser;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.image.PixelReader;
@@ -424,6 +425,86 @@ class VistasTest {
         }, 1000, 640);
         double vRecarga = recarga.get(5, TimeUnit.SECONDS);
         assertTrue(vRecarga > 0.5, "La vista bajó hasta el renglón a corregir: vvalue=" + vRecarga);
+
+        // 10) Otra ventana devuelve por completo el único renglón pedido: se pide confirmar la exclusión (visible,
+        //     con el foco); "Corregir" regresa a la primera cantidad, y Devolver la vuelve a pedir (nunca en silencio)
+        com.pos.core.service.Ticket t3 = new com.pos.core.service.Ticket();
+        for (int i = 10; i < 26; i++) {
+            Contenedor.ventas().agregar(t3, Contenedor.catalogo().porCodigo("80" + i), 1000);
+        }
+        long folio3 = Contenedor.ventas().cobrar(t3, List.of(new com.pos.core.model.Caja.Pago(
+                com.pos.core.model.Caja.MetodoPago.EFECTIVO, t3.totalCentavos(), ""))).folio();
+        CompletableFuture<Void> exclusion = new CompletableFuture<>();
+        capturar(Vista.PANEL_TRABAJADOR, grande, "8j-devolucion-excluido", raiz -> {
+            raiz.lookupAll(".button").stream().map(n -> (Button) n)
+                    .filter(b -> "Devolución  F9".equals(b.getText())).findFirst().orElseThrow().fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            Parent devolucion = (Parent) capas.getChildren().get(1);
+            TextField campoFolio = (TextField) devolucion.lookupAll(".text-field").iterator().next();
+            campoFolio.setText(Long.toString(folio3));
+            campoFolio.fireEvent(new javafx.event.ActionEvent());
+            Platform.runLater(() -> {
+                try {
+                    capas.applyCss();
+                    capas.layout();
+                    var campos = new java.util.ArrayList<>(devolucion.lookupAll(".text-field"));
+                    ((TextField) campos.get(campos.size() - 1)).setText("1");
+                    Button devolver = devolucion.lookupAll(".button").stream().map(n -> (Button) n)
+                            .filter(b -> "Devolver".equals(b.getText())).findFirst().orElseThrow();
+                    devolver.fire();
+                    long linea = Contenedor.devoluciones().buscar(folio3).lineas().stream()
+                            .filter(l -> l.nombre().endsWith("25")).findFirst().orElseThrow().lineaId();
+                    long importe = Contenedor.devoluciones().calcularReembolso(folio3, java.util.Map.of(linea, 1000L));
+                    Contenedor.devoluciones().devolver(folio3, java.util.Map.of(linea, 1000L), importe,
+                            Contenedor.auth().autorizarJefe("tortillas2026",
+                                    com.pos.core.service.AuthService.Autorizacion.Operacion.DEVOLUCION));
+                    capas.applyCss();
+                    javafx.scene.control.PasswordField clave = (javafx.scene.control.PasswordField)
+                            capas.getChildren().get(2).lookup(".password-field");
+                    clave.setText("tortillas2026");
+                    clave.fireEvent(new javafx.event.ActionEvent());
+                    assertEquals(3, capas.getChildren().size(), "Se pide confirmar la exclusión");
+                    Parent confirmacion = (Parent) capas.getChildren().get(2);
+                    assertEquals("Productos ya devueltos",
+                            ((javafx.scene.control.Label) confirmacion.lookup(".dialogo-titulo")).getText());
+                    Platform.runLater(() -> {
+                        try {
+                            Node foco = raiz.getScene().getFocusOwner();
+                            assertTrue(foco != null && esDescendiente(foco, confirmacion), "El foco está en la confirmación");
+                            confirmacion.lookupAll(".button").stream().map(n -> (Button) n)
+                                    .filter(b -> b.getText().startsWith("Corregir")).findFirst().orElseThrow().fire();
+                            Platform.runLater(() -> {
+                                try {
+                                    var nuevos = new java.util.ArrayList<>(devolucion.lookupAll(".text-field"));
+                                    assertEquals(nuevos.get(1), raiz.getScene().getFocusOwner(),
+                                            "El foco volvió a la primera cantidad (enfoqueInicial)");
+                                    devolver.fire();
+                                    assertEquals(3, capas.getChildren().size(), "Devolver vuelve a pedir la confirmación");
+                                    exclusion.complete(null);
+                                } catch (Throwable falla) {
+                                    exclusion.completeExceptionally(falla);
+                                }
+                            });
+                        } catch (Throwable falla) {
+                            exclusion.completeExceptionally(falla);
+                        }
+                    });
+                } catch (Throwable falla) {
+                    exclusion.completeExceptionally(falla);
+                }
+            });
+        }, 1000, 640);
+        exclusion.get(5, TimeUnit.SECONDS);
+    }
+
+    private static boolean esDescendiente(Node nodo, Node ancestro) {
+        for (Node n = nodo; n != null; n = n.getParent()) {
+            if (n == ancestro) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void escanear(Parent raiz, String codigo) {

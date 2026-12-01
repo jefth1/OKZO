@@ -7,8 +7,11 @@ import com.pos.core.model.Caja.VentaDetalle;
 import com.pos.core.service.AuthService.Autorizacion.Operacion;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
+import com.pos.modulos.comun.ConfirmacionDialogo;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -28,6 +31,13 @@ public class DevolucionDialogo extends Dialogo<String> {
     private final GridPane lineas = new GridPane();
     private final Map<LineaVendida, TextField> cantidades = new LinkedHashMap<>();
     private VentaDetalle venta;
+    /** Cantidad señalada para corregir: ahí vuelve el foco (p. ej. al cerrar la autorización). */
+    private TextField aRevisar;
+    /**
+     * Productos pedidos que otra ventana ya devolvió por completo. Mientras haya alguno, Devolver pide
+     * confirmar que se continúa sin ellos: nunca se excluyen en silencio.
+     */
+    private final List<String> excluidos = new ArrayList<>();
 
     public DevolucionDialogo() {
         super("Devolución");
@@ -54,6 +64,8 @@ public class DevolucionDialogo extends Dialogo<String> {
 
     private void olvidarVenta() {
         venta = null;
+        aRevisar = null;
+        excluidos.clear();
         lineas.getChildren().clear();
         cantidades.clear();
     }
@@ -74,6 +86,7 @@ public class DevolucionDialogo extends Dialogo<String> {
     }
 
     private void mostrarLineas() {
+        aRevisar = null;
         lineas.getChildren().clear();
         cantidades.clear();
         lineas.addRow(0, new Label("Producto"), new Label("Vendido"), new Label("Ya devuelto"), new Label("Devolver"));
@@ -94,6 +107,10 @@ public class DevolucionDialogo extends Dialogo<String> {
     private void devolver() {
         if (venta == null) {
             error("Primero busca la venta por su folio.");
+            return;
+        }
+        if (!excluidos.isEmpty()) {
+            confirmarExclusion();
             return;
         }
         Map<Long, Long> elegidas = new LinkedHashMap<>();
@@ -173,7 +190,6 @@ public class DevolucionDialogo extends Dialogo<String> {
         }
         mostrarLineas();
         TextField aCorregir = null;
-        TextField agotado = null;
         for (Map.Entry<LineaVendida, TextField> e : cantidades.entrySet()) {
             String texto = escritas.get(e.getKey().lineaId());
             if (texto == null || texto.isBlank()) {
@@ -184,11 +200,7 @@ public class DevolucionDialogo extends Dialogo<String> {
                 // Otra ventana lo devolvió por completo: lo pedido sigue a la vista, marcado, y no se devolverá
                 e.getValue().getStyleClass().add("campo-a-revisar");
                 e.getValue().setTooltip(new javafx.scene.control.Tooltip("Ya devuelto por completo"));
-                if (agotado == null) {
-                    agotado = e.getValue();
-                    motivo = e.getKey().nombre() + " ya se devolvió por completo (en otra ventana): no se incluirá. "
-                            + motivo;
-                }
+                excluidos.add(e.getKey().nombre());
                 continue;
             }
             try {
@@ -200,16 +212,30 @@ public class DevolucionDialogo extends Dialogo<String> {
             }
         }
         if (aCorregir != null) {
-            senalar(aCorregir, motivo);
+            senalar(aCorregir, motivo); // la exclusión (si la hay) se confirma al volver a presionar Devolver
+        } else if (!excluidos.isEmpty()) {
+            error(motivo);
+            confirmarExclusion(); // visible y con el foco: el cajero decide antes de volver a pedir al jefe
         } else {
             error(motivo);
-            if (agotado != null) {
-                mostrarEnVista(agotado); // deshabilitado no recibe foco: se desplaza la vista hasta él
-            }
         }
     }
 
+    /** El cajero confirma que la devolución sigue sin los productos que otra ventana ya devolvió. */
+    private void confirmarExclusion() {
+        String productos = String.join(", ", excluidos);
+        new ConfirmacionDialogo("Productos ya devueltos",
+                "Otra ventana ya devolvió por completo: " + productos + ". No se pueden incluir. "
+                        + "Revisa lo que queda en la lista; si continúas, se pedirá la autorización solo por lo demás.",
+                "Continuar sin ellos")
+                .mostrar(capas(), ok -> {
+                    excluidos.clear();
+                    devolver();
+                });
+    }
+
     private void senalar(TextField campo, String texto) {
+        aRevisar = campo;
         error(texto);
         campo.requestFocus();
         campo.selectAll();
@@ -218,6 +244,9 @@ public class DevolucionDialogo extends Dialogo<String> {
     /** Sin venta, el folio; con venta cargada, la primera cantidad editable (p. ej. tras cerrar la autorización). */
     @Override
     protected Node enfoqueInicial() {
+        if (aRevisar != null && !aRevisar.isDisabled() && cantidades.containsValue(aRevisar)) {
+            return aRevisar;
+        }
         return cantidades.values().stream().filter(c -> !c.isDisabled()).findFirst()
                 .<Node>map(c -> c).orElse(folio);
     }
