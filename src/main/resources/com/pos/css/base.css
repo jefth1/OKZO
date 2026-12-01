@@ -433,6 +433,15 @@
     -fx-font-size: 1.1em;
 }
 
+/* Cantidad pedida que ya no se puede devolver (otra ventana la devolvió): visible y marcada */
+.text-field.campo-a-revisar,
+.text-field.campo-a-revisar:disabled {
+    -fx-opacity: 1;
+    -fx-border-color: -okzo-error;
+    -fx-border-width: 2;
+    -fx-border-radius: 0.5em;
+}
+
 .lateral-desplazable {
     -fx-min-height: 0;
 }

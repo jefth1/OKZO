@@ -173,12 +173,24 @@ public class DevolucionDialogo extends Dialogo<String> {
         }
         mostrarLineas();
         TextField aCorregir = null;
+        TextField agotado = null;
         for (Map.Entry<LineaVendida, TextField> e : cantidades.entrySet()) {
             String texto = escritas.get(e.getKey().lineaId());
-            if (texto == null || texto.isBlank() || e.getValue().isDisabled()) {
+            if (texto == null || texto.isBlank()) {
                 continue;
             }
             e.getValue().setText(texto);
+            if (e.getValue().isDisabled()) {
+                // Otra ventana lo devolvió por completo: lo pedido sigue a la vista, marcado, y no se devolverá
+                e.getValue().getStyleClass().add("campo-a-revisar");
+                e.getValue().setTooltip(new javafx.scene.control.Tooltip("Ya devuelto por completo"));
+                if (agotado == null) {
+                    agotado = e.getValue();
+                    motivo = e.getKey().nombre() + " ya se devolvió por completo (en otra ventana): no se incluirá. "
+                            + motivo;
+                }
+                continue;
+            }
             try {
                 if (aCorregir == null && e.getKey().unidad().leer(texto.trim()) > e.getKey().cantidadDisponible()) {
                     aCorregir = e.getValue();
@@ -191,6 +203,9 @@ public class DevolucionDialogo extends Dialogo<String> {
             senalar(aCorregir, motivo);
         } else {
             error(motivo);
+            if (agotado != null) {
+                mostrarEnVista(agotado); // deshabilitado no recibe foco: se desplaza la vista hasta él
+            }
         }
     }
 

@@ -358,6 +358,72 @@ class VistasTest {
             autorizacion.cerrar();
             assertEquals("", clave.getText(), "No queda escrita");
         });
+
+        // 9) Devolución larga: mientras el jefe autoriza, otra ventana devuelve parte del último producto.
+        //    La recarga deja el foco en ese renglón (fuera de la vista inicial) y la vista baja hasta él.
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        com.pos.core.service.Ticket t2 = new com.pos.core.service.Ticket();
+        for (int i = 10; i < 25; i++) {
+            Contenedor.ventas().agregar(t2, Contenedor.catalogo().porCodigo("80" + i), 1000);
+        }
+        Contenedor.ventas().agregar(t2, Contenedor.catalogo().porCodigo("8025"), 2000);
+        long folio2 = Contenedor.ventas().cobrar(t2, List.of(new com.pos.core.model.Caja.Pago(
+                com.pos.core.model.Caja.MetodoPago.EFECTIVO, t2.totalCentavos(), ""))).folio();
+        Sesion.iniciar(ana, grande);
+        CompletableFuture<Double> recarga = new CompletableFuture<>();
+        capturar(Vista.PANEL_TRABAJADOR, grande, "8i-devolucion-recarga", raiz -> {
+            raiz.lookupAll(".button").stream().map(n -> (Button) n)
+                    .filter(b -> "Devolución  F9".equals(b.getText())).findFirst().orElseThrow().fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            Parent devolucion = (Parent) capas.getChildren().get(1);
+            TextField campoFolio = (TextField) devolucion.lookupAll(".text-field").iterator().next();
+            campoFolio.setText(Long.toString(folio2));
+            campoFolio.fireEvent(new javafx.event.ActionEvent());
+            // En otro turno de JavaFX, como el cajero real: el foco inicial del diálogo ya se aplicó
+            Platform.runLater(() -> {
+                try {
+                    capas.applyCss();
+                    capas.layout();
+                    var campos = new java.util.ArrayList<>(devolucion.lookupAll(".text-field"));
+                    ((TextField) campos.get(campos.size() - 1)).setText("2");
+                    devolucion.lookupAll(".button").stream().map(n -> (Button) n)
+                            .filter(b -> "Devolver".equals(b.getText())).findFirst().orElseThrow().fire();
+                    assertEquals(3, capas.getChildren().size(), "Se pidió la autorización");
+                    // "La otra ventana" devuelve 1 de las 2 piezas del último producto
+                    long linea = Contenedor.devoluciones().buscar(folio2).lineas().stream()
+                            .filter(l -> l.nombre().endsWith("25")).findFirst().orElseThrow().lineaId();
+                    long importe = Contenedor.devoluciones().calcularReembolso(folio2, java.util.Map.of(linea, 1000L));
+                    Contenedor.devoluciones().devolver(folio2, java.util.Map.of(linea, 1000L), importe,
+                            Contenedor.auth().autorizarJefe("tortillas2026",
+                                    com.pos.core.service.AuthService.Autorizacion.Operacion.DEVOLUCION));
+                    capas.applyCss();
+                    javafx.scene.control.PasswordField clave = (javafx.scene.control.PasswordField)
+                            capas.getChildren().get(2).lookup(".password-field");
+                    clave.setText("tortillas2026");
+                    clave.fireEvent(new javafx.event.ActionEvent());
+                    assertEquals(2, capas.getChildren().size(), "La devolución sigue abierta para corregir");
+                    // Dos turnos después: ya corrió la restauración de foco encolada al cerrar la autorización
+                    Platform.runLater(() -> Platform.runLater(() -> {
+                        try {
+                            var nuevos = new java.util.ArrayList<>(devolucion.lookupAll(".text-field"));
+                            TextField ultimo = (TextField) nuevos.get(nuevos.size() - 1);
+                            assertEquals(ultimo, raiz.getScene().getFocusOwner(), "El foco quedó en el renglón a corregir");
+                            assertEquals("2", ultimo.getText(), "Se conservó lo capturado");
+                            recarga.complete(((javafx.scene.control.ScrollPane) devolucion.lookup(".scroll-pane")).getVvalue());
+                        } catch (Throwable falla) {
+                            recarga.completeExceptionally(falla);
+                        }
+                    }));
+                } catch (Throwable falla) {
+                    recarga.completeExceptionally(falla);
+                }
+            });
+        }, 1000, 640);
+        double vRecarga = recarga.get(5, TimeUnit.SECONDS);
+        assertTrue(vRecarga > 0.5, "La vista bajó hasta el renglón a corregir: vvalue=" + vRecarga);
     }
 
     private static void escanear(Parent raiz, String codigo) {

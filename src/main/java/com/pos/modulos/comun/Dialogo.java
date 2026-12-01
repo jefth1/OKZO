@@ -58,6 +58,8 @@ public abstract class Dialogo<T> {
     /** Lo que se deshabilitó al abrir este diálogo (para que Tab y Enter no lleguen a la pantalla de abajo). */
     private final List<Node> deshabilitados = new ArrayList<>();
     private ScrollPane desplazable; // se asigna en el constructor (lo usa el listener seguirFoco)
+    /** Escena donde se mostró (para retirar de ella el listener de foco al cerrar). */
+    private javafx.scene.Scene escena;
     /**
      * Cuando el foco entra a un campo del cuerpo (Tab, foco por código), la vista se desplaza hasta él:
      * nunca se captura una cantidad en un campo que no se ve.
@@ -131,8 +133,11 @@ public abstract class Dialogo<T> {
         actualizarAlturaMaxima(capas.getHeight());
         capas.heightProperty().addListener(seguirAltura);
         capas.getChildren().add(capa);
-        if (capas.getScene() != null) {
-            capas.getScene().focusOwnerProperty().addListener(seguirFoco);
+        // Se guarda la escena: al cerrar, el listener se retira de ella aunque la raíz ya haya cambiado
+        // (p. ej. "Cerrar sesión" desde la apertura pone el login antes de cerrar este diálogo)
+        escena = capas.getScene();
+        if (escena != null) {
+            escena.focusOwnerProperty().addListener(seguirFoco);
         }
         alAbrir();
         Platform.runLater(() -> enfoqueInicial().requestFocus());
@@ -153,6 +158,15 @@ public abstract class Dialogo<T> {
     protected void cerrarConAviso(String texto) {
         cerrar();
         alAviso.accept(texto);
+    }
+
+    /** Desplaza la vista hasta un nodo del cuerpo que no puede recibir foco (p. ej. un campo deshabilitado). */
+    protected void mostrarEnVista(Node nodo) {
+        Platform.runLater(() -> {
+            if (!visibleEnLaVista(nodo)) {
+                Controles.desplazarHasta(desplazable, nodo);
+            }
+        });
     }
 
     /** Si el nodo ya se ve completo, no se mueve la vista (el cajero no pierde de vista lo de arriba). */
@@ -206,8 +220,8 @@ public abstract class Dialogo<T> {
 
     public void cerrar() {
         if (capas != null) {
-            if (capas.getScene() != null) {
-                capas.getScene().focusOwnerProperty().removeListener(seguirFoco);
+            if (escena != null) {
+                escena.focusOwnerProperty().removeListener(seguirFoco);
             }
             // Sin listeners en las capas, el diálogo cerrado (y lo que se escribió en él) se libera
             capas.heightProperty().removeListener(seguirAltura);
@@ -219,10 +233,21 @@ public abstract class Dialogo<T> {
             alCerrarPropio();
             alCerrar.run();
             // Si este diálogo estaba encima de otro (p. ej. la autorización sobre Ventas en pausa),
-            // el teclado vuelve al de abajo, nunca a la barra superior
+            // el teclado vuelve al de abajo, nunca a la barra superior. Pero si lo que siguió al cierre ya
+            // enfocó un campo del de abajo (p. ej. el renglón a corregir de una devolución), se respeta.
+            javafx.scene.Scene escena = this.escena;
+            this.escena = null;
             if (debajo != null) {
                 Dialogo<?> anterior = debajo;
-                Platform.runLater(() -> anterior.enfoqueInicial().requestFocus());
+                Node focoTrasCerrar = escena != null ? escena.getFocusOwner() : null;
+                Platform.runLater(() -> {
+                    Node ahora = escena != null ? escena.getFocusOwner() : null;
+                    boolean yaEnfocado = ahora != null && ahora != focoTrasCerrar && !ahora.isDisabled()
+                            && anterior.dentroDelCuerpo(ahora);
+                    if (!yaEnfocado) {
+                        anterior.enfoqueInicial().requestFocus();
+                    }
+                });
             }
         }
     }
