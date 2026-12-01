@@ -3,6 +3,7 @@ package com.pos.modulos.administrador.dialogos;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Inventario.CambioExistencia;
 import com.pos.core.model.Inventario.MotivoAjuste;
+import com.pos.core.model.Inventario.Referencia;
 import com.pos.core.model.Producto;
 import com.pos.core.service.InventarioService;
 import com.pos.core.service.InventarioService.InventarioDesactualizadoException;
@@ -23,19 +24,24 @@ import javafx.scene.layout.VBox;
  * Ajuste de existencia: merma (cuánto se perdió) o conteo físico (cuánto hay realmente). Muestra
  * en qué cifra quedará antes de guardar; el ajuste queda en la bitácora. Una merma que dejaría la
  * existencia en negativo se confirma con un segundo Enter.
+ *
+ * <p>La existencia y el último movimiento se leen al abrir ({@link Referencia}): si al guardar
+ * cambiaron, el servicio avisa y el diálogo se pone al día.
  */
 public class AjusteDialogo extends Dialogo<CambioExistencia> {
 
     private Producto producto;
+    private Referencia referencia;
     private final Label que = new Label();
     private final ToggleGroup motivo = new ToggleGroup();
     private final TextField valor = new TextField();
     private final Label etiquetaValor = new Label();
     private final Label queda = new Label();
     private final TextField nota = new TextField();
-    /** Merma ya confirmada aunque deje la existencia en negativo (para ese valor exacto). */
+    /** Merma ya confirmada aunque deje la existencia en negativo (para ese valor y esa existencia). */
     private String negativoConfirmado;
 
+    /** @throws ValidacionException si no se puede leer el producto (el panel lo muestra) */
     public AjusteDialogo(Producto producto) {
         super("Ajustar existencia");
         que.getStyleClass().add("subtitulo");
@@ -68,15 +74,19 @@ public class AjusteDialogo extends Dialogo<CambioExistencia> {
         VBox campoValor = new VBox(etiquetaValor, valor, queda);
         campoValor.getStyleClass().add("campo-formulario");
         cuerpo.getChildren().addAll(que, Campos.campo("Motivo", chips), campoValor, Campos.campo("Nota", nota));
-        mostrarProducto(producto);
+        mostrar(producto, Contenedor.inventario().referencia(producto.id()));
         botonCancelar();
         boton("Guardar ajuste  Enter", true, this::guardar);
     }
 
-    /** Pone en pantalla el producto (al abrir o al refrescarlo porque cambió). */
-    private void mostrarProducto(Producto p) {
+    /** Pone en pantalla el producto con su existencia de este momento (al abrir o al refrescar). */
+    private void mostrar(Producto p, Referencia r) {
+        if (producto != null && producto.unidad() != p.unidad()) {
+            valor.clear(); // lo capturado estaba en otra unidad: se vuelve a capturar
+        }
         this.producto = p;
-        que.setText(p.nombre() + " · existencia actual: " + p.unidad().formato(p.existencia()));
+        this.referencia = r;
+        que.setText(p.nombre() + " · existencia actual: " + p.unidad().formato(r.existencia()));
         valor.setPromptText(Campos.ejemploCantidad(p.unidad()));
         negativoConfirmado = null;
         actualizarTextos();
@@ -95,7 +105,7 @@ public class AjusteDialogo extends Dialogo<CambioExistencia> {
     private void actualizarQueda() {
         try {
             long v = producto.unidad().leer(valor.getText());
-            long despues = motivoElegido() == MotivoAjuste.MERMA ? producto.existencia() - v : v;
+            long despues = motivoElegido() == MotivoAjuste.MERMA ? referencia.existencia() - v : v;
             queda.getStyleClass().setAll("label", despues < 0 ? "mensaje-error" : "texto-suave");
             queda.setText("Quedará en " + producto.unidad().formato(despues) + (despues < 0 ? " (en negativo)." : "."));
         } catch (IllegalArgumentException e) {
@@ -112,24 +122,26 @@ public class AjusteDialogo extends Dialogo<CambioExistencia> {
                         ? "Escribe cuánto se perdió." : "Escribe cuánto contaste (puede ser 0).");
             }
             long v = Campos.leerCantidad(valor, producto.unidad(), "la cantidad");
-            if (motivoElegido() == MotivoAjuste.MERMA && producto.existencia() - v < 0
+            if (motivoElegido() == MotivoAjuste.MERMA && referencia.existencia() - v < 0
                     && !valor.getText().equals(negativoConfirmado)) {
                 // Un dedazo (100 en vez de 10) quedaría registrado como pérdida real: se pide confirmarlo
                 negativoConfirmado = valor.getText();
                 throw new CampoInvalido(valor, "La merma es mayor que la existencia: quedaría en "
-                        + producto.unidad().formato(producto.existencia() - v)
+                        + producto.unidad().formato(referencia.existencia() - v)
                         + ". Revisa la cantidad; si es correcta, presiona Enter otra vez.");
             }
             aceptar(Contenedor.inventario().ajustar(producto.id(), producto.unidad(), motivoElegido(), v,
-                    producto.existencia(), nota.getText()));
+                    referencia, nota.getText()));
         } catch (CampoInvalido e) {
             error(e.getMessage());
             e.campo.requestFocus();
             e.campo.selectAll();
         } catch (InventarioDesactualizadoException e) {
-            // Cambió la unidad o hubo movimientos: se muestra al día; el siguiente Enter usa la existencia nueva
-            intentar(() -> mostrarProducto(Contenedor.productos().buscar(producto.id())));
-            error(e.getMessage());
+            // Cambió la unidad o hubo movimientos: se muestra al día; el siguiente Enter confirma sobre lo nuevo
+            String aviso = e.getMessage();
+            intentar(() -> mostrar(Contenedor.productos().buscar(producto.id()),
+                    Contenedor.inventario().referencia(producto.id())));
+            error(aviso);
             valor.requestFocus();
         } catch (ValidacionException e) {
             error(e.getMessage());

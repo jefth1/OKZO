@@ -213,10 +213,14 @@ public class ProductoDialogo extends Dialogo<Producto> {
             e.campo.requestFocus();
             e.campo.selectAll();
         } catch (ProductoService.ProductoDesactualizadoException e) {
-            // Se conserva lo capturado; el siguiente "Guardar" compara contra la versión que ya se avisó
-            error(e.getMessage());
+            // Con la MISMA versión que comparó el servicio: lo que el jefe no tocó se pone al día; lo que
+            // cambió en ambas ventanas conserva su captura y se le pide revisarlo
+            List<String> ambos = ponerAlDia(e.vigente());
+            original = e.vigente();
+            error(e.getMessage() + (ambos.isEmpty()
+                    ? " El formulario ya muestra esos cambios; guarda otra vez para aplicar los tuyos."
+                    : " Cambiaste también " + String.join(", ", ambos) + ": revisa tu captura y guarda otra vez."));
             try {
-                original = DatosProducto.de(Contenedor.productos().buscar(actual.id()));
                 fijarUnidad(Contenedor.productos().unidadFija(actual.id()));
             } catch (ValidacionException noExiste) {
                 error(noExiste.getMessage());
@@ -224,6 +228,69 @@ public class ProductoDialogo extends Dialogo<Producto> {
         } catch (ValidacionException e) {
             error(e.getMessage());
         }
+    }
+
+    /**
+     * Pone el formulario al día con {@code vigente}: cada campo que el jefe dejó como estaba en
+     * {@link #original} toma el valor nuevo. Devuelve los campos que cambiaron en ambas ventanas.
+     */
+    private List<String> ponerAlDia(DatosProducto vigente) {
+        List<String> ambos = new java.util.ArrayList<>();
+        sincronizar(codigo, Objects.requireNonNullElse(original.codigoBarras(), ""),
+                Objects.requireNonNullElse(vigente.codigoBarras(), ""), "el código", ambos);
+        sincronizar(nombre, original.nombre(), vigente.nombre(), "el nombre", ambos);
+        sincronizar(precio, Campos.montoParaEditar(original.precioCentavos()),
+                Campos.montoParaEditar(vigente.precioCentavos()), "el precio", ambos);
+        sincronizar(costo, original.costoCentavos() == 0 ? "" : Campos.montoParaEditar(original.costoCentavos()),
+                vigente.costoCentavos() == 0 ? "" : Campos.montoParaEditar(vigente.costoCentavos()), "el costo", ambos);
+        sincronizar(minimo, original.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(original.unidad(), original.stockMinimo()),
+                vigente.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(vigente.unidad(), vigente.stockMinimo()),
+                "el stock mínimo", ambos);
+        if (!Objects.equals(original.categoriaId(), vigente.categoriaId())) {
+            if (Objects.equals(categoria.getValue().id(), original.categoriaId())) {
+                elegir(categoria, vigente.categoriaId());
+            } else {
+                ambos.add("la categoría");
+            }
+        }
+        if (!Objects.equals(original.proveedorId(), vigente.proveedorId())) {
+            if (Objects.equals(proveedor.getValue().id(), original.proveedorId())) {
+                elegir(proveedor, vigente.proveedorId());
+            } else {
+                ambos.add("el proveedor");
+            }
+        }
+        if (original.unidad() != vigente.unidad()) {
+            if (unidadElegida() == original.unidad()) {
+                unidad.selectToggle(vigente.unidad() == Unidad.KG ? kilo : pieza);
+            } else {
+                ambos.add("la unidad");
+            }
+        }
+        if (original.esAlcohol() != vigente.esAlcohol()) {
+            if (alcohol.isSelected() == original.esAlcohol()) {
+                alcohol.setSelected(vigente.esAlcohol());
+            } else {
+                ambos.add("la marca de alcohol");
+            }
+        }
+        return ambos;
+    }
+
+    private static void sincronizar(TextField campo, String antes, String ahora, String nombre, List<String> ambos) {
+        if (antes.equals(ahora)) {
+            return;
+        }
+        if (campo.getText().trim().equals(antes)) {
+            campo.setText(ahora);
+        } else {
+            ambos.add(nombre);
+        }
+    }
+
+    private static void elegir(ComboBox<Elegible> combo, Long id) {
+        combo.getItems().stream().filter(e -> Objects.equals(e.id(), id)).findFirst()
+                .ifPresent(e -> combo.getSelectionModel().select(e));
     }
 
     @Override

@@ -34,6 +34,7 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
     private final Label queda = new Label();
     private final Label referencia = new Label();
     private final Button usarCatalogo = new Button("Usar último costo y proveedor");
+    private final Label etiquetaCosto = new Label();
 
     public EntradaDialogo(Producto producto, List<Proveedor> proveedores) {
         super("Entrada de mercancía");
@@ -57,10 +58,15 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
         for (TextField campo : List.of(cantidad, costo, nota)) {
             campo.setOnAction(e -> guardar());
         }
+        javafx.scene.layout.VBox campoCosto = Campos.campo("", costo,
+                new Label("Un costo mayor que cero actualiza el del producto. Vacío o 0: se conserva el anterior."));
+        // El rótulo del costo cambia con la unidad vigente ("por pieza" / "por kilo")
+        campoCosto.getChildren().set(0, etiquetaCosto);
+        etiquetaCosto.setLabelFor(costo);
+        actualizarEtiquetaCosto();
         cuerpo.getChildren().addAll(que,
                 Campos.campo("Cantidad que llegó", cantidad, queda),
-                Campos.campo("Costo por " + (producto.esGranel() ? "kilo" : "pieza"), costo,
-                        new Label("Si lo escribes, pasa a ser el costo del producto.")),
+                campoCosto,
                 Campos.campo("Proveedor", proveedor),
                 referencia, usarCatalogo,
                 Campos.campo("Nota", nota));
@@ -70,7 +76,13 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
 
     /** Pone en pantalla el producto (al abrir o al refrescarlo porque cambió). */
     private void mostrarProducto(Producto p) {
+        if (this.producto != null && this.producto.unidad() != p.unidad()) {
+            // Cantidad y costo estaban en la otra unidad: se vuelven a capturar
+            cantidad.clear();
+            costo.clear();
+        }
         this.producto = p;
+        actualizarEtiquetaCosto();
         que.setText(p.nombre() + " · existencia actual: " + p.unidad().formato(p.existencia()));
         cantidad.setPromptText(Campos.ejemploCantidad(p.unidad()));
         String proveedorHabitual = proveedor.getItems().stream()
@@ -83,6 +95,12 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
         usarCatalogo.setVisible(hayReferencia);
         usarCatalogo.setManaged(hayReferencia);
         actualizarQueda();
+    }
+
+    private void actualizarEtiquetaCosto() {
+        if (producto != null) {
+            etiquetaCosto.setText("Costo por " + (producto.esGranel() ? "kilo" : "pieza"));
+        }
     }
 
     private void usarDatosDelCatalogo() {
@@ -119,8 +137,9 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
             e.campo.selectAll();
         } catch (InventarioDesactualizadoException e) {
             // El producto cambió (p. ej. de unidad): se muestra al día y se conserva lo capturado
+            String aviso = e.getMessage();
             intentar(() -> mostrarProducto(Contenedor.productos().buscar(producto.id())));
-            error(e.getMessage());
+            error(aviso + " Vuelve a escribir la cantidad y el costo.");
             cantidad.requestFocus();
         } catch (ValidacionException e) {
             error(e.getMessage());

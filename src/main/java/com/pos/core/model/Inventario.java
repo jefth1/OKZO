@@ -65,8 +65,18 @@ public final class Inventario {
         }
     }
 
-    /** Resultado de una entrada o un ajuste: existencia antes y después (milésimas). */
-    public record CambioExistencia(long antes, long despues) {
+    /** Resultado de una entrada o un ajuste: existencia antes y después (milésimas), en la unidad del movimiento. */
+    public record CambioExistencia(long antes, long despues, Unidad unidad) {
+    }
+
+    /**
+     * Lo que el jefe tiene a la vista al ajustar: la existencia y el último movimiento del producto.
+     * Si al guardar cualquiera de los dos cambió (aunque el saldo sea el mismo: una venta y una entrada
+     * por la misma cantidad), hubo movimientos mientras contaba y se le avisa.
+     *
+     * @param ultimoMovimientoId null si el producto aún no tiene movimientos
+     */
+    public record Referencia(long existencia, Long ultimoMovimientoId) {
     }
 
     /**

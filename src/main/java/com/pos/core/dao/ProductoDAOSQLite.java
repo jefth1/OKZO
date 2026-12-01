@@ -241,6 +241,20 @@ public class ProductoDAOSQLite implements ProductoDAO {
     }
 
     @Override
+    public Long ultimoMovimientoId(long productoId) {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT MAX(id) AS ultimo FROM movimientos_inventario WHERE producto_id = ?")) {
+                ps.setLong(1, productoId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return largoONulo(rs, "ultimo");
+                }
+            }
+        });
+    }
+
+    @Override
     public boolean enVentasAbiertas(long id) {
         return bd.usar(c -> {
             try (PreparedStatement ps = c.prepareStatement("SELECT EXISTS (SELECT 1 FROM venta_lineas l "

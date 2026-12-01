@@ -10,6 +10,7 @@ import com.pos.core.model.Inventario.CambioExistencia;
 import com.pos.core.model.Inventario.MotivoAjuste;
 import com.pos.core.model.Inventario.Movimiento;
 import com.pos.core.model.Inventario.Proveedor;
+import com.pos.core.model.Inventario.Referencia;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Unidad;
 import com.pos.core.model.Usuario;
@@ -92,7 +93,7 @@ public class InventarioService {
                 bitacora.registrar(jefe.id(), Evento.CAMBIO_COSTO, p.nombre() + ": " + Dinero.formato(p.costoCentavos())
                         + " → " + Dinero.formato(costo) + " (entrada de mercancía)");
             }
-            return new CambioExistencia(p.existencia(), p.existencia() + cantidad);
+            return new CambioExistencia(p.existencia(), p.existencia() + cantidad, p.unidad());
         });
     }
 
@@ -100,22 +101,23 @@ public class InventarioService {
      * Ajuste de existencia.
      *
      * @param unidadCapturada unidad con la que se escribió {@code valor}
-     * @param valor           MERMA: cuánto se perdió (mayor a cero). CONTEO: cuánto hay realmente (puede ser
-     *                        cero). En milésimas.
-     * @param existenciaVista CONTEO: la existencia que el jefe tenía a la vista al contar (obligatoria); si
-     *                        hubo movimientos desde entonces (p. ej. una venta), no se guarda y se avisa,
-     *                        porque el conteo podría ser de antes de esos movimientos. MERMA: se ignora.
-     * @throws InventarioDesactualizadoException si cambió la unidad o, en un conteo, la existencia
+     * @param valor  MERMA: cuánto se perdió (mayor a cero). CONTEO: cuánto hay realmente (puede ser cero).
+     *               En milésimas.
+     * @param vista  lo que el jefe tenía a la vista ({@link #referencia}). CONTEO (obligatoria): si hubo
+     *               cualquier movimiento desde entonces, no se guarda y se avisa (el conteo podría ser de
+     *               antes). MERMA: si la existencia cambió y la merma la dejaría en negativo, también se
+     *               avisa (la confirmación del negativo se dio sobre otra cifra).
+     * @throws InventarioDesactualizadoException si cambió la unidad o hubo movimientos que hay que revisar
      * @throws ValidacionException               si el conteo coincide con la existencia (nada que ajustar)
      */
     public CambioExistencia ajustar(long productoId, Unidad unidadCapturada, MotivoAjuste motivo, long valor,
-                                    Long existenciaVista, String nota) {
+                                    Referencia vista, String nota) {
         String limpia = normalizarNota(nota);
         if (motivo == null) {
             throw new ValidacionException("Elige el motivo del ajuste.");
         }
         if (motivo == MotivoAjuste.CONTEO) {
-            Objects.requireNonNull(existenciaVista, "existenciaVista");
+            Objects.requireNonNull(vista, "vista");
         }
         return bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
@@ -126,14 +128,24 @@ public class InventarioService {
             if (motivo == MotivoAjuste.MERMA) {
                 // Puede dejar la existencia en negativo (la pantalla lo confirma antes): se registra lo que se perdió
                 ProductoService.validarCantidad(valor, p.unidad(), "La merma", false);
+                if (vista != null && vista.existencia() != p.existencia() && p.existencia() - valor < 0) {
+                    throw new InventarioDesactualizadoException("La existencia de «" + p.nombre() + "» cambió de "
+                            + p.unidad().formato(vista.existencia()) + " a " + p.unidad().formato(p.existencia())
+                            + ": con esta merma quedaría en " + p.unidad().formato(p.existencia() - valor)
+                            + ". Revisa la cantidad y confirma otra vez.");
+                }
                 delta = -valor;
             } else {
                 ProductoService.validarCantidad(valor, p.unidad(), "La existencia contada", true);
-                if (existenciaVista != p.existencia()) {
+                Long ultimo = productos.ultimoMovimientoId(p.id());
+                if (vista.existencia() != p.existencia() || !Objects.equals(vista.ultimoMovimientoId(), ultimo)) {
+                    // Se compara también el último movimiento: una venta y una entrada iguales dejan el mismo saldo
                     throw new InventarioDesactualizadoException("Mientras contabas hubo movimientos de «" + p.nombre()
-                            + "»: la existencia pasó de " + p.unidad().formato(existenciaVista) + " a "
-                            + p.unidad().formato(p.existencia()) + ". Si contaste después de esos movimientos, "
-                            + "guarda otra vez; si no, vuelve a contar.");
+                            + "»" + (vista.existencia() == p.existencia()
+                                    ? " (la existencia sigue en " + p.unidad().formato(p.existencia()) + ", pero hubo ventas o entradas)"
+                                    : ": la existencia pasó de " + p.unidad().formato(vista.existencia()) + " a "
+                                            + p.unidad().formato(p.existencia()))
+                            + ". Si contaste después de esos movimientos, guarda otra vez; si no, vuelve a contar.");
                 }
                 delta = valor - p.existencia();
                 if (delta == 0) {
@@ -147,7 +159,7 @@ public class InventarioService {
             bitacora.registrar(jefe.id(), Evento.AJUSTE_INVENTARIO, p.nombre() + ": " + (delta > 0 ? "+" : "")
                     + p.unidad().formato(delta) + " (" + referencia + "); existencia "
                     + p.unidad().formato(p.existencia()) + " → " + p.unidad().formato(despues));
-            return new CambioExistencia(p.existencia(), despues);
+            return new CambioExistencia(p.existencia(), despues, p.unidad());
         });
     }
 
@@ -159,6 +171,13 @@ public class InventarioService {
     public List<Movimiento> historial(Long productoId, int limite, Movimiento anteriorA) {
         permisos.exigirJefe();
         return productos.movimientos(productoId, Math.max(1, Math.min(MAX_HISTORIAL, limite)), anteriorA);
+    }
+
+    /** Existencia y último movimiento del producto, para que un ajuste detecte lo que pasó mientras tanto. */
+    public Referencia referencia(long productoId) {
+        permisos.exigirJefe();
+        Producto p = exigir(productoId);
+        return new Referencia(p.existencia(), productos.ultimoMovimientoId(productoId));
     }
 
     /** Productos activos que hay que resurtir (negativos o en su mínimo), primero los más urgentes. */

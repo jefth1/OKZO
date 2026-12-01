@@ -60,6 +60,9 @@ public interface ProductoDAO {
     /** ¿Tiene algún movimiento de inventario? (Después del primero ya no se cambia su unidad.) */
     boolean tieneMovimientos(long id);
 
+    /** Id del movimiento de inventario más reciente del producto, o null si no tiene. */
+    Long ultimoMovimientoId(long productoId);
+
     /** ¿Está en alguna venta pausada o reanudada? (Tampoco se le cambia la unidad.) */
     boolean enVentasAbiertas(long id);
 

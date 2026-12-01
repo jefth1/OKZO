@@ -92,6 +92,12 @@ public abstract class VistaSeccion extends VBox {
         } catch (ValidacionException e) {
             error(e.getMessage());
             return false;
+        } catch (RuntimeException e) {
+            // Falla técnica (p. ej. la base de datos): detalle a la consola, mensaje claro en pantalla.
+            // Si venía de recargar tras guardar, confirmar() aclara que el cambio sí se guardó.
+            e.printStackTrace();
+            error("No se pudo completar. Intenta de nuevo; si sigue, reinicia la aplicación.");
+            return false;
         }
     }
 }

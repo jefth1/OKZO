@@ -252,12 +252,13 @@ public class InventarioSeccion extends VistaSeccion {
             error("Elige en la lista el producto que vas a ajustar.");
             return;
         }
-        panel.mostrar(new AjusteDialogo(p), cambio -> terminar("Ajuste guardado", p, cambio));
+        intentar(() -> panel.mostrar(new AjusteDialogo(p), cambio -> terminar("Ajuste guardado", p, cambio)));
     }
 
     private void terminar(String que, Producto p, CambioExistencia cambio) {
-        confirmar(recargarProductos(), que + ": «" + p.nombre() + "» pasó de " + p.unidad().formato(cambio.antes())
-                + " a " + p.unidad().formato(cambio.despues()) + ".");
+        // Con la unidad del movimiento guardado (pudo cambiar mientras el diálogo estaba abierto)
+        confirmar(recargarProductos(), que + ": «" + p.nombre() + "» pasó de " + cambio.unidad().formato(cambio.antes())
+                + " a " + cambio.unidad().formato(cambio.despues()) + ".");
     }
 
     private static String fecha(String marca) {

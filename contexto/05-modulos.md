@@ -130,8 +130,9 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   reanudada**: las cantidades guardadas se leerían en otra unidad. El formulario lo avisa. Además Caja comprueba
   la unidad vigente al agregar, al subir una cantidad y al cobrar (si cambió: "quítalo y vuelve a agregarlo").
 - **Edición concurrente:** `editar(id, original, datos)` compara los datos con los que se abrió el formulario contra
-  lo guardado; si otra ventana cambió algo, no se guarda (`ProductoDesactualizadoException` dice qué cambió) y el
-  formulario conserva la captura.
+  lo guardado; si otra ventana cambió algo, no se guarda (`ProductoDesactualizadoException` dice qué cambió y trae
+  la versión que comparó). El formulario se pone al día con ESA versión en los campos que el jefe no tocó, conserva
+  los que sí capturó y pide revisar los que cambiaron en ambas ventanas.
 - **Precio** mayor a $0.00 y hasta $100,000.00; costo de $0.00 a $100,000.00; cantidades hasta 999,999 unidades;
   piezas completas. El formulario muestra la ganancia por unidad y avisa si se vende bajo el costo.
 - **Bitácora:** ALTA_PRODUCTO, CAMBIO_PRECIO y CAMBIO_COSTO (anterior → nuevo; también el costo que cambia una
@@ -149,9 +150,11 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   ESA compra); los del catálogo se adoptan con un botón. No se registra mercancía de un producto desactivado. La
   pantalla manda la unidad con que se capturó: si cambió, no se guarda (`InventarioDesactualizadoException`).
 - **Ajuste:** MERMA (cuánto se perdió; si deja la existencia en negativo, el diálogo pide un segundo Enter) o
-  CONTEO físico (cuánto hay). El conteo manda la existencia que el jefe tenía a la vista: si hubo movimientos desde
-  entonces (p. ej. una venta), no se guarda y se avisa; guardar otra vez confirma con la existencia nueva. Si el
-  conteo coincide, no hay nada que ajustar. El diálogo muestra en cuánto quedará.
+  CONTEO físico (cuánto hay). El diálogo lee al abrir una `Referencia` (existencia y último movimiento). El conteo
+  la manda: si hubo **cualquier** movimiento desde entonces (aunque el saldo sea igual), no se guarda y se avisa;
+  guardar otra vez confirma con la referencia nueva. Una merma que dejaría negativo se revisa también si la
+  existencia cambió desde que se confirmó. Si el conteo coincide, no hay nada que ajustar. Si cambia la unidad
+  mientras el diálogo está abierto, se vacía lo capturado (cantidad y costo) para recapturarlo.
 - **Historial** por páginas de 200 con cursor (fecha, id): "Cargar anteriores" sigue donde terminó.
 - **Migración V4:** `movimientos_inventario` guarda `costo_unitario_centavos` y `proveedor_id` (entradas).
 - **Proveedores:** en esta sección solo se leen (para elegirlos); su directorio llega en la sección D.

@@ -124,9 +124,11 @@ public class ProductoService {
         return bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             Producto actual = exigir(id);
-            List<String> cambios = diferencias(original, DatosProducto.de(actual));
+            DatosProducto vigente = DatosProducto.de(actual);
+            List<String> cambios = diferencias(original, vigente);
             if (!cambios.isEmpty()) {
-                throw new ProductoDesactualizadoException(actual.nombre(), cambios);
+                // Lleva la MISMA versión que se comparó: el formulario se pone al día con ella
+                throw new ProductoDesactualizadoException(actual.nombre(), cambios, vigente);
             }
             if (actual.unidad() != d.unidad() && (productos.tieneMovimientos(id) || productos.enVentasAbiertas(id))) {
                 // Las cantidades guardadas (ventas, entradas, tickets en pausa) se leerían en otra unidad
@@ -163,12 +165,21 @@ public class ProductoService {
         });
     }
 
-    /** El producto cambió en otra ventana desde que se abrió el formulario. */
+    /**
+     * El producto cambió en otra ventana desde que se abrió el formulario. Trae la versión guardada con
+     * la que se comparó ({@link #vigente}) para que el formulario se ponga al día exactamente con ella.
+     */
     public static class ProductoDesactualizadoException extends ValidacionException {
 
-        public ProductoDesactualizadoException(String nombre, List<String> cambios) {
-            super("Mientras editabas, alguien más cambió «" + nombre + "»: " + String.join(", ", cambios)
-                    + ". Tus datos siguen en el formulario: revísalos y guarda otra vez.");
+        private final transient DatosProducto vigente;
+
+        public ProductoDesactualizadoException(String nombre, List<String> cambios, DatosProducto vigente) {
+            super("Mientras editabas, alguien más cambió «" + nombre + "»: " + String.join(", ", cambios) + ".");
+            this.vigente = vigente;
+        }
+
+        public DatosProducto vigente() {
+            return vigente;
         }
     }
 

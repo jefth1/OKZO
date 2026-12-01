@@ -576,6 +576,40 @@ class VistasTest {
             assertTrue(capas.getChildren().get(1).lookupAll(".chip").stream().allMatch(Node::isDisabled), "Unidad fija");
         });
 
+        // 3b) Edición concurrente: otra ventana marca las papas como alcohol mientras el jefe cambia el nombre
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "9c2-producto-conflicto", raiz -> {
+            navegar(raiz, "Productos");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+            var papas = tabla.getItems().stream().filter(pr -> pr.nombre().startsWith("Papas")).findFirst().orElseThrow();
+            tabla.getSelectionModel().select(papas);
+            boton((Parent) raiz, "Editar").fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            Parent dialogo = (Parent) capas.getChildren().get(1);
+            // "La otra ventana"
+            var abierto = com.pos.core.model.Inventario.DatosProducto.de(papas);
+            Contenedor.productos().editar(papas.id(), abierto, new com.pos.core.model.Inventario.DatosProducto(
+                    abierto.codigoBarras(), abierto.nombre(), abierto.categoriaId(), abierto.proveedorId(), abierto.unidad(),
+                    abierto.precioCentavos(), abierto.costoCentavos(), abierto.stockMinimo(), true));
+            TextField nombre = campoConAyuda(dialogo, "Por ejemplo: Leche");
+            nombre.setText("Papas con sal 45 g");
+            nombre.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(2, capas.getChildren().size(), "No se guardó: hay que revisar");
+            javafx.scene.control.CheckBox alcohol = (javafx.scene.control.CheckBox) dialogo.lookup(".check-box");
+            assertTrue(alcohol.isSelected(), "Lo que el jefe no tocó se puso al día");
+            assertEquals("Papas con sal 45 g", nombre.getText(), "Su captura se conserva");
+            nombre.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(1, capas.getChildren().size(), "El segundo Guardar sí guarda");
+            var guardado = Contenedor.productos().buscar(papas.id());
+            assertEquals("Papas con sal 45 g", guardado.nombre());
+            assertTrue(guardado.esAlcohol(), "El cambio de la otra ventana se conservó");
+            // Se deja como estaba para los pasos siguientes
+            var ahora = com.pos.core.model.Inventario.DatosProducto.de(guardado);
+            Contenedor.productos().editar(papas.id(), ahora, abierto);
+        });
+
         // 4) Pestañas (Verano): Inventario, ajuste por merma con la cifra en que quedará
         Apariencia pestanas = Apariencia.PREDETERMINADA.conEstacion(Estacion.VERANO)
                 .conNavegacion(com.pos.core.tema.Opciones.Navegacion.PESTANAS);

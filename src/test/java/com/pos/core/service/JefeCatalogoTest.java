@@ -64,10 +64,21 @@ class JefeCatalogoTest {
         return caja.productosJefe.editar(p.id(), DatosProducto.de(vigente(p)), nuevos);
     }
 
-    /** Ajusta como el diálogo: con la unidad y la existencia vigentes. */
+    /** Ajusta como el diálogo: con la unidad y la referencia (existencia y último movimiento) vigentes. */
     private CambioExistencia ajustar(Producto p, MotivoAjuste motivo, long valor, String nota) {
-        Producto v = vigente(p);
-        return caja.inventario.ajustar(p.id(), v.unidad(), motivo, valor, v.existencia(), nota);
+        return caja.inventario.ajustar(p.id(), vigente(p).unidad(), motivo, valor, caja.inventario.referencia(p.id()), nota);
+    }
+
+    /** Caja vende {@code piezas} piezas del producto (con la sesión de Ana) y vuelve a la del jefe. */
+    private void vender(Producto p, long piezas) {
+        Sesion.iniciar(caja.ana, null);
+        if (caja.turnos.abierto().isEmpty()) {
+            caja.abrirCaja(50_000);
+        }
+        Ticket t = new Ticket();
+        caja.ventas.agregar(t, p, piezas * PIEZA);
+        caja.ventas.cobrar(t, List.of(new Pago(MetodoPago.EFECTIVO, t.totalCentavos(), "")));
+        Sesion.iniciar(caja.jefe, null);
     }
 
     private long entero(String consulta) {
@@ -175,6 +186,7 @@ class JefeCatalogoTest {
                         "Cerveza clara lata", null, null, Unidad.PIEZA, cerveza.precioCentavos(),
                         cerveza.costoCentavos(), 0, true)));
         assertTrue(e.getMessage().contains("ya no es bebida alcohólica"), e.getMessage());
+        assertFalse(e.vigente().esAlcohol(), "Trae la versión que comparó, para poner el formulario al día");
         assertEquals(cerveza.nombre(), vigente(cerveza).nombre(), "No se guardó");
         assertFalse(vigente(cerveza).esAlcohol(), "Se conservó el cambio de la otra ventana");
     }
@@ -376,21 +388,40 @@ class JefeCatalogoTest {
 
     @Test
     void unConteoSobreUnaExistenciaQueCambioNoSeGuardaHastaRevisarlo() {
-        long vista = vigente(caja.leche).existencia(); // 20 en el anaquel según la pantalla
-        // Mientras el jefe contaba, Caja vendió 2
-        Sesion.iniciar(caja.ana, null);
-        caja.abrirCaja(50_000);
-        Ticket t = new Ticket();
-        caja.ventas.agregar(t, caja.leche, 2 * PIEZA);
-        caja.ventas.cobrar(t, List.of(new Pago(MetodoPago.EFECTIVO, t.totalCentavos(), "")));
-        Sesion.iniciar(caja.jefe, null);
+        var vista = caja.inventario.referencia(caja.leche.id()); // 20 en el anaquel según la pantalla
+        vender(caja.leche, 2); // mientras el jefe contaba
         InventarioDesactualizadoException e = assertThrows(InventarioDesactualizadoException.class,
                 () -> caja.inventario.ajustar(caja.leche.id(), Unidad.PIEZA, MotivoAjuste.CONTEO, 20 * PIEZA, vista, ""));
         assertTrue(e.getMessage().contains("de 20 a 18"), e.getMessage());
         assertEquals(18 * PIEZA, caja.existencia(caja.leche), "No se guardó");
-        // Revisado: el jefe confirma con la existencia nueva a la vista
-        caja.inventario.ajustar(caja.leche.id(), Unidad.PIEZA, MotivoAjuste.CONTEO, 17 * PIEZA, 18 * PIEZA, "");
+        // Revisado: el jefe confirma con la referencia nueva a la vista
+        caja.inventario.ajustar(caja.leche.id(), Unidad.PIEZA, MotivoAjuste.CONTEO, 17 * PIEZA,
+                caja.inventario.referencia(caja.leche.id()), "");
         assertEquals(17 * PIEZA, caja.existencia(caja.leche));
+    }
+
+    @Test
+    void unConteoDetectaMovimientosAunqueElSaldoQuedeIgual() {
+        var vista = caja.inventario.referencia(caja.leche.id()); // 20
+        vender(caja.leche, 2);                                                   // 18
+        caja.inventario.entrada(caja.leche.id(), Unidad.PIEZA, 2 * PIEZA, null, null, ""); // otra vez 20
+        InventarioDesactualizadoException e = assertThrows(InventarioDesactualizadoException.class,
+                () -> caja.inventario.ajustar(caja.leche.id(), Unidad.PIEZA, MotivoAjuste.CONTEO, 18 * PIEZA, vista, ""));
+        assertTrue(e.getMessage().contains("sigue en 20"), e.getMessage());
+        assertEquals(20 * PIEZA, caja.existencia(caja.leche), "No se descontó nada");
+    }
+
+    @Test
+    void unaMermaNegativaSeRevisaSiLaExistenciaCambioDesdeQueSeConfirmo() {
+        var vista = caja.inventario.referencia(caja.leche.id()); // 20: una merma de 2 dejaría 18
+        vender(caja.leche, 19);                                  // queda 1
+        assertThrows(InventarioDesactualizadoException.class,
+                () -> caja.inventario.ajustar(caja.leche.id(), Unidad.PIEZA, MotivoAjuste.MERMA, 2 * PIEZA, vista, ""));
+        assertEquals(PIEZA, caja.existencia(caja.leche), "No se guardó");
+        // Si no queda en negativo, el cambio de existencia no importa: la merma es lo que se perdió
+        CambioExistencia c = caja.inventario.ajustar(caja.leche.id(), Unidad.PIEZA, MotivoAjuste.MERMA, PIEZA, vista, "");
+        assertEquals(0, c.despues());
+        assertEquals(Unidad.PIEZA, c.unidad());
     }
 
     @Test
