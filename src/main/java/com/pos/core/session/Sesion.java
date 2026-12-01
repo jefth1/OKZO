@@ -3,6 +3,7 @@ package com.pos.core.session;
 import com.pos.core.model.Usuario;
 import com.pos.core.tema.Apariencia;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Usuario que está trabajando en la caja y su apariencia.
@@ -14,6 +15,8 @@ import java.util.Objects;
 public final class Sesion {
 
     private static Usuario usuario;
+    /** Identificador de este inicio de sesión: cambia cada vez, aunque entre el mismo usuario. */
+    private static String id;
     private static Apariencia apariencia;
     private static boolean aparienciaGuardada;
 
@@ -25,12 +28,14 @@ public final class Sesion {
      */
     public static void iniciar(Usuario u, Apariencia guardada) {
         usuario = Objects.requireNonNull(u);
+        id = UUID.randomUUID().toString();
         aparienciaGuardada = guardada != null;
         apariencia = guardada != null ? guardada : Apariencia.PREDETERMINADA;
     }
 
     public static void cerrar() {
         usuario = null;
+        id = null;
         apariencia = null;
         aparienciaGuardada = false;
     }
@@ -44,6 +49,11 @@ public final class Sesion {
             throw new IllegalStateException("No hay una sesión iniciada.");
         }
         return usuario;
+    }
+
+    /** Identificador del inicio de sesión actual, o null si no hay sesión. */
+    public static String id() {
+        return id;
     }
 
     public static Apariencia apariencia() {

@@ -2,13 +2,23 @@ package com.pos.app;
 
 import com.pos.core.dao.AparienciaDAOSQLite;
 import com.pos.core.dao.BitacoraDAOSQLite;
+import com.pos.core.dao.DevolucionDAOSQLite;
+import com.pos.core.dao.ProductoDAOSQLite;
+import com.pos.core.dao.ReglaAlcoholDAOSQLite;
+import com.pos.core.dao.TurnoDAOSQLite;
+import com.pos.core.dao.VentaDAOSQLite;
 import com.pos.core.dao.TiendaDAOSQLite;
 import com.pos.core.dao.UsuarioDAOSQLite;
 import com.pos.core.db.ConexionBD;
 import com.pos.core.db.Migraciones;
 import com.pos.core.service.AparienciaService;
 import com.pos.core.service.AuthService;
+import com.pos.core.service.CatalogoService;
 import com.pos.core.service.ConfiguracionService;
+import com.pos.core.service.DevolucionService;
+import com.pos.core.service.ReglaAlcoholService;
+import com.pos.core.service.TurnoService;
+import com.pos.core.service.VentaService;
 import com.pos.core.service.Permisos;
 import com.pos.core.service.UsuarioService;
 import java.time.Clock;
@@ -26,6 +36,11 @@ public final class Contenedor {
     private static UsuarioService usuarios;
     private static AparienciaService apariencia;
     private static ConfiguracionService configuracion;
+    private static CatalogoService catalogo;
+    private static TurnoService turnos;
+    private static VentaService ventas;
+    private static DevolucionService devoluciones;
+    private static ReglaAlcoholService alcohol;
 
     private Contenedor() {
     }
@@ -34,13 +49,45 @@ public final class Contenedor {
     public static void inicializar(ConexionBD bd) {
         Migraciones.aplicar(bd);
 
+        Clock reloj = Clock.systemDefaultZone();
         UsuarioDAOSQLite usuarioDAO = new UsuarioDAOSQLite(bd);
         BitacoraDAOSQLite bitacoraDAO = new BitacoraDAOSQLite(bd);
         permisos = new Permisos(usuarioDAO);
         usuarios = new UsuarioService(bd, usuarioDAO, permisos, bitacoraDAO);
-        auth = new AuthService(bd, usuarioDAO, bitacoraDAO, Clock.systemDefaultZone());
+        auth = new AuthService(bd, usuarioDAO, bitacoraDAO, reloj);
         apariencia = new AparienciaService(new AparienciaDAOSQLite(bd));
         configuracion = new ConfiguracionService(bd, new TiendaDAOSQLite(bd), usuarioDAO, usuarios, bitacoraDAO);
+
+        // Caja (Módulo 2)
+        ProductoDAOSQLite productoDAO = new ProductoDAOSQLite(bd);
+        VentaDAOSQLite ventaDAO = new VentaDAOSQLite(bd);
+        DevolucionDAOSQLite devolucionDAO = new DevolucionDAOSQLite(bd);
+        catalogo = new CatalogoService(productoDAO);
+        alcohol = new ReglaAlcoholService(new ReglaAlcoholDAOSQLite(bd), reloj);
+        turnos = new TurnoService(bd, new TurnoDAOSQLite(bd), ventaDAO, devolucionDAO, permisos, bitacoraDAO, reloj);
+        ventas = new VentaService(bd, productoDAO, ventaDAO, turnos, alcohol, permisos, bitacoraDAO, reloj);
+        devoluciones = new DevolucionService(bd, ventaDAO, devolucionDAO, productoDAO, turnos, permisos,
+                bitacoraDAO, reloj);
+    }
+
+    public static CatalogoService catalogo() {
+        return requerir(catalogo);
+    }
+
+    public static TurnoService turnos() {
+        return requerir(turnos);
+    }
+
+    public static VentaService ventas() {
+        return requerir(ventas);
+    }
+
+    public static DevolucionService devoluciones() {
+        return requerir(devoluciones);
+    }
+
+    public static ReglaAlcoholService alcohol() {
+        return requerir(alcohol);
     }
 
     public static Permisos permisos() {

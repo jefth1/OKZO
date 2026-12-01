@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Autenticación (login) y autorización del jefe para operaciones delicadas.
@@ -98,11 +99,15 @@ public class AuthService {
      * consecuencia aceptada (una sola caja, bloqueo de 30 s), cinco fallos seguidos desde Caja
      * bloquean también el login del jefe; cada fallo queda en la bitácora.
      *
-     * @return el jefe que autorizó
+     * @param operacion la operación concreta que se autoriza (no sirve para otra)
+     * @return autorización de un solo uso (vence en {@link Autorizacion#VIGENCIA}) con el jefe que autorizó
      */
-    public Usuario autorizarJefe(String contrasena) {
+    public Autorizacion autorizarJefe(String contrasena, Autorizacion.Operacion operacion) {
         if (bd.enTransaccionActiva()) {
             throw new IllegalStateException("autorizarJefe() debe llamarse fuera de una transacción");
+        }
+        if (!Sesion.activa()) {
+            throw new ValidacionException("Inicia sesión para pedir la autorización del jefe.");
         }
         if (contrasena == null || contrasena.isEmpty()) {
             throw new ValidacionException("Escribe la contraseña del jefe.");
@@ -130,13 +135,77 @@ public class AuthService {
             return alguno ? Decision.bloqueado(BLOQUEO) : Decision.RECHAZADO;
         });
         return switch (d.resultado()) {
-            case ACEPTADO -> d.usuario();
+            case ACEPTADO -> new Autorizacion(d.usuario(), operacion, Sesion.id(), reloj.instant());
             case BLOQUEADO -> throw new ValidacionException(d.restante() == null
                     ? "Autorización bloqueada por intentos fallidos. Espera unos segundos."
                     : mensajeBloqueo(d.restante()));
             case RECHAZADO -> throw new ValidacionException("Contraseña del jefe incorrecta.");
             case NO_DISPONIBLE -> throw new IllegalStateException("No aplica a la autorización");
         };
+    }
+
+    /**
+     * Permiso del jefe para <b>una</b> operación delicada.
+     *
+     * <ul>
+     *   <li>Solo {@link AuthService} puede crearla (constructor privado de esta clase anidada).</li>
+     *   <li>Es para una operación concreta y para el <b>inicio de sesión</b> que la pidió (si el mismo
+     *       usuario cierra sesión y vuelve a entrar, ya no vale).</li>
+     *   <li>Es de un solo uso y vence a los {@link #VIGENCIA} (desde ese instante ya no vale).</li>
+     * </ul>
+     */
+    public static final class Autorizacion {
+
+        public static final Duration VIGENCIA = Duration.ofMinutes(2);
+
+        /** Operaciones que requieren la contraseña del jefe. */
+        public enum Operacion { CANCELAR_VENTA, CANCELAR_PAUSADA, DEVOLUCION }
+
+        private final Usuario jefe;
+        private final Operacion operacion;
+        private final String sesionId;
+        private final Instant emitida;
+        private boolean usada;
+
+        private Autorizacion(Usuario jefe, Operacion operacion, String sesionId, Instant emitida) {
+            this.jefe = jefe;
+            this.operacion = operacion;
+            this.sesionId = sesionId;
+            this.emitida = emitida;
+        }
+
+        /** Jefe que autorizó (para mostrarlo). */
+        public Usuario jefe() {
+            return jefe;
+        }
+
+        public Operacion operacion() {
+            return operacion;
+        }
+
+        /**
+         * La marca como usada. La llaman los servicios de caja como <b>último paso antes de escribir</b>,
+         * después de validar todo (así un error corregible no obliga a pedir otra vez la contraseña).
+         *
+         * @return el jefe que autorizó
+         * @throws ValidacionException si es para otra operación u otra sesión, ya se usó o ya venció
+         */
+        Usuario consumir(Operacion paraQue, Instant ahora) {
+            if (paraQue != operacion) {
+                throw new ValidacionException("Esta autorización es para otra operación. Pide de nuevo la contraseña del jefe.");
+            }
+            if (sesionId == null || !Objects.equals(Sesion.id(), sesionId)) {
+                throw new ValidacionException("La autorización era para otra sesión. Pide de nuevo la contraseña del jefe.");
+            }
+            if (usada) {
+                throw new ValidacionException("Esta autorización ya se usó. Pide de nuevo la contraseña del jefe.");
+            }
+            if (!ahora.isBefore(emitida.plus(VIGENCIA))) {
+                throw new ValidacionException("La autorización venció. Pide de nuevo la contraseña del jefe.");
+            }
+            usada = true;
+            return jefe;
+        }
     }
 
     /** Resultado de un intento, decidido dentro de la transacción y comunicado después. */

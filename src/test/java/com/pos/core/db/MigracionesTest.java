@@ -27,12 +27,12 @@ class MigracionesTest {
         Migraciones.aplicar(bd);
         Migraciones.aplicar(bd); // segunda vez: no debe fallar (p. ej. "tabla ya existe")
 
-        assertEquals(2, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(3, entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(1, entero(bd, "SELECT COUNT(*) FROM version_esquema"));
     }
 
     @Test
-    void unaTiendaEnV1SeActualizaAV2SinPerderSusUsuarios() {
+    void unaTiendaEnV1SeActualizaALaUltimaVersionSinPerderSusUsuarios() {
         // Caso real: la tienda ya se configuró con la versión del Módulo 1 (esquema V1)
         ConexionBD bd = new ConexionBD(carpeta.resolve("v1.db"));
         Migraciones.aplicarHasta(bd, 1);
@@ -42,7 +42,7 @@ class MigracionesTest {
 
         Migraciones.aplicar(bd);
 
-        assertEquals(2, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(3, entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(2, entero(bd, "SELECT COUNT(*) FROM usuarios"));
         assertEquals(0, entero(bd, "SELECT SUM(intentos_fallidos) FROM usuarios"));
         assertEquals(2, entero(bd, "SELECT COUNT(*) FROM usuarios WHERE bloqueado_hasta IS NULL"));

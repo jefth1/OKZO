@@ -12,9 +12,15 @@ public interface BitacoraDAO {
      */
     void registrar(Integer usuarioId, Evento evento, String detalle);
 
+    /**
+     * Igual que {@link #registrar(Integer, Evento, String)}, guardando además el id del jefe que
+     * autorizó la operación (cancelación, devolución).
+     */
+    void registrar(Integer usuarioId, Integer autorizoId, Evento evento, String detalle);
+
     /** Últimos registros, del más reciente al más antiguo. */
     List<Registro> ultimos(int limite);
 
-    record Registro(long id, String fecha, Integer usuarioId, Evento evento, String detalle) {
+    record Registro(long id, String fecha, Integer usuarioId, Integer autorizoId, Evento evento, String detalle) {
     }
 }

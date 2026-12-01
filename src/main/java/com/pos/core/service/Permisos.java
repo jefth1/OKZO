@@ -22,6 +22,31 @@ public class Permisos {
     }
 
     /**
+     * @return el usuario de la sesión (cajero o jefe), leído de nuevo desde la base de datos
+     * @throws ValidacionException si no hay sesión o el usuario ya no está activo
+     */
+    public Usuario exigirUsuario() {
+        if (!Sesion.activa()) {
+            throw new ValidacionException("Inicia sesión para hacer esto.");
+        }
+        return usuarios.buscarPorId(Sesion.usuario().id())
+                .filter(Usuario::activo)
+                .orElseThrow(() -> new ValidacionException("Tu usuario ya no está activo. Avisa al jefe."));
+    }
+
+    /**
+     * Comprueba que el jefe de una autorización siga activo (pudo desactivarse después de autorizar).
+     *
+     * @throws ValidacionException si ya no es un jefe activo
+     */
+    public Usuario exigirJefeActivo(int jefeId) {
+        return usuarios.buscarPorId(jefeId)
+                .filter(Usuario::activo)
+                .filter(Usuario::esJefe)
+                .orElseThrow(() -> new ValidacionException("La autorización ya no es válida. Pide de nuevo la contraseña del jefe."));
+    }
+
+    /**
      * @return el jefe de la sesión, leído de nuevo desde la base de datos
      * @throws ValidacionException si no hay sesión o quien la inició no es un jefe activo
      */

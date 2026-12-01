@@ -40,5 +40,6 @@ Canasta básica mexicana (leche, huevo, tortillas, frijol, arroz, aceite…), sn
 10. Idioma de la interfaz y del código (nombres y comentarios): **español**.
 
 ## Preguntas abiertas para el dueño
+- Horario permitido de venta de alcohol en Tampico (se dejó 10:00 a 22:00 provisional).
 - ¿Se fía a clientes ("fiado")? La sección Clientes existe; por ahora es solo un directorio.
 - ¿Retiros parciales de efectivo durante el turno (para no acumular dinero en caja)?

@@ -5,15 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.pos.BaseDatosPrueba;
+import com.pos.RelojManual;
 import com.pos.core.model.Evento;
 import com.pos.core.model.Usuario;
+import com.pos.core.session.Sesion;
+import com.pos.core.service.AuthService.Autorizacion.Operacion;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
+import java.time.LocalDateTime;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,8 +38,14 @@ class AuthServiceTest {
         ana = datos.cajero("Ana López", "4821");
         luis = datos.cajero("Luis", "1357");
         jefe = datos.jefe("Don Beto", "tortillas2026");
-        reloj = new RelojManual();
+        reloj = new RelojManual(LocalDateTime.of(2026, 11, 30, 18, 0));
         auth = nuevoAuth();
+        Sesion.iniciar(ana, null); // la autorización del jefe se pide desde una sesión (p. ej. la caja de Ana)
+    }
+
+    @AfterEach
+    void cerrarSesion() {
+        Sesion.cerrar();
     }
 
     private AuthService nuevoAuth() {
@@ -122,26 +130,26 @@ class AuthServiceTest {
 
     @Test
     void autorizarJefeConSuContrasena() {
-        assertEquals(jefe.id(), auth.autorizarJefe("tortillas2026").id());
-        ValidacionException e = assertThrows(ValidacionException.class, () -> auth.autorizarJefe("1234"));
+        assertEquals(jefe.id(), auth.autorizarJefe("tortillas2026", Operacion.CANCELAR_VENTA).jefe().id());
+        ValidacionException e = assertThrows(ValidacionException.class, () -> auth.autorizarJefe("1234", Operacion.CANCELAR_VENTA));
         assertEquals("Contraseña del jefe incorrecta.", e.getMessage());
     }
 
     @Test
     void autorizarJefeCompartaElBloqueoPorIntentos() {
         for (int i = 0; i < AuthService.MAX_INTENTOS; i++) {
-            assertThrows(ValidacionException.class, () -> auth.autorizarJefe("adivinando"));
+            assertThrows(ValidacionException.class, () -> auth.autorizarJefe("adivinando", Operacion.CANCELAR_VENTA));
         }
         // Ni la autorización ni el login del jefe funcionan durante el bloqueo
-        assertThrows(ValidacionException.class, () -> auth.autorizarJefe("tortillas2026"));
+        assertThrows(ValidacionException.class, () -> auth.autorizarJefe("tortillas2026", Operacion.CANCELAR_VENTA));
         assertThrows(ValidacionException.class, () -> auth.autenticar(jefe.id(), "tortillas2026"));
         reloj.avanzar(AuthService.BLOQUEO.plusSeconds(1));
-        assertEquals(jefe.id(), auth.autorizarJefe("tortillas2026").id());
+        assertEquals(jefe.id(), auth.autorizarJefe("tortillas2026", Operacion.CANCELAR_VENTA).jefe().id());
     }
 
     @Test
     void autorizacionFallidaQuedaEnBitacora() {
-        assertThrows(ValidacionException.class, () -> auth.autorizarJefe("adivinando"));
+        assertThrows(ValidacionException.class, () -> auth.autorizarJefe("adivinando", Operacion.CANCELAR_VENTA));
         assertEquals(Evento.AUTORIZACION_FALLIDA, datos.bitacora.ultimos(1).get(0).evento());
     }
 
@@ -149,7 +157,7 @@ class AuthServiceTest {
     void autorizarJefeDentroDeUnaTransaccionEsUnErrorDeProgramacion() {
         // Si se permitiera, el rollback de la operación borraría el intento fallido
         assertThrows(IllegalStateException.class,
-                () -> datos.bd.enTransaccion(c -> auth.autorizarJefe("tortillas2026")));
+                () -> datos.bd.enTransaccion(c -> auth.autorizarJefe("tortillas2026", Operacion.CANCELAR_VENTA)));
     }
 
     @Test
@@ -183,30 +191,6 @@ class AuthServiceTest {
                 error.compareAndSet(null, inesperado);
                 return;
             }
-        }
-    }
-
-    /** Reloj que solo avanza cuando la prueba lo pide. */
-    private static final class RelojManual extends Clock {
-        private Instant ahora = Instant.parse("2026-11-30T18:00:00Z");
-
-        void avanzar(Duration d) {
-            ahora = ahora.plus(d);
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zona) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return ahora;
         }
     }
 }

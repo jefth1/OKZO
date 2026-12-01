@@ -8,6 +8,34 @@
 
 ## Módulo 2 · Caja (trabajador)
 
+### Decisiones técnicas (Sección A, datos y servicios)
+- El ticket en curso vive en memoria (`Ticket`) y queda ligado a su turno; se guarda al **pausar** (PAUSADA)
+  o al **cobrar** (COBRADA). El **folio consecutivo** se asigna únicamente al cobrar.
+- **Reanudar** no borra la venta: pasa a REANUDADA con una **toma** (aleatoria) y se resuelve (cobrar, pausar o
+  cancelar) en la misma transacción, comprobando la toma; F3 y Supr también la comprueban antes de auditar.
+  Al entrar a Caja, `recuperarReanudadas(ticketEnPantalla)` regresa a pausadas todas las REANUDADA del turno salvo
+  la del ticket en pantalla. Al salir de Caja (cerrar sesión), `pausarAlSalir(ticket)` pausa la venta en curso.
+  Si a un ticket le quitaron su toma, se descarta con aviso y la venta sigue guardada.
+  El último renglón de una venta reanudada no se quita: se cancela (con jefe).
+- Al agregar y al cobrar se **relee el catálogo** (activo, clasificación de alcohol, precio vigente al agregar).
+- Pagos en **orden**: tarjeta y transferencia no pueden pasar del saldo restante en ese momento.
+  El cobro usa **una sola lectura del reloj** para validar el alcohol de toda la venta y fecharla.
+  La pantalla de cobro usa `VentaService.calcularCobro` (sin escritura, acepta pagos parciales) para mostrar
+  restante y cambio con las mismas reglas. Tarjeta: referencia vacía o **solo los últimos 4 dígitos**;
+  transferencia: folio de hasta 30 caracteres; efectivo: sin referencia.
+  Un ticket de $0.00 se cierra sin pagos. Total máximo de un ticket: $1,000,000.00.
+- **Corte:** el cierre recibe el turno y el efectivo esperado que vio el cajero; si cambió, se pide confirmar
+  de nuevo (`CorteDesactualizadoException`).
+- Devoluciones a granel: reembolso por importe **acumulado**; un resto de $0.00 se registra igual.
+- Cancelar una venta en curso no crea registro de venta: queda en la **bitácora** con el **id** del jefe
+  (`bitacora.autorizo_id`).
+- La autorización del jefe (`AuthService.Autorizacion`) es **de un solo uso, para una operación y un inicio de
+  sesión (`Sesion.id()`, nuevo en cada login), exige sesión al emitirse y vence a los 2 minutos**; solo `AuthService` puede crearla y los servicios la consumen como último paso
+  antes de escribir.
+- El alta de productos guarda existencia 0; la existencia inicial entra como movimiento ENTRADA.
+- Todo cambio de existencias deja un `movimientos_inventario` (VENTA, DEVOLUCION, ENTRADA, AJUSTE).
+- Horario inicial de alcohol **10:00 a 22:00: provisional**, el dueño debe confirmarlo contra el reglamento.
+
 ### Turno de caja
 - No se vende sin turno abierto. Al entrar a Caja sin turno: diálogo de **apertura** con fondo inicial en efectivo.
 - Un solo turno abierto a la vez en la caja. Se registra quién lo abrió y a qué hora.

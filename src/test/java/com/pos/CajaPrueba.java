@@ -1,0 +1,109 @@
+package com.pos;
+
+import com.pos.core.dao.DevolucionDAOSQLite;
+import com.pos.core.dao.ProductoDAO;
+import com.pos.core.dao.ProductoDAOSQLite;
+import com.pos.core.dao.ReglaAlcoholDAOSQLite;
+import com.pos.core.dao.TurnoDAOSQLite;
+import com.pos.core.dao.VentaDAOSQLite;
+import com.pos.core.model.Producto;
+import com.pos.core.model.Unidad;
+import com.pos.core.model.Usuario;
+import com.pos.core.service.AuthService;
+import com.pos.core.service.AuthService.Autorizacion;
+import com.pos.core.service.CatalogoService;
+import com.pos.core.service.DevolucionService;
+import com.pos.core.service.ReglaAlcoholService;
+import com.pos.core.service.TurnoService;
+import com.pos.core.service.VentaService;
+import com.pos.core.session.Sesion;
+import com.pos.core.util.Fechas;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+
+/**
+ * Escenario de caja para pruebas: base temporal, una cajera (Ana) y un jefe (Don Beto) con sesión
+ * de Ana, tres productos de ejemplo y todos los servicios armados con un reloj manual
+ * (por defecto lunes 1 de diciembre de 2026, 12:00).
+ */
+public final class CajaPrueba {
+
+    public static final String CONTRASENA_JEFE = "tortillas2026";
+
+    public final BaseDatosPrueba datos;
+    public final RelojManual reloj = new RelojManual(LocalDateTime.of(2026, 12, 1, 12, 0));
+    public final ProductoDAOSQLite productos;
+    public final AuthService auth;
+    public final CatalogoService catalogo;
+    public final TurnoService turnos;
+    public final VentaService ventas;
+    public final DevolucionService devoluciones;
+    public final Usuario ana;
+    public final Usuario jefe;
+    public final Producto leche;
+    public final Producto queso;
+    public final Producto cerveza;
+
+    public CajaPrueba(Path carpeta) {
+        datos = new BaseDatosPrueba(carpeta);
+        productos = new ProductoDAOSQLite(datos.bd);
+        VentaDAOSQLite ventaDAO = new VentaDAOSQLite(datos.bd);
+        DevolucionDAOSQLite devolucionDAO = new DevolucionDAOSQLite(datos.bd);
+        auth = new AuthService(datos.bd, datos.usuarios, datos.bitacora, reloj);
+        catalogo = new CatalogoService(productos);
+        ReglaAlcoholService alcohol = new ReglaAlcoholService(new ReglaAlcoholDAOSQLite(datos.bd), reloj);
+        turnos = new TurnoService(datos.bd, new TurnoDAOSQLite(datos.bd), ventaDAO, devolucionDAO, datos.permisos,
+                datos.bitacora, reloj);
+        ventas = new VentaService(datos.bd, productos, ventaDAO, turnos, alcohol, datos.permisos, datos.bitacora, reloj);
+        devoluciones = new DevolucionService(datos.bd, ventaDAO, devolucionDAO, productos, turnos, datos.permisos,
+                datos.bitacora, reloj);
+
+        ana = datos.cajero("Ana López", "4821");
+        jefe = datos.jefe("Don Beto", CONTRASENA_JEFE);
+        leche = producto("7501000000011", "Leche entera 1 L", Unidad.PIEZA, 2950, 20, false);
+        queso = producto(null, "Queso fresco", Unidad.KG, 18000, 5, false);
+        cerveza = producto("7501000000028", "Cerveza lata 355 ml", Unidad.PIEZA, 2200, 48, true);
+        Sesion.iniciar(ana, null);
+    }
+
+    /**
+     * Crea un producto activo; {@code existencia} en unidades completas (piezas o kg), registrada
+     * como ENTRADA de inventario (todo cambio de existencias deja su movimiento).
+     */
+    public Producto producto(String codigo, String nombre, Unidad unidad, long precio, long existencia,
+                             boolean alcohol) {
+        long id = productos.insertar(new Producto(0, codigo, nombre, null, null, unidad, precio, precio / 2,
+                0, 0, alcohol, true));
+        if (existencia != 0) {
+            productos.moverExistencia(id, existencia * Unidad.MIL, ProductoDAO.TipoMovimiento.ENTRADA,
+                    "Inventario inicial", jefe.id(), Fechas.marca(reloj));
+        }
+        return productos.buscarPorId(id).orElseThrow();
+    }
+
+    /** Pide la contraseña del jefe para una operación. */
+    public Autorizacion autorizar(Autorizacion.Operacion operacion) {
+        return auth.autorizarJefe(CONTRASENA_JEFE, operacion);
+    }
+
+    /** Cierra la caja confirmando el resumen actual, con el efectivo contado indicado. */
+    public com.pos.core.model.Caja.Turno cerrarCaja(long contadoCentavos) {
+        var resumen = turnos.resumen();
+        return turnos.cerrar(resumen.turnoId(), contadoCentavos, resumen.esperadoCentavos());
+    }
+
+    /** Existencia actual en milésimas. */
+    public long existencia(Producto p) {
+        return productos.buscarPorId(p.id()).orElseThrow().existencia();
+    }
+
+    /** Otra ejecución de la app (o otra ventana) sobre la misma base: un VentaService nuevo. */
+    public VentaService otraEjecucion() {
+        return new VentaService(datos.bd, productos, new VentaDAOSQLite(datos.bd), turnos,
+                new ReglaAlcoholService(new ReglaAlcoholDAOSQLite(datos.bd), reloj), datos.permisos, datos.bitacora, reloj);
+    }
+
+    public void abrirCaja(long fondoCentavos) {
+        turnos.abrir(fondoCentavos);
+    }
+}

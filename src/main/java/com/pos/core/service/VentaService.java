@@ -1,0 +1,483 @@
+package com.pos.core.service;
+
+import com.pos.core.dao.BitacoraDAO;
+import com.pos.core.dao.ProductoDAO;
+import com.pos.core.dao.ProductoDAO.TipoMovimiento;
+import com.pos.core.dao.VentaDAO;
+import com.pos.core.db.ConexionBD;
+import com.pos.core.model.Caja.EstadoCobro;
+import com.pos.core.model.Caja.MetodoPago;
+import com.pos.core.model.Caja.Pago;
+import com.pos.core.model.Caja.Renglon;
+import com.pos.core.model.Caja.ResumenVenta;
+import com.pos.core.model.Caja.Turno;
+import com.pos.core.model.Caja.VentaCobrada;
+import com.pos.core.model.Caja.VentaPausada;
+import com.pos.core.model.Evento;
+import com.pos.core.model.Producto;
+import com.pos.core.model.Usuario;
+import com.pos.core.service.AuthService.Autorizacion;
+import com.pos.core.service.AuthService.Autorizacion.Operacion;
+import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Operación de venta en la caja: agregar productos, cambiar cantidades, pausar, reanudar,
+ * cancelar y cobrar. Toda operación (también las consultas) exige sesión activa y turno abierto.
+ */
+public class VentaService {
+
+    public static final int MAX_NOTA = 60;
+    public static final int MAX_REFERENCIA = 30;
+    /**
+     * Límite de un pago: el total máximo del ticket más $10,000.00 de margen para el cambio
+     * (así el efectivo exacto de cualquier ticket válido cabe en un solo pago).
+     */
+    public static final long MAX_PAGO_CENTAVOS = Ticket.MAX_TOTAL_CENTAVOS + 1_000_000;
+
+
+    private final ConexionBD bd;
+    private final ProductoDAO productos;
+    private final VentaDAO ventas;
+    private final TurnoService turnos;
+    private final ReglaAlcoholService alcohol;
+    private final Permisos permisos;
+    private final BitacoraDAO bitacora;
+    private final Clock reloj;
+
+    public VentaService(ConexionBD bd, ProductoDAO productos, VentaDAO ventas, TurnoService turnos,
+                        ReglaAlcoholService alcohol, Permisos permisos, BitacoraDAO bitacora, Clock reloj) {
+        this.bd = bd;
+        this.productos = productos;
+        this.ventas = ventas;
+        this.turnos = turnos;
+        this.alcohol = alcohol;
+        this.permisos = permisos;
+        this.bitacora = bitacora;
+        this.reloj = reloj;
+    }
+
+    /**
+     * Agrega un producto al ticket. Por pieza: {@code cantidad} = piezas × 1000. A granel: gramos.
+     * El producto se relee del catálogo: si lo desactivaron, lo reclasificaron como alcohol o le
+     * cambiaron el precio desde la búsqueda, manda lo vigente.
+     *
+     * @return índice del renglón agregado o actualizado (para resaltarlo en pantalla)
+     */
+    public int agregar(Ticket ticket, Producto producto, long cantidad) {
+        permisos.exigirUsuario();
+        // Toma y turno en UNA transacción, la toma primero: una copia que otra ventana ya recuperó
+        // (aunque además cobró y cerró la caja) se descarta con su aviso, sin intervalos
+        record Listo(Turno turno, Producto vigente) {
+        }
+        Listo listo = conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
+            exigirTomaVigente(ticket);
+            Turno turno = turnos.exigirAbierto();
+            Producto vigente = productoALaVenta(producto.id(), producto.nombre());
+            alcohol.validar(vigente.esAlcohol(), vigente.nombre());
+            return new Listo(turno, vigente);
+        }));
+        vincularAlTurno(ticket, listo.turno());
+        return ticket.agregar(listo.vigente(), cantidad);
+    }
+
+    /** Cambia la cantidad de un renglón (F3). Reducirla queda en la bitácora antes de aplicarse. */
+    public void cambiarCantidad(Ticket ticket, int indice, long cantidad) {
+        Usuario usuario = permisos.exigirUsuario();
+        verificarToma(ticket); // primero: no se pide corregir un renglón de una venta que ya no es de esta ventana
+        Renglon antes = ticket.renglon(indice);
+        // Se valida el renglón completo ANTES de registrar nada: la bitácora nunca dice algo que no pasó
+        Ticket.validarCantidad(antes.unidad(), cantidad);
+        Ticket.validarImporte(antes.unidad(), antes.precioUnitarioCentavos(), cantidad);
+        boolean reduce = cantidad < antes.cantidad();
+        // Toma, turno, alcohol y bitácora en UNA transacción (la toma primero, sin intervalos);
+        // el ticket en memoria cambia solo después de confirmar
+        conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
+            exigirTomaVigente(ticket);
+            vincularAlTurno(ticket, turnos.exigirAbierto());
+            if (cantidad > antes.cantidad()) {
+                Producto vigente = productoALaVenta(antes.productoId(), antes.nombre());
+                alcohol.validar(vigente.esAlcohol() || antes.esAlcohol(), antes.nombre());
+            }
+            if (reduce) {
+                bitacora.registrar(usuario.id(), Evento.LINEA_QUITADA, antes.nombre() + ": de "
+                        + antes.unidad().formato(antes.cantidad()) + " a " + antes.unidad().formato(cantidad));
+            }
+            return null;
+        }));
+        ticket.cambiarCantidad(indice, cantidad);
+    }
+
+    /**
+     * Quita un renglón del ticket (Supr). Se registra en la bitácora antes de quitarlo. El último
+     * renglón de una venta reanudada no se quita: descartarla es una cancelación (con jefe).
+     */
+    public void quitar(Ticket ticket, int indice) {
+        Usuario usuario = permisos.exigirUsuario();
+        verificarToma(ticket); // antes de sugerir F8: la venta podría ya no ser de esta ventana
+        Renglon r = ticket.renglon(indice);
+        if (ticket.ventaReanudadaId() != null && ticket.renglones().size() == 1) {
+            throw new ValidacionException("Es el último producto de esta venta: para descartarla usa Cancelar (F8).");
+        }
+        conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
+            exigirTomaVigente(ticket);
+            bitacora.registrar(usuario.id(), Evento.LINEA_QUITADA, r.nombre() + " ("
+                    + r.unidad().formato(r.cantidad()) + ", " + Dinero.formato(r.importeCentavos()) + ")");
+            return null;
+        }));
+        ticket.quitar(indice);
+    }
+
+    /**
+     * Pausa la venta en curso (F6): se guarda con una nota opcional y el ticket queda vacío.
+     * Si venía de una venta reanudada, la reemplaza en la misma transacción.
+     *
+     * @return id de la venta pausada
+     */
+    public long pausar(Ticket ticket, String nota) {
+        if (ticket.vacio()) {
+            throw new ValidacionException("No hay productos para pausar.");
+        }
+        verificarToma(ticket);
+        String limpia = nota == null ? "" : nota.trim();
+        if (limpia.length() > MAX_NOTA) {
+            throw new ValidacionException("La nota no puede pasar de " + MAX_NOTA + " caracteres.");
+        }
+        long id = conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
+            Usuario usuario = permisos.exigirUsuario();
+            exigirTomaVigente(ticket); // dentro de la transacción y antes que el turno: sin intervalo
+            Turno turno = turnoDelTicket(ticket);
+            resolverReanudada(ticket);
+            return ventas.guardarPausada(turno.id(), usuario.id(), limpia, Fechas.marca(reloj),
+                    ticket.totalCentavos(), ticket.renglones());
+        }));
+        ticket.limpiar();
+        return id;
+    }
+
+    /** Ventas en pausa del turno abierto. */
+    public List<VentaPausada> pausadas() {
+        permisos.exigirUsuario();
+        return ventas.pausadas(turnos.exigirAbierto().id());
+    }
+
+    /**
+     * Reanuda una venta pausada (F7). La venta no se borra: pasa a REANUDADA y se resuelve al
+     * cobrarla, pausarla otra vez o cancelarla; si la app se cierra antes, no se pierde.
+     */
+    public void reanudar(Ticket ticket, long ventaId) {
+        if (!ticket.vacio()) {
+            throw new ValidacionException("Pausa la venta actual antes de reanudar otra.");
+        }
+        record Tomada(VentaPausada venta, long turnoId) {
+        }
+        String toma = UUID.randomUUID().toString();
+        Tomada tomada = bd.enTransaccion(c -> {
+            permisos.exigirUsuario();
+            Turno turno = turnos.exigirAbierto();
+            VentaPausada v = ventas.pausada(ventaId, turno.id())
+                    .orElseThrow(() -> new ValidacionException("Esa venta ya no está en pausa."));
+            if (!ventas.marcarReanudada(ventaId, toma)) {
+                throw new ValidacionException("Esa venta ya no está en pausa.");
+            }
+            return new Tomada(v, turno.id());
+        });
+        ticket.cargar(tomada.venta().renglones(), tomada.turnoId(), ventaId, toma, tomada.venta().nota());
+    }
+
+    /**
+     * Al entrar a Caja: las ventas que quedaron REANUDADA sin resolverse (cierre inesperado, sesión
+     * cerrada con la venta en pantalla, otra ventana) vuelven a la lista de pausadas. Nunca libera la
+     * del ticket que está en pantalla. Si otra ventana tenía una en pantalla, esa ventana pierde su
+     * toma y lo verá con un aviso; la venta no se pierde.
+     *
+     * @param enPantalla ticket actual de esta pantalla (puede estar vacío)
+     * @return cuántas se recuperaron
+     */
+    public int recuperarReanudadas(Ticket enPantalla) {
+        permisos.exigirUsuario();
+        return turnos.abierto()
+                .map(t -> bd.enTransaccion(c -> ventas.liberarReanudadas(t.id(), enPantalla.toma())))
+                .orElse(0);
+    }
+
+    /**
+     * Al salir de Caja (cerrar sesión, cambiar de pantalla): si hay una venta en curso, se pausa
+     * para que el siguiente cajero la encuentre en Reanudar (F7) y no bloquee el corte.
+     *
+     * @return true si se pausó algo
+     */
+    public boolean pausarAlSalir(Ticket ticket) {
+        if (ticket.vacio()) {
+            return false;
+        }
+        // Se conserva la nota de origen ("Señora del 5") para que el siguiente cajero la reconozca
+        pausar(ticket, ticket.nota().isBlank() ? "Pausada al salir" : ticket.nota());
+        return true;
+    }
+
+    /** Cancela la venta en curso (F8). Exige la autorización del jefe y queda en la bitácora. */
+    public void cancelar(Ticket ticket, Autorizacion autorizacion) {
+        if (ticket.vacio()) {
+            throw new ValidacionException("No hay venta que cancelar.");
+        }
+        verificarToma(ticket);
+        conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
+            Usuario usuario = permisos.exigirUsuario();
+            exigirTomaVigente(ticket);
+            permisos.exigirJefeActivo(autorizacion.jefe().id());
+            resolverReanudada(ticket); // antes de gastar la autorización: si la toma se perdió, no se gasta
+            Usuario jefe = autorizacion.consumir(Operacion.CANCELAR_VENTA, reloj.instant());
+            bitacora.registrar(usuario.id(), jefe.id(), Evento.VENTA_CANCELADA, "Venta en curso de "
+                    + Dinero.formato(ticket.totalCentavos()) + " (" + ticket.renglones().size() + " renglones)");
+            return null;
+        }));
+        ticket.limpiar();
+    }
+
+    /** Cancela una venta en pausa. Exige la autorización del jefe y queda en la bitácora. */
+    public void cancelarPausada(long ventaId, Autorizacion autorizacion) {
+        bd.enTransaccion(c -> {
+            Usuario usuario = permisos.exigirUsuario();
+            Turno turno = turnos.exigirAbierto();
+            VentaPausada v = ventas.pausada(ventaId, turno.id())
+                    .orElseThrow(() -> new ValidacionException("Esa venta ya no está en pausa."));
+            permisos.exigirJefeActivo(autorizacion.jefe().id());
+            Usuario jefe = autorizacion.consumir(Operacion.CANCELAR_PAUSADA, reloj.instant());
+            ventas.eliminarPausada(ventaId);
+            bitacora.registrar(usuario.id(), jefe.id(), Evento.VENTA_CANCELADA, "Venta en pausa de "
+                    + Dinero.formato(v.totalCentavos()) + " («" + v.nota() + "»)");
+            return null;
+        });
+    }
+
+    /**
+     * Cobra el ticket (F12) con uno o varios pagos, en el orden en que se agregaron.
+     *
+     * <ul>
+     *   <li>Tarjeta y transferencia no pueden pasar del saldo restante en ese momento (no dan cambio).</li>
+     *   <li>El efectivo puede pasar: la diferencia es el cambio.</li>
+     *   <li>Un ticket de $0.00 se cierra sin pagos.</li>
+     *   <li>Se revisa otra vez el catálogo (producto activo, clasificación de alcohol) y la regla de alcohol.</li>
+     * </ul>
+     * Venta, renglones, pagos, folio, existencias y la venta reanudada de origen se resuelven en una
+     * sola transacción.
+     */
+    public VentaCobrada cobrar(Ticket ticket, List<Pago> pagos) {
+        if (ticket.vacio()) {
+            throw new ValidacionException("No hay productos para cobrar.");
+        }
+        verificarToma(ticket); // antes que el turno: si otra ventana ya la cobró y cerró caja, se avisa eso
+        long total = ticket.totalCentavos();
+        // Una sola lista de pagos, ya revisada, para validar y para guardar
+        List<Pago> lista = normalizarPagos(pagos);
+        long cambio = calcularCambio(total, lista);
+        List<Renglon> renglones = List.copyOf(ticket.renglones());
+
+        VentaCobrada cobrada = conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
+            Usuario usuario = permisos.exigirUsuario();
+            exigirTomaVigente(ticket); // dentro de la transacción y antes que el turno: sin intervalo
+            Turno turno = turnoDelTicket(ticket);
+            // Una sola lectura del reloj: con ella se valida el alcohol de toda la venta y se fecha
+            LocalDateTime ahora = LocalDateTime.now(reloj);
+            for (Renglon r : renglones) {
+                Producto vigente = productos.buscarPorId(r.productoId())
+                        .orElseThrow(() -> new ValidacionException(r.nombre() + " ya no existe: quítalo del ticket."));
+                if (!vigente.activo()) {
+                    throw new ValidacionException(r.nombre() + " ya no está a la venta: quítalo del ticket.");
+                }
+                alcohol.validar(vigente.esAlcohol() || r.esAlcohol(), r.nombre(), ahora);
+            }
+            String fecha = Fechas.marca(ahora);
+            long folio = ventas.siguienteFolio();
+            long id = ventas.guardarCobrada(folio, turno.id(), usuario.id(), fecha, total, cambio, renglones, lista);
+            resolverReanudada(ticket);
+            for (Renglon r : renglones) {
+                productos.moverExistencia(r.productoId(), -r.cantidad(), TipoMovimiento.VENTA, "Folio " + folio,
+                        usuario.id(), fecha);
+            }
+            return new VentaCobrada(id, folio, total, cambio, fecha);
+        }));
+        ticket.limpiar();
+        return cobrada;
+    }
+
+    /** Ventas cobradas del turno abierto (la más reciente primero). */
+    public List<ResumenVenta> ventasDelTurno() {
+        permisos.exigirUsuario();
+        return ventas.cobradasDelTurno(turnos.exigirAbierto().id());
+    }
+
+    /**
+     * Estado del cobro con los pagos agregados hasta ahora, <b>sin guardar nada</b>: valida cada pago
+     * en orden (las mismas reglas que {@link #cobrar}) y devuelve lo que falta y el cambio. Acepta
+     * pagos parciales; la pantalla lo usa para mostrar el restante y validar cada abono.
+     *
+     * @throws ValidacionException si algún pago no es válido
+     */
+    public static EstadoCobro calcularCobro(long total, List<Pago> pagos) {
+        List<Pago> lista = normalizarPagos(pagos);
+        if (total == 0 && !lista.isEmpty()) {
+            throw new ValidacionException("El total es " + Dinero.formato(0) + ": no hay nada que cobrar, quita los pagos.");
+        }
+        long restante = total;
+        long pagado = 0;
+        for (Pago p : lista) {
+            validarPago(p);
+            if (p.metodo() != MetodoPago.EFECTIVO && p.montoCentavos() > restante) {
+                throw new ValidacionException(p.metodo().etiqueta() + " de " + Dinero.formato(p.montoCentavos())
+                        + " pasa de lo que falta (" + Dinero.formato(restante) + "): tarjeta y transferencia no dan cambio.");
+            }
+            restante = Math.max(0, restante - p.montoCentavos());
+            pagado += p.montoCentavos();
+        }
+        return new EstadoCobro(total, pagado, restante, restante == 0 ? pagado - total : 0);
+    }
+
+    /**
+     * Valida los pagos para cobrar: el saldo debe quedar en cero.
+     *
+     * @return cambio en centavos (siempre sale del efectivo)
+     */
+    static long calcularCambio(long total, List<Pago> pagos) {
+        List<Pago> lista = normalizarPagos(pagos);
+        if (total > 0 && lista.isEmpty()) {
+            throw new ValidacionException("Agrega al menos un pago.");
+        }
+        EstadoCobro estado = calcularCobro(total, lista);
+        if (!estado.completo()) {
+            throw new ValidacionException("Faltan " + Dinero.formato(estado.restanteCentavos()) + " por cobrar.");
+        }
+        return estado.cambioCentavos();
+    }
+
+    /**
+     * Reglas de un pago. La referencia de tarjeta son <b>solo los últimos 4 dígitos</b> (o vacía):
+     * nunca se guarda un número de tarjeta completo. El efectivo no lleva referencia.
+     */
+    private static void validarPago(Pago p) {
+        if (p.montoCentavos() <= 0) {
+            throw new ValidacionException("Cada pago debe ser mayor a cero.");
+        }
+        if (p.montoCentavos() > MAX_PAGO_CENTAVOS) {
+            throw new ValidacionException("Un pago no puede pasar de " + Dinero.formato(MAX_PAGO_CENTAVOS) + ".");
+        }
+        switch (p.metodo()) {
+            case TARJETA -> {
+                if (!p.referencia().isEmpty() && !p.referencia().matches("\\d{4}")) {
+                    throw new ValidacionException("De la tarjeta anota solo los últimos 4 dígitos (o déjalo vacío).");
+                }
+            }
+            case TRANSFERENCIA -> {
+                if (p.referencia().length() > MAX_REFERENCIA) {
+                    throw new ValidacionException("El folio de la transferencia no puede pasar de "
+                            + MAX_REFERENCIA + " caracteres.");
+                }
+            }
+            case EFECTIVO -> {
+                if (!p.referencia().isEmpty()) {
+                    throw new ValidacionException("El pago en efectivo no lleva referencia.");
+                }
+            }
+        }
+    }
+
+    /** Copia de los pagos sin nulos: una lista nula es vacía; un pago o método faltante se rechaza. */
+    static List<Pago> normalizarPagos(List<Pago> pagos) {
+        if (pagos == null) {
+            return List.of();
+        }
+        for (Pago p : pagos) {
+            if (p == null || p.metodo() == null) {
+                throw new ValidacionException("Elige la forma de pago de cada pago.");
+            }
+        }
+        return List.copyOf(pagos);
+    }
+
+    /** Producto vigente y activo del catálogo. */
+    private Producto productoALaVenta(long productoId, String nombre) {
+        return productos.buscarPorId(productoId)
+                .filter(Producto::activo)
+                .orElseThrow(() -> new ValidacionException(nombre + " ya no está a la venta."));
+    }
+
+    /** Liga un ticket nuevo al turno abierto; un ticket de otro turno ya no es válido. */
+    private static void vincularAlTurno(Ticket ticket, Turno turno) {
+        if (ticket.turnoId() == null || ticket.vacio()) {
+            ticket.vincularTurno(turno.id());
+        } else if (ticket.turnoId() != turno.id()) {
+            throw new ValidacionException("La caja cambió de turno: esta venta ya no es válida.");
+        }
+    }
+
+    /** Turno abierto, que debe ser el mismo en que se empezó el ticket. */
+    private Turno turnoDelTicket(Ticket ticket) {
+        Turno turno = turnos.exigirAbierto();
+        if (ticket.turnoId() != null && ticket.turnoId() != turno.id()) {
+            throw new ValidacionException("La caja cambió de turno: esta venta ya no es válida.");
+        }
+        return turno;
+    }
+
+    /**
+     * Comprobación previa de la toma (fuera de transacción); si se perdió, descarta el ticket con aviso.
+     * Toda operación sobre un ticket reanudado la hace <b>antes</b> de validar el turno, para que el cajero
+     * reciba el aviso correcto aunque otra ventana ya haya cobrado la venta y cerrado la caja.
+     */
+    private void verificarToma(Ticket ticket) {
+        if (ticket.ventaReanudadaId() != null) {
+            conTomaVigente(ticket, () -> {
+                exigirTomaVigente(ticket);
+                return null;
+            });
+        }
+    }
+
+    /**
+     * Comprueba (dentro de la transacción de quien llama) que la venta reanudada siga en esta pantalla.
+     * Si la toma se perdió, {@link #conTomaVigente} descarta el ticket (la copia ya no es la vigente).
+     */
+    private void exigirTomaVigente(Ticket ticket) {
+        if (ticket.ventaReanudadaId() != null && !ventas.tomaVigente(ticket.ventaReanudadaId(), ticket.toma())) {
+            throw new TomaPerdidaException();
+        }
+    }
+
+    /**
+     * Si el ticket vino de una venta reanudada, elimina ese registro (dentro de la transacción en curso),
+     * comprobando que la toma siga siendo de este ticket.
+     */
+    private void resolverReanudada(Ticket ticket) {
+        if (ticket.ventaReanudadaId() != null
+                && !ventas.eliminarReanudada(ticket.ventaReanudadaId(), ticket.toma())) {
+            throw new TomaPerdidaException();
+        }
+    }
+
+    /**
+     * Ejecuta una operación que resuelve la venta reanudada. Si la toma se perdió (la venta se
+     * recuperó en otra ventana), el ticket se descarta: la venta sigue guardada y aparece en pausadas.
+     */
+    private <T> T conTomaVigente(Ticket ticket, java.util.function.Supplier<T> operacion) {
+        try {
+            return operacion.get();
+        } catch (TomaPerdidaException perdida) {
+            ticket.limpiar();
+            throw perdida;
+        }
+    }
+
+    /** La venta reanudada ya no es de este ticket (se recuperó en otra ventana o tras un reinicio). */
+    public static class TomaPerdidaException extends ValidacionException {
+
+        public TomaPerdidaException() {
+            super("Esta venta ya no está en esta pantalla: otra ventana la recuperó, la cobró o la canceló. "
+                    + "Si sigue en pausa, la encuentras en Reanudar (F7).");
+        }
+    }
+}

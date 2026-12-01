@@ -22,7 +22,8 @@ public final class Migraciones {
     /** Scripts en orden de aplicación. La posición (1, 2, 3…) es la versión del esquema. */
     private static final List<String> SCRIPTS = List.of(
             "V1__inicial.sql",
-            "V2__seguridad.sql"
+            "V2__seguridad.sql",
+            "V3__caja.sql"
     );
 
     private Migraciones() {

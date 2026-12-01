@@ -1,6 +1,8 @@
 package com.pos.core.util;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -10,8 +12,19 @@ public final class Fechas {
 
     public static final Locale ES_MX = Locale.forLanguageTag("es-MX");
     private static final DateTimeFormatter FECHA_LARGA = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES_MX);
+    private static final DateTimeFormatter MARCA = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private Fechas() {
+    }
+
+    /** Marca de tiempo para la base de datos, en hora local: "2026-12-01 18:42:07". */
+    public static String marca(Clock reloj) {
+        return marca(LocalDateTime.now(reloj));
+    }
+
+    /** Marca de tiempo de un momento dado. */
+    public static String marca(LocalDateTime momento) {
+        return momento.format(MARCA);
     }
 
     /** "Buenos días" hasta las 12, "Buenas tardes" hasta las 19, después "Buenas noches". */
