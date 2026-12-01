@@ -350,10 +350,9 @@ public class ProductoDialogo extends Dialogo<Producto> {
             original = e.vigente();
             confirmacionMostradaEn = null;
             marcar();
-            // Los valores pensados en otra unidad los describe la parte de unidad del aviso (con sus cifras)
-            for (TextField c : pendientes()) {
-                ambos.remove(nombreDe(c));
-            }
+            // Lo que cambió en ambas ventanas (también precio, costo o mínimo) se queda en la parte del conflicto
+            // hasta el siguiente Guardar: elegir la unidad aclara cómo leer la cifra, pero falta decidir cuál
+            // conservar. La parte de unidad del aviso solo dice qué cifras están pensadas en otra unidad.
             avisoConflicto = e.getMessage() + (ambos.isEmpty()
                     ? " El formulario ya muestra esos cambios; guarda otra vez para aplicar los tuyos."
                     : " Revisa " + String.join(", ", new java.util.LinkedHashSet<>(ambos)) + " y guarda otra vez.");
@@ -361,6 +360,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
             try {
                 fijarUnidad(Contenedor.productos().unidadFija(actual.id()));
             } catch (ValidacionException noExiste) {
+                avisoCompuesto = false; // este error no lo recalcula el aviso compuesto
                 error(noExiste.getMessage());
             }
         } catch (ValidacionException e) {

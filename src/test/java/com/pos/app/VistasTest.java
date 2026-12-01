@@ -767,8 +767,10 @@ class VistasTest {
             assertTrue(mensaje.getText().contains("Revisa el nombre"), mensaje.getText());
             assertTrue(mensaje.getText().contains("precio $16.00"), mensaje.getText());
             elegirUnidad(dialogo, "Pieza");
-            assertTrue(mensaje.getText().contains("Revisa el nombre"), "Lo del nombre se conserva: " + mensaje.getText());
-            assertFalse(mensaje.getText().contains("precio $16.00"), "El precio ya está pensado por pieza");
+            assertTrue(mensaje.getText().contains("Revisa el nombre, el precio"),
+                    "Lo que cambió en ambas ventanas se conserva: " + mensaje.getText());
+            assertFalse(mensaje.getText().contains("precio $16.00"), "Ya no hay duda de unidad: está pensado por pieza");
+            assertFalse(precio.getStyleClass().contains("campo-a-revisar"));
             elegirUnidad(dialogo, "Kilo");
             assertTrue(mensaje.getText().contains("Revisa el nombre") && mensaje.getText().contains("precio $16.00"),
                     mensaje.getText());
