@@ -175,7 +175,7 @@ table.t{width:100%;border-collapse:collapse;font-size:1em}
     <div>
       <div id="logo" class="marca" style="font-size:44px"></div>
       <h1 style="margin-top:10px">Ocaso de las cuatro estaciones</h1>
-      <p class="lead">Propuesta de diseño para el punto de venta de OKZO. Cambia la estación, el modo, la letra y la densidad: así funcionará el asistente de la primera ejecución, y todas las pantallas se actualizan al momento.</p>
+      <p class="lead">Diseño aprobado del punto de venta de OKZO. Invierno es el tema de la tienda; cada trabajador elige su propia estación, modo, letra y densidad la primera vez que entra, y todas las pantallas se actualizan al momento.</p>
     </div>
   </div>
   <div class="ctrls" id="ctrls"></div>
@@ -202,12 +202,12 @@ table.t{width:100%;border-collapse:collapse;font-size:1em}
 </div></section>
 
 <section class="band" style="padding-top:8px"><div class="wrap">
-  <h2>Antes de programar, confírmame</h2>
+  <h2>Decisiones confirmadas</h2>
   <div class="ask">
-    <p><b>A. Granel.</b> ¿Venden por kilo (frijol, huevo, queso)? ¿Hay báscula? Cambia la captura de cantidades en Caja.</p>
-    <p><b>B. Alcohol.</b> ¿Bloqueamos su venta fuera del horario permitido y en días de ley seca, con horario configurable?</p>
-    <p><b>C. Acceso del jefe.</b> ¿PIN como los cajeros, o PIN más largo o contraseña?</p>
-    <p><b>D. Logo.</b> Comparte el archivo (PNG o SVG) para ponerlo en el asistente, el login y la barra superior.</p>
+    <p><b>A. Granel: sí.</b> Productos por pieza o por kg; en Caja se captura el peso con 3 decimales. La báscula queda abierta para después.</p>
+    <p><b>B. Alcohol: bloqueo.</b> El jefe define el horario permitido y los días de ley seca; fuera de ellos Caja no deja venderlo.</p>
+    <p><b>C. Jefe con contraseña</b> que él elige (mínimo 8 caracteres). Cajeros con PIN de 4 dígitos.</p>
+    <p><b>D. Logo:</b> llega después; mientras tanto se usa la marca de texto OKZO.</p>
   </div>
 </div></section>
 
@@ -232,11 +232,11 @@ const SEM={claro:{ok:'#2F8F5B',okInk:'#23774A',warn:'#D08A1E'},osc:{ok:'#4FB57E'
 const FS=[['Pequeña',13],['Normal',15],['Grande',17],['Muy grande',20]];
 const DEN=[['Compacta','compacta'],['Cómoda','comoda'],['Táctil','tactil']];
 const NAV=[['Menú lateral','lateral'],['Pestañas','pestanas'],['Tarjetas','tarjetas']];
-const TABS=[['asistente','Primera configuración'],['login','Login'],['caja','Caja'],['cobro','Cobro'],['jefe','Jefe']];
+const TABS=[['asistente','Tu apariencia'],['login','Login'],['caja','Caja'],['cobro','Cobro'],['jefe','Jefe']];
 const CART=[{n:'Leche entera 1 L',q:2,p:29.5},{n:'Huevo blanco 12 pzas',q:1,p:48},{n:'Tortillas de maíz 1 kg',q:1,p:24},{n:'Frijol negro 1 kg',q:1,p:42},{n:'Arroz 1 kg',q:1,p:32},{n:'Refresco de cola 600 ml',q:2,p:21},{n:'Papas fritas 45 g',q:1,p:19},{n:'Cerveza lata 355 ml',q:6,p:22,alc:1}];
 const WEEK=[['Ma',7980],['Mi',8150],['Ju',7620],['Vi',10340],['Sá',12905],['Do',11210],['Lu',8420.5]];
 const LOW=[['Leche entera 1 L',4,12],['Huevo blanco 12 pzas',3,10],['Aceite vegetal 1 L',2,6],['Cerveza lata 355 ml',18,48]];
-const st={s:'prim',m:'claro',fs:15,den:'comoda',nav:'lateral',tab:'asistente',user:0,pin:2};
+const st={s:'inv',m:'claro',fs:15,den:'comoda',nav:'lateral',tab:'asistente',user:0,pin:2};
 try{const t=location.hash.slice(1);if(TABS.some(x=>x[0]===t))st.tab=t}catch(e){}
 const $=id=>document.getElementById(id);
 const mx=v=>new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(v);
@@ -270,8 +270,8 @@ function escena(key,mode){
 /* ---------- Pantallas ---------- */
 const scr={
  asistente:()=>`<div class="wiz"><aside class="steps"><div class="marca">${marca()}</div>
-   ${['Bienvenida','Tema y estación','Letra y pantalla','Navegación','Tienda y jefe'].map((t,k)=>`<div class="st ${k===0?'ok':k===1?'on':''}"><b>${k===0?'✓':k+1}</b><span>${t}</span></div>`).join('')}</aside>
-  <div class="wmain"><div><h3>¿Qué estación pinta tu tienda?</h3><p class="mu" style="margin:.3em 0 0">Cada tema es un ocaso. Puedes cambiarlo cuando quieras en Configuración.</p></div>
+   ${['Login','Estación y modo','Letra y densidad','Pantalla','Guardar'].map((t,k)=>`<div class="st ${k===0?'ok':k===1?'on':''}"><b>${k===0?'✓':k+1}</b><span>${t}</span></div>`).join('')}</aside>
+  <div class="wmain"><div><h3>¿Qué estación pinta tu caja?</h3><p class="mu" style="margin:.3em 0 0">Esta apariencia es solo tuya y se aplica cada vez que entras. Cámbiala con el botón Apariencia.</p></div>
    <div class="seas">${Object.keys(S).map(k=>`<button class="sc" data-act="s" data-v="${k}" aria-pressed="${st.s===k}"><div class="sky">${escena(k,st.m)}</div><div class="l">${S[k].n}<small>${S[k].d}</small></div></button>`).join('')}</div>
    <div class="opts">
     <div><b>Modo</b><div class="seg">${[['Claro','claro'],['Oscuro','osc']].map(([t,v])=>`<button class="btn" data-act="m" data-v="${v}" aria-pressed="${st.m===v}">${t}</button>`).join('')}</div></div>
@@ -284,8 +284,8 @@ const scr={
  login:()=>{const U=[['AL','Ana','Cajera'],['LM','Luis','Cajero'],['MR','Marta','Cajera'],['J','Jefe','Administrador']];
   return `<div class="login"><div class="sky">${escena(st.s,st.m)}<div class="lgtxt"><div class="marca">${marca()}</div><p style="margin:.4em 0 0;font-weight:700">Buenas tardes. Lunes 30 de noviembre</p></div></div>
   <div class="lgr"><h3>¿Quién atiende?</h3><div class="users">${U.map((u,k)=>`<button class="u" data-act="user" data-v="${k}" aria-pressed="${st.user===k}"><div class="av" style="${k===3?'background:var(--pri);color:var(--on)':''}">${u[0]}</div>${u[1]}<small>${u[2]}</small></button>`).join('')}</div>
-  <p class="mu" style="margin:0">PIN de ${U[st.user][1]}</p><div class="pins">${[0,1,2,3].map(k=>`<i class="${k<st.pin?'f':''}"></i>`).join('')}</div>
-  <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button class="btn" data-act="pin" data-v="${n}">${n}</button>`).join('')}<button class="btn" data-act="pin" data-v="del">Borrar</button><button class="btn" data-act="pin" data-v="0">0</button><button class="btn pri" data-act="tab" data-v="${st.user===3?'jefe':'caja'}">Entrar</button></div></div></div>`},
+  ${st.user===3?`<p class="mu" style="margin:0">Contraseña del jefe</p><div class="pane" style="width:min(20em,100%);padding:.6em .9em;color:var(--mu-a)">••••••••••</div><button class="btn pri" data-act="tab" data-v="jefe" style="width:min(20em,100%)">Entrar</button></div></div>`:`<p class="mu" style="margin:0">PIN de ${U[st.user][1]}</p><div class="pins">${[0,1,2,3].map(k=>`<i class="${k<st.pin?'f':''}"></i>`).join('')}</div>
+  <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button class="btn" data-act="pin" data-v="${n}">${n}</button>`).join('')}<button class="btn" data-act="pin" data-v="del">Borrar</button><button class="btn" data-act="pin" data-v="0">0</button><button class="btn pri" data-act="tab" data-v="caja">Entrar</button></div></div></div>`}`},
 
  caja:()=>`${tbar('Ana López · Cajera')}<div class="caja"><div><div class="scan">${ic('scan')}<span>Escanea o escribe el código del producto</span><span style="margin-left:auto" class="pill">F2 Buscar</span></div>
    <div class="pane" style="padding:0;overflow-x:auto"><table class="t"><thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n">Precio</th><th class="n">Importe</th></tr></thead><tbody>

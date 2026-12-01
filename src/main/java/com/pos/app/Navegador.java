@@ -1,0 +1,88 @@
+package com.pos.app;
+
+import com.pos.core.model.Usuario;
+import com.pos.core.session.Sesion;
+import com.pos.core.tema.Apariencia;
+import com.pos.core.tema.GestorTema;
+import java.io.IOException;
+import java.net.URL;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.layout.StackPane;
+import javafx.stage.Stage;
+
+/**
+ * Cambia de pantalla dentro de una sola ventana y les aplica el tema que corresponde:
+ * el de la tienda antes de iniciar sesión, el del usuario después.
+ */
+public final class Navegador {
+
+    private static Stage ventana;
+    private static Scene escena;
+
+    private Navegador() {
+    }
+
+    public static void iniciar(Stage stage) {
+        ventana = stage;
+        escena = new Scene(new StackPane(), 1200, 760);
+        stage.setScene(escena);
+        stage.setTitle("OKZO · Punto de venta");
+        stage.setMinWidth(1000);
+        stage.setMinHeight(640);
+    }
+
+    /** Muestra una pantalla con el tema actual. */
+    public static void mostrar(Vista vista) {
+        escena.setRoot(cargar(vista));
+        GestorTema.aplicar(escena, aparienciaActual());
+    }
+
+    /**
+     * Después de un login correcto: si es la primera vez del usuario abre el asistente
+     * de apariencia; si no, aplica su apariencia y abre su panel.
+     */
+    public static void entrarTrasLogin() {
+        if (Sesion.requiereAsistente()) {
+            mostrar(Vista.ASISTENTE_APARIENCIA);
+        } else {
+            entrarAlPanel();
+        }
+    }
+
+    /** Abre el panel según el rol (Caja o Jefe) con la apariencia del usuario. */
+    public static void entrarAlPanel() {
+        Usuario usuario = Sesion.usuario();
+        GestorTema.aplicarPantalla(ventana, Sesion.apariencia().pantalla());
+        mostrar(usuario.esJefe() ? Vista.PANEL_ADMINISTRADOR : Vista.PANEL_TRABAJADOR);
+    }
+
+    public static void cerrarSesion() {
+        Sesion.cerrar();
+        ventana.setFullScreen(false); // el login nunca queda atrapado en pantalla completa
+        mostrar(Vista.LOGIN);
+    }
+
+    /** Vista previa en vivo del asistente: re-tiñe la pantalla actual sin recargarla. */
+    public static void previsualizar(Apariencia apariencia) {
+        GestorTema.aplicar(escena, apariencia);
+    }
+
+    private static Apariencia aparienciaActual() {
+        return Sesion.activa() ? Sesion.apariencia() : Apariencia.PREDETERMINADA;
+    }
+
+    /** Carga un FXML. Público para que las pruebas verifiquen que todas las vistas cargan. */
+    public static Parent cargar(Vista vista) {
+        URL recurso = Navegador.class.getResource(vista.ruta());
+        if (recurso == null) {
+            throw new IllegalStateException("No existe la vista " + vista.ruta());
+        }
+        try {
+            return new FXMLLoader(recurso).load();
+        } catch (IOException e) {
+            throw new IllegalStateException("No se pudo cargar la vista " + vista.ruta(), e);
+        }
+    }
+}

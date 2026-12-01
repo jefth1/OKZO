@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "OKZO · Punto de venta",
+      "request": "launch",
+      "mainClass": "com.pos.app.Lanzador",
+      "projectName": "punto-de-venta",
+      "vmArgs": "--enable-native-access=ALL-UNNAMED"
+    },
+    {
+      "type": "java",
+      "name": "OKZO · Base de datos de prueba",
+      "request": "launch",
+      "mainClass": "com.pos.app.Lanzador",
+      "projectName": "punto-de-venta",
+      "vmArgs": "--enable-native-access=ALL-UNNAMED -Dokzo.db=${workspaceFolder}/target/okzo-prueba.db"
+    }
+  ]
+}

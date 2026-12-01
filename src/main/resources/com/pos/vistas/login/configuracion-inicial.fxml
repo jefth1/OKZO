@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  Configuración inicial: se muestra una sola vez, cuando aún no hay un jefe registrado.
+  Izquierda: ocaso de invierno con la marca. Derecha: formulario de tienda, jefe y cajeros.
+-->
+
+<?import com.pos.core.tema.EscenaOcaso?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<HBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.pos.modulos.login.ConfiguracionInicialController">
+
+    <!-- Paisaje con la marca -->
+    <StackPane prefWidth="420" minWidth="0" HBox.hgrow="SOMETIMES">
+        <EscenaOcaso estacion="INVIERNO" modo="CLARO"/>
+        <VBox spacing="6" StackPane.alignment="TOP_LEFT" pickOnBounds="false">
+            <padding><Insets top="36" left="36" right="24"/></padding>
+            <Label text="OKZO" styleClass="marca"/>
+            <Label text="Configuración inicial" styleClass="subtitulo, texto-cielo"/>
+        </VBox>
+    </StackPane>
+
+    <!-- Formulario -->
+    <ScrollPane fitToWidth="true" HBox.hgrow="ALWAYS">
+        <HBox alignment="TOP_CENTER">
+            <VBox spacing="16" maxWidth="640" HBox.hgrow="ALWAYS">
+                <padding><Insets top="36" right="40" bottom="36" left="40"/></padding>
+
+                <Label text="Bienvenido. Preparemos tu tienda." styleClass="titulo" wrapText="true"/>
+                <Label text="Esto se hace una sola vez. Después, cada trabajador elegirá su propia apariencia la primera vez que entre."
+                       styleClass="texto-suave" wrapText="true"/>
+
+                <VBox styleClass="tarjeta">
+                    <Label text="Tu tienda" styleClass="subtitulo"/>
+                    <TextField fx:id="nombreTienda" promptText="Nombre de la tienda"/>
+                </VBox>
+
+                <VBox styleClass="tarjeta">
+                    <Label text="El jefe" styleClass="subtitulo"/>
+                    <Label text="Administra la tienda y entra con una contraseña que él elige."
+                           styleClass="texto-suave" wrapText="true"/>
+                    <TextField fx:id="nombreJefe" promptText="Nombre del jefe"/>
+                    <PasswordField fx:id="contrasena" promptText="Contraseña (mínimo 8 caracteres)"/>
+                    <PasswordField fx:id="confirmacion" promptText="Repite la contraseña"/>
+                </VBox>
+
+                <VBox styleClass="tarjeta">
+                    <Label text="Cajeros (opcional)" styleClass="subtitulo"/>
+                    <Label text="Entran con un PIN de 4 dígitos. Puedes agregar más después desde el panel del jefe."
+                           styleClass="texto-suave" wrapText="true"/>
+                    <HBox spacing="8">
+                        <TextField fx:id="nombreCajero" promptText="Nombre del cajero" HBox.hgrow="ALWAYS"/>
+                        <PasswordField fx:id="pinCajero" promptText="PIN" prefColumnCount="5"/>
+                        <Button text="Agregar" onAction="#agregarCajero"/>
+                    </HBox>
+                    <ListView fx:id="listaCajeros" prefHeight="140"/>
+                    <Button text="Quitar seleccionado" onAction="#quitarCajero"/>
+                </VBox>
+
+                <Label fx:id="mensaje" styleClass="mensaje-error" wrapText="true"/>
+                <Button text="Terminar configuración" styleClass="primario" maxWidth="Infinity"
+                        onAction="#terminar"/>
+            </VBox>
+        </HBox>
+    </ScrollPane>
+</HBox>

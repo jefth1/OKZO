@@ -39,6 +39,10 @@
     -fx-text-fill: -okzo-texto-suave;
 }
 
+.texto-cielo {
+    -fx-text-fill: -okzo-texto-cielo;
+}
+
 .mensaje-error {
     -fx-text-fill: -okzo-error;
     -fx-font-weight: bold;
@@ -68,6 +72,13 @@
     -fx-border-radius: 1em;
     -fx-padding: 1.2em;
     -fx-spacing: 0.7em;
+}
+
+.barra-inferior {
+    -fx-background-color: -okzo-superficie;
+    -fx-border-color: -okzo-linea;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 0.8em 2em;
 }
 
 .panel-lateral {
@@ -167,11 +178,17 @@
     -fx-max-height: 3em;
 }
 
+/* La tarjeta elegida se tiñe; el avatar pasa a blanco para no perderse en ella */
+.toggle-button:selected .avatar {
+    -fx-background-color: -okzo-superficie;
+}
+
 .avatar .label {
     -fx-font-weight: 900;
 }
 
-.avatar.avatar-jefe {
+.avatar.avatar-jefe,
+.toggle-button:selected .avatar.avatar-jefe {
     -fx-background-color: -okzo-primario;
 }
 
@@ -187,7 +204,8 @@
 
 .tecla-pin {
     -fx-font-size: 1.3em;
-    -fx-min-width: 3.4em;
+    -fx-min-width: 5.4em;
+    -fx-pref-width: 5.4em;
     -fx-min-height: 2.6em;
 }
 
@@ -231,6 +249,15 @@
 }
 
 .densidad-tactil .tecla-pin {
-    -fx-min-width: 4.2em;
+    -fx-min-width: 6em;
+    -fx-pref-width: 6em;
     -fx-min-height: 3.3em;
+}
+
+/* Teclas del PIN: relleno lateral corto para que "Borrar" y "Entrar" quepan en el ancho fijo.
+   Va al final y con más especificidad para ganarle a las reglas de densidad. */
+.button.tecla-pin,
+.densidad-compacta .button.tecla-pin,
+.densidad-tactil .button.tecla-pin {
+    -fx-padding: 0.4em 0.2em;
 }

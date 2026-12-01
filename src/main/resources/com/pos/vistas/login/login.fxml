@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  Login. Izquierda: ocaso de la estación de la tienda con saludo y fecha.
+  Derecha: "¿Quién atiende?" → tarjetas de usuarios → PIN (cajero) o contraseña (jefe).
+-->
+
+<?import com.pos.core.tema.EscenaOcaso?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.RowConstraints?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<GridPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+          fx:controller="com.pos.modulos.login.LoginController">
+    <columnConstraints>
+        <ColumnConstraints percentWidth="52"/>
+        <ColumnConstraints percentWidth="48"/>
+    </columnConstraints>
+    <rowConstraints>
+        <RowConstraints vgrow="ALWAYS"/>
+    </rowConstraints>
+
+    <!-- Paisaje -->
+    <StackPane GridPane.columnIndex="0" minWidth="0">
+        <EscenaOcaso fx:id="escena"/>
+        <VBox spacing="4" StackPane.alignment="TOP_LEFT" pickOnBounds="false">
+            <padding><Insets top="40" left="44" right="24"/></padding>
+            <Label fx:id="nombreTienda" styleClass="marca"/>
+            <Label fx:id="saludo" styleClass="subtitulo, texto-cielo"/>
+            <Label fx:id="fecha" styleClass="texto-cielo"/>
+        </VBox>
+    </StackPane>
+
+    <!-- Acceso -->
+    <ScrollPane GridPane.columnIndex="1" fitToWidth="true" fitToHeight="true">
+        <VBox alignment="CENTER" spacing="18">
+            <padding><Insets top="32" right="36" bottom="32" left="36"/></padding>
+
+            <Label text="¿Quién atiende?" styleClass="titulo"/>
+            <FlowPane fx:id="usuarios" alignment="CENTER" hgap="10" vgap="10"/>
+
+            <!-- Cajero: PIN de 4 dígitos con teclado en pantalla o teclado normal -->
+            <VBox fx:id="zonaPin" alignment="CENTER" spacing="12">
+                <Label fx:id="etiquetaPin" styleClass="texto-suave"/>
+                <PasswordField fx:id="campoPin" styleClass="campo-pin"/>
+                <GridPane fx:id="teclado" alignment="CENTER" hgap="8" vgap="8"/>
+            </VBox>
+
+            <!-- Jefe: contraseña -->
+            <VBox fx:id="zonaContrasena" alignment="CENTER" spacing="12" maxWidth="360">
+                <Label text="Contraseña del jefe" styleClass="texto-suave"/>
+                <PasswordField fx:id="campoContrasena" promptText="Contraseña"/>
+                <Button text="Entrar" styleClass="primario" maxWidth="Infinity" onAction="#entrar"/>
+            </VBox>
+
+            <Label fx:id="mensaje" styleClass="mensaje-error" wrapText="true"/>
+        </VBox>
+    </ScrollPane>
+</GridPane>

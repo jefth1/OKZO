@@ -1,0 +1,170 @@
+package com.pos.modulos.login;
+
+import com.pos.app.Contenedor;
+import com.pos.app.Navegador;
+import com.pos.core.model.Usuario;
+import com.pos.core.service.AparienciaService;
+import com.pos.core.service.AuthService;
+import com.pos.core.service.Secretos;
+import com.pos.core.service.ValidacionException;
+import com.pos.core.session.Sesion;
+import com.pos.core.tema.Apariencia;
+import com.pos.core.tema.EscenaOcaso;
+import com.pos.core.util.Controles;
+import com.pos.core.util.Fechas;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import javafx.application.Platform;
+import javafx.fxml.FXML;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+/**
+ * Login: el trabajador toca su tarjeta y escribe su PIN (o el jefe su contraseña).
+ * El PIN se envía solo al completar los 4 dígitos, para agilizar el cambio de turno.
+ */
+public class LoginController {
+
+    @FXML private EscenaOcaso escena;
+    @FXML private Label nombreTienda;
+    @FXML private Label saludo;
+    @FXML private Label fecha;
+    @FXML private FlowPane usuarios;
+    @FXML private VBox zonaPin;
+    @FXML private Label etiquetaPin;
+    @FXML private PasswordField campoPin;
+    @FXML private GridPane teclado;
+    @FXML private VBox zonaContrasena;
+    @FXML private PasswordField campoContrasena;
+    @FXML private Label mensaje;
+
+    private final AuthService auth = Contenedor.auth();
+    private final AparienciaService apariencias = Contenedor.apariencia();
+    private final ToggleGroup grupoUsuarios = new ToggleGroup();
+    private Usuario seleccionado;
+
+    @FXML
+    private void initialize() {
+        // El login siempre usa la apariencia de la tienda (Invierno)
+        escena.setEstacion(Apariencia.PREDETERMINADA.estacion());
+        escena.setModo(Apariencia.PREDETERMINADA.modo());
+        nombreTienda.setText(Contenedor.configuracion().nombreTienda());
+        saludo.setText(Fechas.saludo(LocalTime.now()));
+        fecha.setText(Fechas.fechaLarga(LocalDate.now()));
+
+        campoPin.setTextFormatter(Controles.soloDigitos(Secretos.LONGITUD_PIN));
+        campoPin.textProperty().addListener((obs, antes, ahora) -> {
+            if (ahora.length() == Secretos.LONGITUD_PIN) {
+                Platform.runLater(this::entrar); // fuera del listener, para poder limpiar el campo
+            }
+        });
+        campoContrasena.setOnAction(e -> entrar());
+
+        construirTeclado();
+        cargarUsuarios();
+    }
+
+    private void cargarUsuarios() {
+        Controles.evitarDeseleccion(grupoUsuarios);
+        List<Usuario> lista = Contenedor.usuarios().listarActivos();
+        for (Usuario u : lista) {
+            ToggleButton tarjeta = new ToggleButton(u.nombre() + "\n" + u.rol().etiqueta());
+            tarjeta.setGraphic(avatar(u));
+            tarjeta.getStyleClass().add("tarjeta-usuario");
+            tarjeta.setToggleGroup(grupoUsuarios);
+            tarjeta.setOnAction(e -> seleccionar(u));
+            usuarios.getChildren().add(tarjeta);
+        }
+        // Con un solo usuario no tiene caso hacerle elegir
+        if (lista.size() == 1) {
+            ((ToggleButton) usuarios.getChildren().get(0)).setSelected(true);
+            seleccionar(lista.get(0));
+        } else {
+            mostrarZonas(false, false);
+        }
+    }
+
+    private static StackPane avatar(Usuario u) {
+        StackPane circulo = new StackPane(new Label(u.iniciales()));
+        circulo.getStyleClass().add("avatar");
+        if (u.esJefe()) {
+            circulo.getStyleClass().add("avatar-jefe");
+        }
+        return circulo;
+    }
+
+    /** Teclado numérico 3×4: 1-9, Borrar, 0, Entrar. No roba el foco al campo de PIN. */
+    private void construirTeclado() {
+        // Todas las teclas miden lo mismo (ancho fijo en .tecla-pin), así las columnas quedan parejas
+        String[] teclas = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "Borrar", "0", "Entrar"};
+        for (int i = 0; i < teclas.length; i++) {
+            String tecla = teclas[i];
+            Button b = new Button(tecla);
+            b.getStyleClass().add("tecla-pin");
+            b.setFocusTraversable(false);
+            switch (tecla) {
+                case "Borrar" -> b.setOnAction(e -> borrarDigito());
+                case "Entrar" -> {
+                    b.getStyleClass().add("primario");
+                    b.setOnAction(e -> entrar());
+                }
+                default -> b.setOnAction(e -> campoPin.appendText(tecla));
+            }
+            teclado.add(b, i % 3, i / 3);
+        }
+    }
+
+    private void borrarDigito() {
+        String pin = campoPin.getText();
+        if (!pin.isEmpty()) {
+            campoPin.setText(pin.substring(0, pin.length() - 1));
+        }
+    }
+
+    private void seleccionar(Usuario u) {
+        seleccionado = u;
+        mensaje.setText("");
+        campoPin.clear();
+        campoContrasena.clear();
+        mostrarZonas(!u.esJefe(), u.esJefe());
+        if (u.esJefe()) {
+            campoContrasena.requestFocus();
+        } else {
+            etiquetaPin.setText("PIN de " + u.nombre());
+            campoPin.requestFocus();
+        }
+    }
+
+    private void mostrarZonas(boolean pin, boolean contrasena) {
+        zonaPin.setVisible(pin);
+        zonaPin.setManaged(pin);
+        zonaContrasena.setVisible(contrasena);
+        zonaContrasena.setManaged(contrasena);
+    }
+
+    @FXML
+    private void entrar() {
+        if (seleccionado == null) {
+            mensaje.setText("Primero elige quién atiende.");
+            return;
+        }
+        String secreto = seleccionado.esJefe() ? campoContrasena.getText() : campoPin.getText();
+        try {
+            Usuario usuario = auth.autenticar(seleccionado.id(), secreto);
+            Sesion.iniciar(usuario, apariencias.obtener(usuario.id()).orElse(null));
+            Navegador.entrarTrasLogin();
+        } catch (ValidacionException e) {
+            mensaje.setText(e.getMessage());
+            campoPin.clear();
+            campoContrasena.clear();
+        }
+    }
+}
