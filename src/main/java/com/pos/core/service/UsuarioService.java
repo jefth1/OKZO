@@ -1,6 +1,9 @@
 package com.pos.core.service;
 
+import com.pos.core.dao.BitacoraDAO;
 import com.pos.core.dao.UsuarioDAO;
+import com.pos.core.db.ConexionBD;
+import com.pos.core.model.Evento;
 import com.pos.core.model.Rol;
 import com.pos.core.model.Usuario;
 import java.util.List;
@@ -10,25 +13,55 @@ public class UsuarioService {
 
     public static final int MAX_NOMBRE = 40;
 
+    private final ConexionBD bd;
     private final UsuarioDAO usuarios;
+    private final Permisos permisos;
+    private final BitacoraDAO bitacora;
 
-    public UsuarioService(UsuarioDAO usuarios) {
+    public UsuarioService(ConexionBD bd, UsuarioDAO usuarios, Permisos permisos, BitacoraDAO bitacora) {
+        this.bd = bd;
         this.usuarios = usuarios;
+        this.permisos = permisos;
+        this.bitacora = bitacora;
     }
 
     public List<Usuario> listarActivos() {
         return usuarios.listarActivos();
     }
 
-    /** Registra un cajero que entrará con PIN. */
+    /** El jefe (el de la sesión) registra un cajero que entrará con PIN. */
     public int crearCajero(String nombre, String pin) {
+        // Permiso, alta y bitácora en la misma transacción: o se guardan todas, o ninguna
+        return bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            int id = registrarCajero(nombre, pin);
+            bitacora.registrar(jefe.id(), Evento.ALTA_USUARIO, "Cajero: " + validarNombre(nombre));
+            return id;
+        });
+    }
+
+    /** El jefe (el de la sesión) registra a otro jefe, que entrará con su contraseña. */
+    public int crearJefe(String nombre, String contrasena, String confirmacion) {
+        return bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            int id = registrarJefe(nombre, contrasena, confirmacion);
+            bitacora.registrar(jefe.id(), Evento.ALTA_USUARIO, "Jefe: " + validarNombre(nombre));
+            return id;
+        });
+    }
+
+    /**
+     * Alta sin sesión. Solo la usa {@link ConfiguracionService} durante la configuración inicial,
+     * que ya verificó que aún no existe un jefe (por eso no es pública).
+     */
+    int registrarCajero(String nombre, String pin) {
         String limpio = validarNombreNuevo(nombre);
         Secretos.validarPin(pin);
         return usuarios.insertar(limpio, Rol.TRABAJADOR, Secretos.hashear(pin));
     }
 
-    /** Registra al jefe, que entrará con la contraseña que él eligió. */
-    public int crearJefe(String nombre, String contrasena, String confirmacion) {
+    /** Igual que {@link #registrarCajero}, para el jefe. */
+    int registrarJefe(String nombre, String contrasena, String confirmacion) {
         String limpio = validarNombreNuevo(nombre);
         Secretos.validarContrasena(contrasena, confirmacion);
         return usuarios.insertar(limpio, Rol.ADMINISTRADOR, Secretos.hashear(contrasena));

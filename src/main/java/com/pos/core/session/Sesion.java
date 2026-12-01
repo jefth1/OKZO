@@ -7,6 +7,9 @@ import java.util.Objects;
 /**
  * Usuario que está trabajando en la caja y su apariencia.
  * Hay una sola caja, así que basta con un estado global sencillo.
+ *
+ * <p><b>Solo se usa desde el hilo de JavaFX</b> (no está sincronizada). Si un módulo hace trabajo
+ * en segundo plano (p. ej. exportar a Excel), debe tomar los datos de la sesión antes de lanzarlo.
  */
 public final class Sesion {
 

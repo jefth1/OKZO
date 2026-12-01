@@ -1,0 +1,34 @@
+VEREDICTO: CAMBIOS
+
+## Hallazgos
+
+1. [ALTA] [Permisos.java:26](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/Permisos.java:26) — Las altas administrativas confían en el ID del `Usuario actor` que entrega el llamador. El servicio comprueba que ese ID corresponda a un jefe activo, pero omite verificar que sea el usuario de la sesión.  
+   Por qué importa: Una llamada a `UsuarioService.crearJefe` con el ID de un jefe activo supera la validación aunque la sesión pertenezca a un cajero o esté cerrada. La prueba actual solo cambia el rol del objeto y conserva el ID de la cajera. [UsuarioService.java:44](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/UsuarioService.java:44), [SecretosYPermisosTest.java:56](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/test/java/com/pos/core/service/SecretosYPermisosTest.java:56).  
+   Sugerencia: Obtener al actor de la sesión autenticada dentro del servicio, releer su estado en la transacción del alta y verificar con una prueba que una sesión de cajero no pueda operar con el ID de un jefe.
+
+2. [ALTA] [AuthService.java:112](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/AuthService.java:112) — El contador persistente se lee y se sobrescribe en operaciones separadas. El quinto fallo también guarda el bloqueo y su evento de bitácora por separado.  
+   Por qué importa: Dos instancias sobre la misma base pueden leer el mismo contador y registrar dos fallos como uno. Si falla la escritura de la bitácora, el bloqueo ya queda guardado sin su evento. [UsuarioDAOSQLite.java:121](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/dao/UsuarioDAOSQLite.java:121), [UsuarioDAOSQLite.java:139](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/dao/UsuarioDAOSQLite.java:139), [BitacoraDAOSQLite.java:21](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/dao/BitacoraDAOSQLite.java:21).  
+   Sugerencia: Serializar la comprobación y la actualización del estado de acceso, guardar el evento en la misma transacción y comunicar el rechazo después de confirmar la escritura.
+
+3. [MEDIA] [Secretos.java:56](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/Secretos.java:56) — La ronda 1 permitía establecer contraseñas de más de 72 bytes. La ronda 2 rechaza esas entradas al autenticar y V2 conserva los hashes existentes.  
+   Por qué importa: Si se actualiza una base de la ronda 1 cuyo único jefe eligió una contraseña de esa longitud, su contraseña deja de funcionar y el jefe registrado impide volver a la configuración inicial. [V2__seguridad.sql:9](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/resources/db/migraciones/V2__seguridad.sql:9), [ConfiguracionService.java:34](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/ConfiguracionService.java:34).  
+   Sugerencia: Prever un restablecimiento verificado para las bases que se actualicen desde la ronda 1, manteniendo el límite de 72 bytes para las nuevas credenciales.
+
+4. [MEDIA] [Dinero.java:31](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/util/Dinero.java:31) — `aCentavos` elimina todas las comas antes de validar su posición.  
+   Por qué importa: Una captura de `12,50` se convierte en `$1,250.00`. Si Caja usa esta función al capturar efectivo, el error puede alterar el cambio y el corte.  
+   Sugerencia: Validar primero el formato admitido, aceptar comas solo en grupos de miles válidos y devolver un mensaje que indique cómo corregir el monto.
+
+5. [MEDIA] [ConfiguracionInicialController.java:110](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/login/ConfiguracionInicialController.java:110) — Al terminar la configuración, los errores de tienda, jefe y contraseña comparten un mensaje al pie del formulario y el foco permanece en el control desde el que se envió.  
+   Por qué importa: Si las contraseñas difieren, el usuario debe volver a buscar los campos después de leer el error. En `1-configuracion-inicial.png`, la tarjeta del jefe y el pie quedan separados por la sección de cajeros. [configuracion-inicial.fxml:45](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/resources/com/pos/vistas/login/configuracion-inicial.fxml:45), [configuracion-inicial.fxml:70](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/resources/com/pos/vistas/login/configuracion-inicial.fxml:70).  
+   Sugerencia: Mostrar el mensaje junto al campo que requiere corrección y llevar allí el foco y el desplazamiento.
+
+## Choques con el resto del proyecto
+
+Si Caja llama a `autorizarJefe` dentro de la transacción de una cancelación o devolución, los DAO comparten esa conexión. Al propagarse la excepción por contraseña incorrecta, el rollback revierte también el intento fallido y su posible bloqueo. El contrato para el Módulo 2 debe confirmar el resultado de la autorización antes de abrir la transacción de negocio y registrar al jefe autorizante dentro de esta última. [AuthService.java:89](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/AuthService.java:89), [ConexionBD.java:52](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/db/ConexionBD.java:52), [ConexionBD.java:70](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/db/ConexionBD.java:70).
+
+## Lo que está bien
+
+- La configuración inicial comprueba dentro de la transacción que falta un jefe y guarda tienda, cuentas y eventos de alta juntos. Las credenciales se guardan con BCrypt de costo 10. [ConfiguracionService.java:52](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/ConfiguracionService.java:52), [Secretos.java:18](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/Secretos.java:18).
+- La captura del PIN muestra cuatro posiciones y el controlador envía la credencial al completar la cuarta. Cancelar Apariencia conserva el panel que estaba abierto. [LoginController.java:73](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/login/LoginController.java:73), [Navegador.java:74](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/app/Navegador.java:74).
+
+Revisión estática del código y las capturas. Las pruebas se revisaron por lectura.

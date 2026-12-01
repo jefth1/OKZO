@@ -1,32 +1,43 @@
 package com.pos.core.service;
 
+import com.pos.core.dao.BitacoraDAO;
 import com.pos.core.dao.UsuarioDAO;
+import com.pos.core.dao.UsuarioDAO.EstadoAcceso;
+import com.pos.core.db.ConexionBD;
+import com.pos.core.model.Evento;
 import com.pos.core.model.Usuario;
+import com.pos.core.session.Sesion;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 
 /**
- * Autenticación con PIN o contraseña.
+ * Autenticación (login) y autorización del jefe para operaciones delicadas.
  *
- * <p>Protección contra adivinar PINs: tras {@value #MAX_INTENTOS} intentos fallidos
- * seguidos, el usuario queda bloqueado {@link #BLOQUEO}. Un PIN de 4 dígitos tiene solo
- * 10,000 combinaciones, así que este freno es indispensable.
+ * <p>Protección contra adivinar: tras {@value #MAX_INTENTOS} fallos seguidos, la cuenta queda
+ * bloqueada {@link #BLOQUEO}. El conteo se guarda en la base de datos, así que reiniciar la
+ * app no lo borra. Un PIN de 4 dígitos tiene solo 10,000 combinaciones: este freno es indispensable.
+ *
+ * <p>Cada intento (comprobar bloqueo, verificar, sumar el fallo, bloquear y registrar en
+ * bitácora) se decide en una sola transacción IMMEDIATE: queda serializado aunque hubiera dos
+ * ventanas abiertas, nadie puede borrar un bloqueo vigente y el bloqueo nunca se guarda sin su
+ * evento. El rechazo se comunica después de confirmar la escritura.
  */
 public class AuthService {
 
     public static final int MAX_INTENTOS = 5;
     public static final Duration BLOQUEO = Duration.ofSeconds(30);
 
+    private final ConexionBD bd;
     private final UsuarioDAO usuarios;
+    private final BitacoraDAO bitacora;
     private final Clock reloj;
-    /** Fallos por usuario. Vive en memoria: una sola caja, no hace falta persistirlo. */
-    private final Map<Integer, Intentos> fallos = new HashMap<>();
 
-    public AuthService(UsuarioDAO usuarios, Clock reloj) {
+    public AuthService(ConexionBD bd, UsuarioDAO usuarios, BitacoraDAO bitacora, Clock reloj) {
+        this.bd = bd;
         this.usuarios = usuarios;
+        this.bitacora = bitacora;
         this.reloj = reloj;
     }
 
@@ -41,31 +52,143 @@ public class AuthService {
                 .filter(Usuario::activo)
                 .orElseThrow(() -> new ValidacionException("Este usuario no está disponible."));
 
-        Instant ahora = reloj.instant();
-        Intentos registro = fallos.computeIfAbsent(usuarioId, id -> new Intentos());
-        if (registro.bloqueadoHasta != null && ahora.isBefore(registro.bloqueadoHasta)) {
-            long segundos = Duration.between(ahora, registro.bloqueadoHasta).toSeconds() + 1;
-            throw new ValidacionException("Demasiados intentos. Espera " + segundos + " segundos.");
+        // Un PIN incompleto es un error de captura, no un intento: no se cuenta
+        if (!usuario.esJefe() && !Secretos.esPinBienFormado(secreto)) {
+            throw new ValidacionException("Escribe los " + Secretos.LONGITUD_PIN + " dígitos del PIN.");
         }
-
-        String hash = usuarios.obtenerHashSecreto(usuarioId).orElse(null);
-        if (Secretos.coincide(secreto, hash)) {
-            fallos.remove(usuarioId);
-            return usuario;
+        if (usuario.esJefe() && (secreto == null || secreto.isEmpty())) {
+            throw new ValidacionException("Escribe la contraseña.");
         }
-
-        registro.contador++;
-        if (registro.contador >= MAX_INTENTOS) {
-            registro.contador = 0;
-            registro.bloqueadoHasta = ahora.plus(BLOQUEO);
-            throw new ValidacionException("Demasiados intentos. Espera " + BLOQUEO.toSeconds() + " segundos.");
-        }
-        throw new ValidacionException(usuario.esJefe() ? "Contraseña incorrecta." : "PIN incorrecto.");
+        // Decisión completa en UNA transacción IMMEDIATE: comprobar bloqueo, verificar y
+        // registrar el resultado. Así otra ventana no puede borrar un bloqueo recién puesto.
+        Decision d = bd.enTransaccion(c -> {
+            // Se relee dentro de la transacción: pudo desactivarse justo antes de entrar
+            boolean sigueActivo = usuarios.buscarPorId(usuarioId).map(Usuario::activo).orElse(false);
+            if (!sigueActivo) {
+                return Decision.NO_DISPONIBLE;
+            }
+            Duration restante = restanteBloqueo(usuario);
+            if (restante != null) {
+                return Decision.bloqueado(restante);
+            }
+            if (coincide(usuario, secreto)) {
+                usuarios.guardarEstadoAcceso(usuario.id(), EstadoAcceso.LIMPIO);
+                return Decision.aceptado(usuario);
+            }
+            return registrarFallo(usuario) ? Decision.bloqueado(BLOQUEO) : Decision.RECHAZADO;
+        });
+        // El rechazo se comunica después de confirmar la escritura
+        return switch (d.resultado()) {
+            case ACEPTADO -> d.usuario();
+            case BLOQUEADO -> throw new ValidacionException(mensajeBloqueo(d.restante()));
+            case RECHAZADO -> throw new ValidacionException(usuario.esJefe() ? "Contraseña incorrecta." : "PIN incorrecto.");
+            case NO_DISPONIBLE -> throw new ValidacionException("Este usuario no está disponible.");
+        };
     }
 
-    /** Fallos consecutivos y fin del bloqueo de un usuario. */
-    private static final class Intentos {
-        int contador;
-        Instant bloqueadoHasta;
+    /**
+     * Autoriza una operación delicada (cancelar venta, devolución…) con la contraseña de
+     * cualquier jefe activo. Comparte el bloqueo por intentos con el login de cada jefe.
+     *
+     * <p><b>Contrato:</b> llamar <i>antes</i> de abrir la transacción de la operación, nunca dentro.
+     * Si se llamara dentro, un fallo revertiría también el intento registrado y se podría
+     * adivinar sin freno. La operación guarda luego en su bitácora el id del jefe que autorizó.
+     *
+     * <p>Un fallo cuenta para todos los jefes activos: así nadie puede adivinar sin límite. Como
+     * consecuencia aceptada (una sola caja, bloqueo de 30 s), cinco fallos seguidos desde Caja
+     * bloquean también el login del jefe; cada fallo queda en la bitácora.
+     *
+     * @return el jefe que autorizó
+     */
+    public Usuario autorizarJefe(String contrasena) {
+        if (bd.enTransaccionActiva()) {
+            throw new IllegalStateException("autorizarJefe() debe llamarse fuera de una transacción");
+        }
+        if (contrasena == null || contrasena.isEmpty()) {
+            throw new ValidacionException("Escribe la contraseña del jefe.");
+        }
+        Decision d = bd.enTransaccion(c -> {
+            List<Usuario> disponibles = usuarios.listarJefesActivos().stream()
+                    .filter(j -> restanteBloqueo(j) == null)
+                    .toList();
+            if (disponibles.isEmpty()) {
+                return Decision.bloqueado(null);
+            }
+            for (Usuario jefe : disponibles) {
+                if (coincide(jefe, contrasena)) {
+                    usuarios.guardarEstadoAcceso(jefe.id(), EstadoAcceso.LIMPIO);
+                    return Decision.aceptado(jefe);
+                }
+            }
+            // Nadie coincide: cuenta como fallo para cada jefe y queda registrado
+            boolean alguno = false;
+            for (Usuario jefe : disponibles) {
+                alguno |= registrarFallo(jefe);
+            }
+            Integer quien = Sesion.activa() ? Sesion.usuario().id() : null;
+            bitacora.registrar(quien, Evento.AUTORIZACION_FALLIDA, "Contraseña del jefe incorrecta");
+            return alguno ? Decision.bloqueado(BLOQUEO) : Decision.RECHAZADO;
+        });
+        return switch (d.resultado()) {
+            case ACEPTADO -> d.usuario();
+            case BLOQUEADO -> throw new ValidacionException(d.restante() == null
+                    ? "Autorización bloqueada por intentos fallidos. Espera unos segundos."
+                    : mensajeBloqueo(d.restante()));
+            case RECHAZADO -> throw new ValidacionException("Contraseña del jefe incorrecta.");
+            case NO_DISPONIBLE -> throw new IllegalStateException("No aplica a la autorización");
+        };
+    }
+
+    /** Resultado de un intento, decidido dentro de la transacción y comunicado después. */
+    private record Decision(Resultado resultado, Usuario usuario, Duration restante) {
+
+        static final Decision RECHAZADO = new Decision(Resultado.RECHAZADO, null, null);
+        static final Decision NO_DISPONIBLE = new Decision(Resultado.NO_DISPONIBLE, null, null);
+
+        static Decision aceptado(Usuario u) {
+            return new Decision(Resultado.ACEPTADO, u, null);
+        }
+
+        static Decision bloqueado(Duration restante) {
+            return new Decision(Resultado.BLOQUEADO, null, restante);
+        }
+    }
+
+    private enum Resultado { ACEPTADO, RECHAZADO, BLOQUEADO, NO_DISPONIBLE }
+
+    /** Tiempo que falta para desbloquear, o null si no está bloqueado. */
+    private Duration restanteBloqueo(Usuario usuario) {
+        Instant hasta = usuarios.obtenerEstadoAcceso(usuario.id()).bloqueadoHasta();
+        Instant ahora = reloj.instant();
+        return hasta != null && ahora.isBefore(hasta) ? Duration.between(ahora, hasta) : null;
+    }
+
+    /**
+     * Suma un fallo y, al llegar al máximo, bloquea y lo registra. Debe ejecutarse dentro de la
+     * misma transacción que comprobó que la cuenta no estaba bloqueada (la abre quien llama), para
+     * que comprobación, lectura, escritura y bitácora sean atómicas.
+     *
+     * @return true si con este fallo la cuenta quedó bloqueada
+     */
+    private boolean registrarFallo(Usuario usuario) {
+        int intentos = usuarios.obtenerEstadoAcceso(usuario.id()).intentos() + 1;
+        if (intentos >= MAX_INTENTOS) {
+            usuarios.guardarEstadoAcceso(usuario.id(), new EstadoAcceso(0, reloj.instant().plus(BLOQUEO)));
+            bitacora.registrar(usuario.id(), Evento.ACCESO_BLOQUEADO,
+                    MAX_INTENTOS + " intentos fallidos de " + usuario.nombre());
+            return true;
+        }
+        usuarios.guardarEstadoAcceso(usuario.id(), new EstadoAcceso(intentos, null));
+        return false;
+    }
+
+    private boolean coincide(Usuario usuario, String secreto) {
+        return Secretos.coincide(secreto, usuarios.obtenerHashSecreto(usuario.id()).orElse(null));
+    }
+
+    /** Redondea hacia arriba: con 29.2 s restantes dice "30 segundos", nunca "31". */
+    private static String mensajeBloqueo(Duration restante) {
+        long segundos = (restante.toMillis() + 999) / 1000;
+        return "Demasiados intentos. Espera " + segundos + " segundos.";
     }
 }

@@ -1,6 +1,7 @@
 package com.pos.app;
 
 import com.pos.core.dao.AparienciaDAOSQLite;
+import com.pos.core.dao.BitacoraDAOSQLite;
 import com.pos.core.dao.TiendaDAOSQLite;
 import com.pos.core.dao.UsuarioDAOSQLite;
 import com.pos.core.db.ConexionBD;
@@ -8,6 +9,7 @@ import com.pos.core.db.Migraciones;
 import com.pos.core.service.AparienciaService;
 import com.pos.core.service.AuthService;
 import com.pos.core.service.ConfiguracionService;
+import com.pos.core.service.Permisos;
 import com.pos.core.service.UsuarioService;
 import java.time.Clock;
 
@@ -19,6 +21,7 @@ import java.time.Clock;
  */
 public final class Contenedor {
 
+    private static Permisos permisos;
     private static AuthService auth;
     private static UsuarioService usuarios;
     private static AparienciaService apariencia;
@@ -32,10 +35,16 @@ public final class Contenedor {
         Migraciones.aplicar(bd);
 
         UsuarioDAOSQLite usuarioDAO = new UsuarioDAOSQLite(bd);
-        usuarios = new UsuarioService(usuarioDAO);
-        auth = new AuthService(usuarioDAO, Clock.systemDefaultZone());
+        BitacoraDAOSQLite bitacoraDAO = new BitacoraDAOSQLite(bd);
+        permisos = new Permisos(usuarioDAO);
+        usuarios = new UsuarioService(bd, usuarioDAO, permisos, bitacoraDAO);
+        auth = new AuthService(bd, usuarioDAO, bitacoraDAO, Clock.systemDefaultZone());
         apariencia = new AparienciaService(new AparienciaDAOSQLite(bd));
-        configuracion = new ConfiguracionService(bd, new TiendaDAOSQLite(bd), usuarioDAO, usuarios);
+        configuracion = new ConfiguracionService(bd, new TiendaDAOSQLite(bd), usuarioDAO, usuarios, bitacoraDAO);
+    }
+
+    public static Permisos permisos() {
+        return requerir(permisos);
     }
 
     public static AuthService auth() {

@@ -20,6 +20,8 @@ public final class Navegador {
 
     private static Stage ventana;
     private static Scene escena;
+    /** Panel que quedó atrás al abrir "Apariencia"; se restaura al salir del asistente. */
+    private static Parent panelEnEspera;
 
     private Navegador() {
     }
@@ -60,8 +62,34 @@ public final class Navegador {
 
     public static void cerrarSesion() {
         Sesion.cerrar();
+        panelEnEspera = null;
         ventana.setFullScreen(false); // el login nunca queda atrapado en pantalla completa
         mostrar(Vista.LOGIN);
+    }
+
+    /**
+     * Abre el asistente de apariencia desde un panel. El panel no se destruye: queda en espera
+     * para volver a él tal como estaba (p. ej. con una venta en curso en Caja).
+     */
+    public static void abrirApariencia() {
+        panelEnEspera = escena.getRoot();
+        mostrar(Vista.ASISTENTE_APARIENCIA);
+    }
+
+    /**
+     * Sale del asistente (guardando o cancelando). Si se abrió desde un panel, regresa a ese
+     * mismo panel con la apariencia vigente de la sesión; si era la primera vez, abre el panel.
+     */
+    public static void volverDeApariencia() {
+        if (panelEnEspera == null) {
+            entrarAlPanel();
+            return;
+        }
+        Parent panel = panelEnEspera;
+        panelEnEspera = null;
+        GestorTema.aplicarPantalla(ventana, Sesion.apariencia().pantalla());
+        escena.setRoot(panel);
+        GestorTema.aplicar(escena, aparienciaActual());
     }
 
     /** Vista previa en vivo del asistente: re-tiñe la pantalla actual sin recargarla. */

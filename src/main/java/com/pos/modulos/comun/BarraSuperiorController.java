@@ -2,7 +2,6 @@ package com.pos.modulos.comun;
 
 import com.pos.app.Contenedor;
 import com.pos.app.Navegador;
-import com.pos.app.Vista;
 import com.pos.core.model.Usuario;
 import com.pos.core.session.Sesion;
 import javafx.fxml.FXML;
@@ -25,7 +24,7 @@ public class BarraSuperiorController {
 
     @FXML
     private void abrirApariencia() {
-        Navegador.mostrar(Vista.ASISTENTE_APARIENCIA);
+        Navegador.abrirApariencia();
     }
 
     @FXML

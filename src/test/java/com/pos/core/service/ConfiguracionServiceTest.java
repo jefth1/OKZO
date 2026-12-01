@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.pos.BaseDatosPrueba;
+import com.pos.core.dao.BitacoraDAO;
+import com.pos.core.model.Evento;
 import com.pos.core.model.Rol;
 import com.pos.core.model.Usuario;
 import com.pos.core.service.ConfiguracionService.CajeroNuevo;
@@ -27,7 +29,7 @@ class ConfiguracionServiceTest {
     @BeforeEach
     void preparar() {
         datos = new BaseDatosPrueba(carpeta);
-        config = new ConfiguracionService(datos.bd, datos.tienda, datos.usuarios, new UsuarioService(datos.usuarios));
+        config = new ConfiguracionService(datos.bd, datos.tienda, datos.usuarios, datos.usuarioService, datos.bitacora);
     }
 
     @Test
@@ -46,6 +48,31 @@ class ConfiguracionServiceTest {
         List<Usuario> activos = datos.usuarios.listarActivos();
         assertEquals(List.of("Ana López", "Luis", "Don Beto"), activos.stream().map(Usuario::nombre).toList());
         assertEquals(Rol.ADMINISTRADOR, activos.get(2).rol());
+
+        // Bitácora: configuración + jefe + 2 cajeros, sin credenciales
+        List<BitacoraDAO.Registro> registros = datos.bitacora.ultimos(10);
+        assertEquals(4, registros.size());
+        assertTrue(registros.stream().anyMatch(r -> r.evento() == Evento.CONFIGURACION_INICIAL));
+        assertTrue(registros.stream().noneMatch(r -> r.detalle().contains("4821") || r.detalle().contains("tortillas")));
+        // Ocurrieron sin sesión: el actor se lee como nulo (no como el usuario 0)
+        assertTrue(registros.stream().allMatch(r -> r.usuarioId() == null));
+    }
+
+    @Test
+    void unaTiendaConfiguradaSinJefesActivosNoVuelveALaConfiguracionInicial() {
+        config.completar(new DatosConfiguracionInicial("OKZO", "Don Beto", "tortillas2026", "tortillas2026", List.of()));
+        datos.bd.usar(c -> c.createStatement().executeUpdate("UPDATE usuarios SET activo = 0"));
+        assertFalse(config.requiereConfiguracionInicial());
+        assertThrows(ValidacionException.class, () -> config.completar(new DatosConfiguracionInicial(
+                "Otra tienda", "Intruso", "tortillas2026", "tortillas2026", List.of())));
+        assertEquals("OKZO", config.nombreTienda());
+    }
+
+    @Test
+    void pinNoNumericoSeRechaza() {
+        assertThrows(ValidacionException.class, () -> config.completar(new DatosConfiguracionInicial("OKZO",
+                "Don Beto", "tortillas2026", "tortillas2026", List.of(new CajeroNuevo("Ana", "12a4")))));
+        assertTrue(config.requiereConfiguracionInicial());
     }
 
     @Test

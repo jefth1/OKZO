@@ -22,7 +22,11 @@ package com.pos.core.tema;
  * @param colina1       colinas lejanas
  * @param colina2       colinas medias
  * @param colina3       colinas cercanas (o el mar en verano)
- * @param textoCielo    texto encima del cielo (barras superiores)
+ * @param textoCielo    texto encima del cielo (barras superiores, lado izquierdo)
+ * @param detalle       detalle del paisaje: pétalos (primavera) o pinos (invierno)
+ * @param brillo        nieve y destellos del paisaje
+ * @param contorno      bordes que indican estado (opción seleccionada, campo enfocado): ≥ 3:1 con la
+ *                      superficie. Suele ser el primario; en Verano claro es un naranja más oscuro
  */
 public record Paleta(
         String fondo, String superficie, String superficie2,
@@ -30,5 +34,5 @@ public record Paleta(
         String primario, String textoPrimario, String acento,
         String cielo1, String cielo2, String cielo3,
         String sol, String colina1, String colina2, String colina3,
-        String textoCielo) {
+        String textoCielo, String detalle, String brillo, String contorno) {
 }

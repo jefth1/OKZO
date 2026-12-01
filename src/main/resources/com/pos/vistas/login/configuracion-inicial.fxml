@@ -6,7 +6,6 @@
 -->
 
 <?import com.pos.core.tema.EscenaOcaso?>
-<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
@@ -21,20 +20,18 @@
       fx:controller="com.pos.modulos.login.ConfiguracionInicialController">
 
     <!-- Paisaje con la marca -->
-    <StackPane prefWidth="420" minWidth="0" HBox.hgrow="SOMETIMES">
+    <StackPane styleClass="panel-paisaje" minWidth="0" HBox.hgrow="SOMETIMES">
         <EscenaOcaso estacion="INVIERNO" modo="CLARO"/>
-        <VBox spacing="6" StackPane.alignment="TOP_LEFT" pickOnBounds="false">
-            <padding><Insets top="36" left="36" right="24"/></padding>
+        <VBox styleClass="marca-escena" StackPane.alignment="TOP_LEFT" pickOnBounds="false">
             <Label text="OKZO" styleClass="marca"/>
             <Label text="Configuración inicial" styleClass="subtitulo, texto-cielo"/>
         </VBox>
     </StackPane>
 
     <!-- Formulario -->
-    <ScrollPane fitToWidth="true" HBox.hgrow="ALWAYS">
+    <ScrollPane fx:id="desplazamiento" fitToWidth="true" HBox.hgrow="ALWAYS">
         <HBox alignment="TOP_CENTER">
-            <VBox spacing="16" maxWidth="640" HBox.hgrow="ALWAYS">
-                <padding><Insets top="36" right="40" bottom="36" left="40"/></padding>
+            <VBox styleClass="pagina, columna-formulario" HBox.hgrow="ALWAYS">
 
                 <Label text="Bienvenido. Preparemos tu tienda." styleClass="titulo" wrapText="true"/>
                 <Label text="Esto se hace una sola vez. Después, cada trabajador elegirá su propia apariencia la primera vez que entre."
@@ -43,6 +40,8 @@
                 <VBox styleClass="tarjeta">
                     <Label text="Tu tienda" styleClass="subtitulo"/>
                     <TextField fx:id="nombreTienda" promptText="Nombre de la tienda"/>
+                    <Label fx:id="mensajeTienda" styleClass="mensaje-error" wrapText="true"
+                           managed="false" visible="false"/>
                 </VBox>
 
                 <VBox styleClass="tarjeta">
@@ -50,25 +49,34 @@
                     <Label text="Administra la tienda y entra con una contraseña que él elige."
                            styleClass="texto-suave" wrapText="true"/>
                     <TextField fx:id="nombreJefe" promptText="Nombre del jefe"/>
-                    <PasswordField fx:id="contrasena" promptText="Contraseña (mínimo 8 caracteres)"/>
+                    <PasswordField fx:id="contrasena" promptText="Contraseña"/>
                     <PasswordField fx:id="confirmacion" promptText="Repite la contraseña"/>
+                    <Label text="Usa al menos 8 caracteres." styleClass="texto-suave"/>
+                    <Label fx:id="mensajeJefe" styleClass="mensaje-error" wrapText="true"
+                           managed="false" visible="false"/>
                 </VBox>
 
                 <VBox styleClass="tarjeta">
                     <Label text="Cajeros (opcional)" styleClass="subtitulo"/>
                     <Label text="Entran con un PIN de 4 dígitos. Puedes agregar más después desde el panel del jefe."
                            styleClass="texto-suave" wrapText="true"/>
-                    <HBox spacing="8">
+                    <HBox styleClass="fila">
                         <TextField fx:id="nombreCajero" promptText="Nombre del cajero" HBox.hgrow="ALWAYS"/>
                         <PasswordField fx:id="pinCajero" promptText="PIN" prefColumnCount="5"/>
                         <Button text="Agregar" onAction="#agregarCajero"/>
                     </HBox>
-                    <ListView fx:id="listaCajeros" prefHeight="140"/>
+                    <!-- Errores del alta de cajero, junto a la fila donde ocurren -->
+                    <Label fx:id="mensajeCajero" styleClass="mensaje-error" wrapText="true"
+                           managed="false" visible="false"/>
+                    <ListView fx:id="listaCajeros" styleClass="lista-corta"/>
                     <Button text="Quitar seleccionado" onAction="#quitarCajero"/>
                 </VBox>
 
                 <Label fx:id="mensaje" styleClass="mensaje-error" wrapText="true"/>
-                <Button text="Terminar configuración" styleClass="primario" maxWidth="Infinity"
+                <!-- Solo aparece si otra ventana ya configuró la tienda: no hay nada que corregir aquí -->
+                <Button fx:id="botonIrALogin" text="Ir al inicio de sesión" styleClass="primario"
+                        maxWidth="Infinity" managed="false" visible="false" onAction="#irALogin"/>
+                <Button fx:id="botonTerminar" text="Terminar configuración" styleClass="primario" maxWidth="Infinity"
                         onAction="#terminar"/>
             </VBox>
         </HBox>

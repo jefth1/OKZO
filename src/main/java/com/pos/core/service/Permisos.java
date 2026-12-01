@@ -1,0 +1,37 @@
+package com.pos.core.service;
+
+import com.pos.core.dao.UsuarioDAO;
+import com.pos.core.model.Usuario;
+import com.pos.core.session.Sesion;
+
+/**
+ * Verificación de roles en la capa de servicio.
+ *
+ * <p>Las pantallas ya esconden lo que un cajero no debe ver, pero la regla se valida aquí
+ * también. El actor <b>siempre</b> sale de la sesión iniciada (nunca de un parámetro que
+ * pudiera venir alterado) y se relee de la base de datos, porque pudo haber sido desactivado.
+ * Llamar dentro de la transacción de la operación para que la comprobación y la escritura
+ * vean el mismo estado.
+ */
+public class Permisos {
+
+    private final UsuarioDAO usuarios;
+
+    public Permisos(UsuarioDAO usuarios) {
+        this.usuarios = usuarios;
+    }
+
+    /**
+     * @return el jefe de la sesión, leído de nuevo desde la base de datos
+     * @throws ValidacionException si no hay sesión o quien la inició no es un jefe activo
+     */
+    public Usuario exigirJefe() {
+        if (!Sesion.activa()) {
+            throw new ValidacionException("Inicia sesión como jefe para hacer esto.");
+        }
+        return usuarios.buscarPorId(Sesion.usuario().id())
+                .filter(Usuario::activo)
+                .filter(Usuario::esJefe)
+                .orElseThrow(() -> new ValidacionException("Solo el jefe puede hacer esto."));
+    }
+}

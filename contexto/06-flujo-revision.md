@@ -19,7 +19,9 @@ Los revisores **solo leen**: no modifican archivos. Reportan a Opus.
    `contexto/revisiones/<seccion>/<revisor>-r<ronda>.md`.
 4. Si hay hallazgos, Opus corrige y escribe `contexto/revisiones/<seccion>/respuesta-r<ronda>.md`
    (qué corrigió y, si descarta algo, por qué). La siguiente ronda incluye esa respuesta.
-5. Se repite hasta que **los tres aprueban**. Máximo **3 rondas**; si algo sigue abierto, se le pregunta al dueño.
+5. Se repite hasta que **los tres aprueban**. Después de 3 rondas completas, las siguientes son
+   **de verificación**: cada revisor confirma solo que se corrigió lo pendiente y que no hay errores nuevos.
+   Si un desacuerdo con un revisor no se resuelve, se le pregunta al dueño.
 6. Sección aprobada → commit.
 
 Una sección sin interfaz (solo datos y servicios) la revisan Sonnet y Sol; Astra entra cuando hay pantallas.

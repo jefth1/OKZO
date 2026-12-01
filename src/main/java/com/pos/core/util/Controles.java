@@ -1,5 +1,8 @@
 package com.pos.core.util;
 
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextFormatter;
 import javafx.scene.control.ToggleGroup;
 
@@ -13,6 +16,25 @@ public final class Controles {
     public static TextFormatter<String> soloDigitos(int maximo) {
         String patron = "\\d{0," + maximo + "}";
         return new TextFormatter<>(cambio -> cambio.getControlNewText().matches(patron) ? cambio : null);
+    }
+
+    /** Muestra un mensaje en su etiqueta (y la hace ocupar espacio), o la oculta si el texto es null. */
+    public static void mostrarMensaje(Label etiqueta, String texto) {
+        boolean hay = texto != null;
+        etiqueta.setText(hay ? texto : "");
+        etiqueta.setVisible(hay);
+        etiqueta.setManaged(hay);
+    }
+
+    /** Desplaza el {@link ScrollPane} para que {@code nodo} quede a la vista (ScrollPane no lo hace solo al enfocar). */
+    public static void desplazarHasta(ScrollPane desplazable, Node nodo) {
+        Node contenido = desplazable.getContent();
+        double y = contenido.sceneToLocal(nodo.localToScene(nodo.getBoundsInLocal())).getMinY();
+        double sobrante = contenido.getBoundsInLocal().getHeight() - desplazable.getViewportBounds().getHeight();
+        if (sobrante > 0) {
+            double margen = desplazable.getViewportBounds().getHeight() * 0.15;
+            desplazable.setVvalue(Math.max(0, Math.min(1, (y - margen) / sobrante)));
+        }
     }
 
     /** Impide que un grupo de opciones quede sin ninguna elegida al volver a hacer clic en la actual. */

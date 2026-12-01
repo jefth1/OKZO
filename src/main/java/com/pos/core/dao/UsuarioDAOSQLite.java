@@ -7,6 +7,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -92,11 +94,60 @@ public class UsuarioDAOSQLite implements UsuarioDAO {
     }
 
     @Override
-    public boolean existeAdministrador() {
+    public boolean existeAdministradorRegistrado() {
         return bd.usar(c -> {
-            String sql = "SELECT 1 FROM usuarios WHERE rol = 'ADMINISTRADOR' AND activo = 1 LIMIT 1";
+            String sql = "SELECT 1 FROM usuarios WHERE rol = 'ADMINISTRADOR' LIMIT 1";
             try (PreparedStatement ps = c.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
                 return rs.next();
+            }
+        });
+    }
+
+    @Override
+    public List<Usuario> listarJefesActivos() {
+        return bd.usar(c -> {
+            String sql = "SELECT " + COLUMNAS + " FROM usuarios WHERE rol = 'ADMINISTRADOR' AND activo = 1 ORDER BY id";
+            try (PreparedStatement ps = c.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+                List<Usuario> lista = new ArrayList<>();
+                while (rs.next()) {
+                    lista.add(mapear(rs));
+                }
+                return lista;
+            }
+        });
+    }
+
+    @Override
+    public EstadoAcceso obtenerEstadoAcceso(int id) {
+        return bd.usar(c -> {
+            String sql = "SELECT intentos_fallidos, bloqueado_hasta FROM usuarios WHERE id = ?";
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setInt(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        return EstadoAcceso.LIMPIO;
+                    }
+                    long hasta = rs.getLong("bloqueado_hasta");
+                    Instant fin = rs.wasNull() ? null : Instant.ofEpochMilli(hasta);
+                    return new EstadoAcceso(rs.getInt("intentos_fallidos"), fin);
+                }
+            }
+        });
+    }
+
+    @Override
+    public void guardarEstadoAcceso(int id, EstadoAcceso estado) {
+        bd.usar(c -> {
+            String sql = "UPDATE usuarios SET intentos_fallidos = ?, bloqueado_hasta = ? WHERE id = ?";
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setInt(1, estado.intentos());
+                if (estado.bloqueadoHasta() == null) {
+                    ps.setNull(2, Types.INTEGER);
+                } else {
+                    ps.setLong(2, estado.bloqueadoHasta().toEpochMilli());
+                }
+                ps.setInt(3, id);
+                return ps.executeUpdate();
             }
         });
     }

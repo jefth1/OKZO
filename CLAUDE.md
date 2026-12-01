@@ -15,7 +15,7 @@ Claude Opus actúa como **desarrollador principal especializado en puntos de ven
 2. Implementación por secciones, en orden (`contexto/05-modulos.md`).
 3. **Cada sección pasa por revisión** (`contexto/06-flujo-revision.md`):
    - GPT-6.2 Astra (Codex) → interfaz · GPT-6.2 Sol (Codex) → UX y seguridad · Claude Sonnet → código.
-   - Opus corrige y reenvía hasta que los tres aprueban (máx. 3 rondas; si no, se pregunta al dueño).
+   - Opus corrige y reenvía hasta que los tres aprueban (tras 3 rondas, rondas de verificación; un desacuerdo sin resolver se le pregunta al dueño).
 4. Commit por sección aprobada. Las decisiones nuevas se escriben en `contexto/` en el mismo commit.
 
 ## Comandos

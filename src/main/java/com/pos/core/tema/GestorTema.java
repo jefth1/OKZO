@@ -1,6 +1,5 @@
 package com.pos.core.tema;
 
-import com.pos.core.tema.Opciones.ModoColor;
 import com.pos.core.tema.Opciones.ModoPantalla;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -64,7 +63,7 @@ public final class GestorTema {
      */
     public static String cssColores(Apariencia apariencia) {
         Paleta p = apariencia.paleta();
-        boolean oscuro = apariencia.modo() == ModoColor.OSCURO;
+        Estacion.ColoresEstado estados = Estacion.estados(apariencia.modo());
         return ".root {\n"
                 + variable("fondo", p.fondo())
                 + variable("superficie", p.superficie())
@@ -79,10 +78,10 @@ public final class GestorTema {
                 + variable("cielo-2", p.cielo2())
                 + variable("cielo-3", p.cielo3())
                 + variable("texto-cielo", p.textoCielo())
-                // Colores de estado: iguales en todas las estaciones, ajustados al modo
-                + variable("exito", oscuro ? "#86D9A8" : "#23774A")
-                + variable("aviso", oscuro ? "#F2C46D" : "#9A6512")
-                + variable("error", oscuro ? "#FF8E80" : "#B3261E")
+                + variable("contorno", p.contorno())
+                + variable("exito", estados.exito())
+                + variable("aviso", estados.aviso())
+                + variable("error", estados.error())
                 + "    -fx-base: " + p.superficie() + ";\n"
                 + "    -fx-background: " + p.fondo() + ";\n"
                 + "    -fx-control-inner-background: " + p.superficie() + ";\n"

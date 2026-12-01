@@ -21,7 +21,8 @@ public final class Migraciones {
 
     /** Scripts en orden de aplicación. La posición (1, 2, 3…) es la versión del esquema. */
     private static final List<String> SCRIPTS = List.of(
-            "V1__inicial.sql"
+            "V1__inicial.sql",
+            "V2__seguridad.sql"
     );
 
     private Migraciones() {
@@ -29,18 +30,26 @@ public final class Migraciones {
 
     /** Aplica, en una sola transacción, los scripts que la base de datos aún no tiene. */
     public static void aplicar(ConexionBD bd) {
+        aplicarHasta(bd, SCRIPTS.size());
+    }
+
+    /**
+     * Aplica los scripts pendientes hasta la versión indicada. Solo las pruebas lo usan con una
+     * versión menor (p. ej. para simular una tienda que todavía está en V1 y actualizarla).
+     */
+    static void aplicarHasta(ConexionBD bd, int versionObjetivo) {
         bd.enTransaccion(c -> {
             try (Statement s = c.createStatement()) {
                 s.execute("CREATE TABLE IF NOT EXISTS version_esquema (version INTEGER NOT NULL)");
             }
             int actual = versionActual(c);
-            for (int i = actual; i < SCRIPTS.size(); i++) {
+            for (int i = actual; i < versionObjetivo; i++) {
                 ejecutarScript(c, SCRIPTS.get(i));
             }
-            if (actual < SCRIPTS.size()) {
+            if (actual < versionObjetivo) {
                 try (Statement s = c.createStatement()) {
                     s.executeUpdate("DELETE FROM version_esquema");
-                    s.executeUpdate("INSERT INTO version_esquema (version) VALUES (" + SCRIPTS.size() + ")");
+                    s.executeUpdate("INSERT INTO version_esquema (version) VALUES (" + versionObjetivo + ")");
                 }
             }
             return null;

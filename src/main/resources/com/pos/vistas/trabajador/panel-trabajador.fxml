@@ -11,7 +11,7 @@
         <fx:include source="../comun/barra-superior.fxml"/>
     </top>
     <center>
-        <VBox alignment="CENTER" spacing="10">
+        <VBox styleClass="grupo" alignment="CENTER">
             <Label text="Caja" styleClass="titulo"/>
             <Label text="Aquí llega el Módulo 2: venta con lector, granel, pausas, cobro combinado y corte de caja."
                    styleClass="texto-suave" wrapText="true"/>

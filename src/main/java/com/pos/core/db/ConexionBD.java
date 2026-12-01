@@ -6,7 +6,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.sql.Statement;
+import org.sqlite.SQLiteConfig;
 
 /**
  * Punto único de acceso a la base de datos SQLite.
@@ -59,8 +59,13 @@ public class ConexionBD {
                 return operacion.ejecutar(c);
             }
         } catch (SQLException e) {
-            throw new DatosException("Error de base de datos: " + e.getMessage(), e);
+            throw new DatosException("Error de base de datos", e); // el detalle técnico queda en la causa
         }
+    }
+
+    /** true si este hilo está dentro de {@link #enTransaccion}. */
+    public boolean enTransaccionActiva() {
+        return transaccion.get() != null;
     }
 
     /**
@@ -85,17 +90,31 @@ public class ConexionBD {
                 transaccion.remove();
             }
         } catch (SQLException e) {
-            throw new DatosException("Error de base de datos: " + e.getMessage(), e);
+            throw new DatosException("Error de base de datos", e); // el detalle técnico queda en la causa
         }
     }
 
     private Connection abrir() throws SQLException {
-        Connection c = DriverManager.getConnection(url);
-        try (Statement s = c.createStatement()) {
-            // SQLite no valida llaves foráneas a menos que se active en cada conexión
-            s.execute("PRAGMA foreign_keys = ON");
-        }
-        return c;
+        return DriverManager.getConnection(url, CONFIGURACION.toProperties());
+    }
+
+    /**
+     * Configuración de cada conexión:
+     * <ul>
+     *   <li>Llaves foráneas activas (SQLite las ignora si no se piden).</li>
+     *   <li>Transacciones IMMEDIATE: toman el candado de escritura al empezar, así dos ventanas
+     *       abiertas por error no pueden validar y escribir a la vez (p. ej. registrar dos jefes).</li>
+     *   <li>Si la base está ocupada, espera hasta 5 s en lugar de fallar de inmediato.</li>
+     * </ul>
+     */
+    private static final SQLiteConfig CONFIGURACION = crearConfiguracion();
+
+    private static SQLiteConfig crearConfiguracion() {
+        SQLiteConfig config = new SQLiteConfig();
+        config.enforceForeignKeys(true);
+        config.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
+        config.setBusyTimeout(5000);
+        return config;
     }
 
     /** Operación sobre una conexión JDBC que puede lanzar {@link SQLException}. */

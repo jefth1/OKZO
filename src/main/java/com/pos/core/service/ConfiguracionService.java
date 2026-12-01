@@ -1,8 +1,10 @@
 package com.pos.core.service;
 
+import com.pos.core.dao.BitacoraDAO;
 import com.pos.core.dao.TiendaDAO;
 import com.pos.core.dao.UsuarioDAO;
 import com.pos.core.db.ConexionBD;
+import com.pos.core.model.Evento;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -17,17 +19,24 @@ public class ConfiguracionService {
     private final TiendaDAO tienda;
     private final UsuarioDAO usuarios;
     private final UsuarioService usuarioService;
+    private final BitacoraDAO bitacora;
 
-    public ConfiguracionService(ConexionBD bd, TiendaDAO tienda, UsuarioDAO usuarios, UsuarioService usuarioService) {
+    public ConfiguracionService(ConexionBD bd, TiendaDAO tienda, UsuarioDAO usuarios,
+                                UsuarioService usuarioService, BitacoraDAO bitacora) {
         this.bd = bd;
         this.tienda = tienda;
         this.usuarios = usuarios;
         this.usuarioService = usuarioService;
+        this.bitacora = bitacora;
     }
 
-    /** La app abre la configuración inicial mientras no haya un jefe registrado. */
+    /**
+     * La configuración inicial solo procede en una tienda <b>nueva</b> (sin datos de tienda ni
+     * jefes registrados, activos o no). Una tienda ya configurada nunca vuelve a este paso sin
+     * sesión, aunque se quedara sin jefes activos (el Módulo 3 impide desactivar al último).
+     */
     public boolean requiereConfiguracionInicial() {
-        return !usuarios.existeAdministrador();
+        return tienda.obtenerNombre().isEmpty() && !usuarios.existeAdministradorRegistrado();
     }
 
     public String nombreTienda() {
@@ -35,21 +44,28 @@ public class ConfiguracionService {
     }
 
     /**
-     * Guarda la tienda, el jefe y los cajeros en una sola transacción:
-     * si cualquier dato es inválido, no se guarda nada.
+     * Guarda la tienda, el jefe y los cajeros en una sola transacción: si cualquier dato es
+     * inválido, no se guarda nada. La comprobación "aún no hay jefe" se repite dentro de la
+     * transacción (que toma el candado de escritura al empezar), así dos ventanas abiertas a la
+     * vez no pueden registrar dos jefes.
      */
     public void completar(DatosConfiguracionInicial datos) {
-        if (!requiereConfiguracionInicial()) {
-            throw new ValidacionException("La tienda ya está configurada.");
-        }
         String nombreTienda = UsuarioService.validarNombre(datos.nombreTienda());
         validarNombresDistintos(datos);
 
         bd.enTransaccion(c -> {
+            if (!requiereConfiguracionInicial()) {
+                throw new ValidacionException("La tienda ya está configurada.");
+            }
             tienda.guardarNombre(nombreTienda);
-            usuarioService.crearJefe(datos.nombreJefe(), datos.contrasena(), datos.confirmacion());
+            usuarioService.registrarJefe(datos.nombreJefe(), datos.contrasena(), datos.confirmacion());
+            bitacora.registrar(null, Evento.CONFIGURACION_INICIAL, "Tienda: " + nombreTienda);
+            bitacora.registrar(null, Evento.ALTA_USUARIO,
+                    "Jefe: " + UsuarioService.validarNombre(datos.nombreJefe()) + " (configuración inicial)");
             for (CajeroNuevo cajero : datos.cajeros()) {
-                usuarioService.crearCajero(cajero.nombre(), cajero.pin());
+                usuarioService.registrarCajero(cajero.nombre(), cajero.pin());
+                bitacora.registrar(null, Evento.ALTA_USUARIO,
+                        "Cajero: " + UsuarioService.validarNombre(cajero.nombre()) + " (configuración inicial)");
             }
             return null;
         });

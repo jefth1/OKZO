@@ -3,10 +3,10 @@
 <!--
   Login. Izquierda: ocaso de la estación de la tienda con saludo y fecha.
   Derecha: "¿Quién atiende?" → tarjetas de usuarios → PIN (cajero) o contraseña (jefe).
+  Márgenes en CSS (em) para que crezcan con la letra.
 -->
 
 <?import com.pos.core.tema.EscenaOcaso?>
-<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.PasswordField?>
@@ -14,6 +14,7 @@
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.RowConstraints?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
@@ -31,8 +32,7 @@
     <!-- Paisaje -->
     <StackPane GridPane.columnIndex="0" minWidth="0">
         <EscenaOcaso fx:id="escena"/>
-        <VBox spacing="4" StackPane.alignment="TOP_LEFT" pickOnBounds="false">
-            <padding><Insets top="40" left="44" right="24"/></padding>
+        <VBox styleClass="marca-escena" StackPane.alignment="TOP_LEFT" pickOnBounds="false">
             <Label fx:id="nombreTienda" styleClass="marca"/>
             <Label fx:id="saludo" styleClass="subtitulo, texto-cielo"/>
             <Label fx:id="fecha" styleClass="texto-cielo"/>
@@ -41,21 +41,22 @@
 
     <!-- Acceso -->
     <ScrollPane GridPane.columnIndex="1" fitToWidth="true" fitToHeight="true">
-        <VBox alignment="CENTER" spacing="18">
-            <padding><Insets top="32" right="36" bottom="32" left="36"/></padding>
-
+        <VBox styleClass="pagina-acceso" alignment="CENTER">
             <Label text="¿Quién atiende?" styleClass="titulo"/>
-            <FlowPane fx:id="usuarios" alignment="CENTER" hgap="10" vgap="10"/>
+            <FlowPane fx:id="usuarios" styleClass="opciones" alignment="CENTER"/>
 
-            <!-- Cajero: PIN de 4 dígitos con teclado en pantalla o teclado normal -->
-            <VBox fx:id="zonaPin" alignment="CENTER" spacing="12">
+            <!-- Cajero: 4 posiciones de PIN + teclado en pantalla (también funciona el teclado normal) -->
+            <VBox fx:id="zonaPin" styleClass="grupo" alignment="CENTER">
                 <Label fx:id="etiquetaPin" styleClass="texto-suave"/>
-                <PasswordField fx:id="campoPin" styleClass="campo-pin"/>
-                <GridPane fx:id="teclado" alignment="CENTER" hgap="8" vgap="8"/>
+                <StackPane>
+                    <PasswordField fx:id="campoPin" styleClass="campo-oculto"/>
+                    <HBox fx:id="puntosPin" styleClass="puntos-pin" maxWidth="-Infinity"/>
+                </StackPane>
+                <GridPane fx:id="teclado" styleClass="teclado" alignment="CENTER"/>
             </VBox>
 
             <!-- Jefe: contraseña -->
-            <VBox fx:id="zonaContrasena" alignment="CENTER" spacing="12" maxWidth="360">
+            <VBox fx:id="zonaContrasena" styleClass="grupo, zona-estrecha" alignment="CENTER">
                 <Label text="Contraseña del jefe" styleClass="texto-suave"/>
                 <PasswordField fx:id="campoContrasena" promptText="Contraseña"/>
                 <Button text="Entrar" styleClass="primario" maxWidth="Infinity" onAction="#entrar"/>

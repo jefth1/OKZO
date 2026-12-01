@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.pos.BaseDatosPrueba;
 import com.pos.core.service.AparienciaService;
-import com.pos.core.service.UsuarioService;
 import com.pos.core.tema.Opciones.Densidad;
 import com.pos.core.tema.Opciones.ModoColor;
 import com.pos.core.tema.Opciones.TamanoLetra;
@@ -46,9 +45,8 @@ class AparienciaYTemaTest {
     @Test
     void cadaUsuarioGuardaSuPropiaApariencia() {
         BaseDatosPrueba datos = new BaseDatosPrueba(carpeta);
-        UsuarioService usuarios = new UsuarioService(datos.usuarios);
-        int ana = usuarios.crearCajero("Ana", "4821");
-        int luis = usuarios.crearCajero("Luis", "1357");
+        int ana = datos.cajero("Ana", "4821").id();
+        int luis = datos.cajero("Luis", "1357").id();
         AparienciaService servicio = new AparienciaService(datos.apariencias);
 
         assertTrue(servicio.obtener(ana).isEmpty(), "Primera vez: debe abrir el asistente");
@@ -61,5 +59,19 @@ class AparienciaYTemaTest {
 
         assertEquals(deAna.conLetra(TamanoLetra.MUY_GRANDE), servicio.obtener(ana).orElseThrow());
         assertEquals(Apariencia.PREDETERMINADA, servicio.obtener(luis).orElseThrow());
+    }
+
+    @Test
+    void unaOpcionGuardadaQueYaNoExisteUsaLaPredeterminada() {
+        BaseDatosPrueba datos = new BaseDatosPrueba(carpeta);
+        int ana = datos.cajero("Ana", "4821").id();
+        datos.apariencias.guardar(ana, Apariencia.PREDETERMINADA.conEstacion(Estacion.OTONO));
+        // Simula una versión futura que renombró la densidad
+        datos.bd.usar(c -> c.createStatement().executeUpdate(
+                "UPDATE apariencia_usuario SET densidad = 'ESPACIOSA' WHERE usuario_id = " + ana));
+
+        Apariencia leida = datos.apariencias.buscar(ana).orElseThrow();
+        assertEquals(Estacion.OTONO, leida.estacion());
+        assertEquals(Apariencia.PREDETERMINADA.densidad(), leida.densidad());
     }
 }

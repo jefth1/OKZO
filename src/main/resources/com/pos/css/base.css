@@ -64,6 +64,15 @@
     -fx-font-size: 1.6em;
 }
 
+/* Etiqueta con fondo propio: el extremo derecho del cielo es claro en modo oscuro
+   y el texto directo sobre él no alcanzaría el contraste mínimo */
+.barra-superior .pastilla {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 999;
+    -fx-text-fill: -okzo-texto;
+    -fx-padding: 0.35em 0.9em;
+}
+
 /* ---------- Contenedores ---------- */
 .tarjeta {
     -fx-background-color: -okzo-superficie;
@@ -79,6 +88,61 @@
     -fx-border-color: -okzo-linea;
     -fx-border-width: 1 0 0 0;
     -fx-padding: 0.8em 2em;
+}
+
+/* Márgenes de página en em: crecen con la letra del usuario */
+.pagina {
+    -fx-padding: 1.9em 2.7em;
+    -fx-spacing: 1.3em;
+}
+
+.pagina-acceso {
+    -fx-padding: 2.1em 2.4em;
+    -fx-spacing: 1.2em;
+}
+
+.marca-escena {
+    -fx-padding: 2.6em 2.9em;
+    -fx-spacing: 0.3em;
+}
+
+.opciones {
+    -fx-hgap: 0.55em;
+    -fx-vgap: 0.55em;
+}
+
+.grupo {
+    -fx-spacing: 0.7em;
+}
+
+.fila {
+    -fx-spacing: 0.55em;
+}
+
+.rejilla-opciones {
+    -fx-hgap: 2em;
+    -fx-vgap: 1.2em;
+}
+
+.teclado {
+    -fx-hgap: 0.5em;
+    -fx-vgap: 0.5em;
+}
+
+.zona-estrecha {
+    -fx-max-width: 22em;
+}
+
+.columna-formulario {
+    -fx-max-width: 42em;
+}
+
+.panel-paisaje {
+    -fx-pref-width: 26em;
+}
+
+.lista-corta {
+    -fx-pref-height: 9em;
 }
 
 .panel-lateral {
@@ -105,14 +169,9 @@
 
 .button:hover,
 .toggle-button:hover {
-    -fx-border-color: -okzo-primario;
+    -fx-border-color: -okzo-contorno;
 }
 
-.button:focused,
-.toggle-button:focused {
-    -fx-border-color: -okzo-primario;
-    -fx-border-width: 2;
-}
 
 .button.primario {
     -fx-background-color: -okzo-primario;
@@ -126,8 +185,35 @@
 
 .toggle-button:selected {
     -fx-background-color: -okzo-superficie-2;
-    -fx-border-color: -okzo-primario;
+    -fx-border-color: -okzo-contorno;
     -fx-border-width: 2;
+}
+
+/*
+ * Foco del teclado: un anillo exterior con el color del texto, separado 4 px del control.
+ * Se distingue de "seleccionado" (borde primario) y también se ve sobre botones primarios.
+ * Va después de :selected para ganarle cuando un control está seleccionado y enfocado.
+ */
+.button:focused,
+.toggle-button:focused {
+    -fx-border-color: -okzo-texto, -okzo-linea;
+    -fx-border-width: 2, 1;
+    -fx-border-insets: -4, 0;
+    -fx-border-radius: 0.95em, 0.7em;
+}
+
+.toggle-button:selected:focused {
+    -fx-border-color: -okzo-texto, -okzo-contorno;
+    -fx-border-width: 2, 2;
+}
+
+.button.primario:focused {
+    -fx-border-color: -okzo-texto, -okzo-primario;
+    -fx-border-width: 2, 2;
+}
+
+.chip:focused {
+    -fx-border-radius: 999, 999;
 }
 
 /* Botones de elección del asistente (Claro/Oscuro, tamaños…) */
@@ -148,10 +234,13 @@
     -fx-padding: 0.6em 0.8em;
 }
 
+/* Campo enfocado: mismo anillo exterior que los botones + borde de contorno (≥ 3:1) */
 .text-field:focused,
 .password-field:focused {
-    -fx-border-color: -okzo-primario;
-    -fx-border-width: 2;
+    -fx-border-color: -okzo-texto, -okzo-contorno;
+    -fx-border-width: 2, 2;
+    -fx-border-insets: -4, 0;
+    -fx-border-radius: 0.85em, 0.6em;
 }
 
 .list-view {
@@ -196,10 +285,43 @@
     -fx-text-fill: -okzo-texto-primario;
 }
 
-.campo-pin {
-    -fx-font-size: 2em;
+/* PIN: cuatro posiciones que se rellenan; el campo real queda invisible pero recibe el teclado */
+.puntos-pin {
+    -fx-spacing: 0.9em;
     -fx-alignment: center;
-    -fx-max-width: 7em;
+    -fx-padding: 0.6em 1.2em;
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+    -fx-border-color: transparent;
+    -fx-border-width: 2;
+    -fx-cursor: text;
+}
+
+.puntos-pin.enfocado {
+    -fx-border-color: -okzo-contorno;
+}
+
+.punto-pin {
+    -fx-min-width: 1.1em;
+    -fx-min-height: 1.1em;
+    -fx-max-width: 1.1em;
+    -fx-max-height: 1.1em;
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+    -fx-border-color: -okzo-contorno;
+    -fx-border-width: 2;
+}
+
+.punto-pin.lleno {
+    -fx-background-color: -okzo-contorno;
+}
+
+.campo-oculto {
+    -fx-opacity: 0;
+    -fx-min-width: 1;
+    -fx-pref-width: 1;
+    -fx-max-width: 1;
+    -fx-padding: 0;
 }
 
 .tecla-pin {
@@ -211,9 +333,16 @@
 
 /* ---------- Asistente de apariencia ---------- */
 .tarjeta-estacion {
-    -fx-padding: 0;
+    -fx-padding: 0.25em; /* deja ver el borde de selección alrededor de la miniatura */
     -fx-background-radius: 1em;
     -fx-border-radius: 1em;
+}
+
+.miniatura-estacion {
+    -fx-min-width: 14em;
+    -fx-pref-width: 14em;
+    -fx-min-height: 7.3em;
+    -fx-pref-height: 7.3em;
 }
 
 .tarjeta-estacion .contenido {

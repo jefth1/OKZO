@@ -24,6 +24,8 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -41,6 +43,7 @@ public class LoginController {
     @FXML private VBox zonaPin;
     @FXML private Label etiquetaPin;
     @FXML private PasswordField campoPin;
+    @FXML private HBox puntosPin;
     @FXML private GridPane teclado;
     @FXML private VBox zonaContrasena;
     @FXML private PasswordField campoContrasena;
@@ -60,35 +63,63 @@ public class LoginController {
         saludo.setText(Fechas.saludo(LocalTime.now()));
         fecha.setText(Fechas.fechaLarga(LocalDate.now()));
 
-        campoPin.setTextFormatter(Controles.soloDigitos(Secretos.LONGITUD_PIN));
-        campoPin.textProperty().addListener((obs, antes, ahora) -> {
-            if (ahora.length() == Secretos.LONGITUD_PIN) {
-                Platform.runLater(this::entrar); // fuera del listener, para poder limpiar el campo
-            }
-        });
+        prepararPin();
         campoContrasena.setOnAction(e -> entrar());
-
         construirTeclado();
         cargarUsuarios();
     }
 
+    /** Campo de PIN invisible (recibe el teclado) + cuatro puntos que muestran el avance. */
+    private void prepararPin() {
+        for (int i = 0; i < Secretos.LONGITUD_PIN; i++) {
+            Region punto = new Region();
+            punto.getStyleClass().add("punto-pin");
+            puntosPin.getChildren().add(punto);
+        }
+        campoPin.setTextFormatter(Controles.soloDigitos(Secretos.LONGITUD_PIN));
+        campoPin.textProperty().addListener((obs, antes, ahora) -> {
+            for (int i = 0; i < puntosPin.getChildren().size(); i++) {
+                puntosPin.getChildren().get(i).getStyleClass().remove("lleno");
+                if (i < ahora.length()) {
+                    puntosPin.getChildren().get(i).getStyleClass().add("lleno");
+                }
+            }
+            if (ahora.length() == Secretos.LONGITUD_PIN) {
+                Platform.runLater(this::entrar); // fuera del listener, para poder limpiar el campo
+            }
+        });
+        // El anillo de los puntos indica que el teclado escribe en el PIN
+        campoPin.focusedProperty().addListener((obs, antes, enfocado) -> {
+            puntosPin.getStyleClass().remove("enfocado");
+            if (enfocado) {
+                puntosPin.getStyleClass().add("enfocado");
+            }
+        });
+        puntosPin.setOnMouseClicked(e -> campoPin.requestFocus());
+    }
+
     private void cargarUsuarios() {
         Controles.evitarDeseleccion(grupoUsuarios);
+        // Se escucha la selección (no el clic) para que las flechas del teclado también cuenten
+        grupoUsuarios.selectedToggleProperty().addListener((obs, antes, ahora) -> {
+            if (ahora != null) {
+                seleccionar((Usuario) ahora.getUserData());
+            }
+        });
+
         List<Usuario> lista = Contenedor.usuarios().listarActivos();
         for (Usuario u : lista) {
             ToggleButton tarjeta = new ToggleButton(u.nombre() + "\n" + u.rol().etiqueta());
             tarjeta.setGraphic(avatar(u));
+            tarjeta.setUserData(u);
             tarjeta.getStyleClass().add("tarjeta-usuario");
             tarjeta.setToggleGroup(grupoUsuarios);
-            tarjeta.setOnAction(e -> seleccionar(u));
             usuarios.getChildren().add(tarjeta);
         }
+        mostrarZonas(false, false);
         // Con un solo usuario no tiene caso hacerle elegir
         if (lista.size() == 1) {
             ((ToggleButton) usuarios.getChildren().get(0)).setSelected(true);
-            seleccionar(lista.get(0));
-        } else {
-            mostrarZonas(false, false);
         }
     }
 
@@ -114,6 +145,8 @@ public class LoginController {
                 case "Borrar" -> b.setOnAction(e -> borrarDigito());
                 case "Entrar" -> {
                     b.getStyleClass().add("primario");
+                    // Sin los 4 dígitos no hay nada que enviar (y no se gasta un intento)
+                    b.disableProperty().bind(campoPin.textProperty().length().lessThan(Secretos.LONGITUD_PIN));
                     b.setOnAction(e -> entrar());
                 }
                 default -> b.setOnAction(e -> campoPin.appendText(tecla));
@@ -165,6 +198,7 @@ public class LoginController {
             mensaje.setText(e.getMessage());
             campoPin.clear();
             campoContrasena.clear();
+            (seleccionado.esJefe() ? campoContrasena : campoPin).requestFocus();
         }
     }
 }

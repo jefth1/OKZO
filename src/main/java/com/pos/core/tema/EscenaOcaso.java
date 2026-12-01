@@ -9,6 +9,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
 import javafx.scene.paint.LinearGradient;
 import javafx.scene.paint.Stop;
+import javafx.scene.shape.Rectangle;
 
 /**
  * Paisaje de ocaso de una estación: cielo degradado, sol a medio ocultar, colinas
@@ -54,6 +55,23 @@ public class EscenaOcaso extends Region {
         dibujar();
     }
 
+    /**
+     * Redondea las esquinas del paisaje (0 = rectas). Sirve para que una miniatura no
+     * sobresalga del contorno redondeado de su tarjeta.
+     */
+    public void setRadioEsquinas(double radio) {
+        if (radio <= 0) {
+            setClip(null);
+            return;
+        }
+        Rectangle recorte = new Rectangle();
+        recorte.widthProperty().bind(widthProperty());
+        recorte.heightProperty().bind(heightProperty());
+        recorte.setArcWidth(radio * 2);
+        recorte.setArcHeight(radio * 2);
+        setClip(recorte);
+    }
+
     @Override
     protected void layoutChildren() {
         lienzo.setWidth(getWidth());
@@ -97,7 +115,7 @@ public class EscenaOcaso extends Region {
 
         // 4) Detalle de la estación
         switch (estacion.ornamento()) {
-            case NIEVE -> dibujarNieve(g, w, h, azar);
+            case NIEVE -> dibujarNieve(g, p, w, h, azar);
             case FLORES -> dibujarFlores(g, p, w, h, azar);
             case HOJAS -> dibujarHojas(g, p, w, h, azar);
             case MAR -> { /* el mar ya es el detalle del verano */ }
@@ -133,9 +151,9 @@ public class EscenaOcaso extends Region {
         g.fill();
     }
 
-    private void dibujarNieve(GraphicsContext g, double w, double h, Random azar) {
+    private void dibujarNieve(GraphicsContext g, Paleta p, double w, double h, Random azar) {
         // Pinos sobre la colina cercana
-        g.setFill(modo == ModoColor.CLARO ? Color.web("#7E8FBD") : Color.web("#10162A"));
+        g.setFill(c(p.detalle()));
         double[] posiciones = {0.10, 0.155, 0.82, 0.875, 0.93};
         for (int i = 0; i < posiciones.length; i++) {
             double x = w * posiciones[i];
@@ -145,7 +163,7 @@ public class EscenaOcaso extends Region {
                     new double[]{base - alto, base, base}, 3);
         }
         // Copos
-        g.setFill(Color.WHITE);
+        g.setFill(c(p.brillo()));
         g.setGlobalAlpha(modo == ModoColor.CLARO ? 0.9 : 0.6);
         for (int i = 0; i < 45; i++) {
             circulo(g, azar.nextDouble() * w, azar.nextDouble() * h * 0.85, 0.8 + azar.nextDouble() * 1.6);
@@ -161,7 +179,7 @@ public class EscenaOcaso extends Region {
         g.moveTo(-10, h * 0.09);
         g.quadraticCurveTo(w * 0.15, h * 0.15, w * 0.3, h * 0.35);
         g.stroke();
-        Color petalo = modo == ModoColor.CLARO ? Color.WHITE : Color.web("#F9C6D6");
+        Color petalo = c(p.detalle());
         double r = Math.max(2.5, h * 0.014);
         for (int i = 0; i < 7; i++) {
             double x = w * (0.03 + i * 0.04) + azar.nextDouble() * w * 0.02;

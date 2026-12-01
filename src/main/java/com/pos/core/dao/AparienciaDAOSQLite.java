@@ -32,16 +32,29 @@ public class AparienciaDAOSQLite implements AparienciaDAO {
                     if (!rs.next()) {
                         return Optional.empty();
                     }
+                    Apariencia base = Apariencia.PREDETERMINADA;
                     return Optional.of(new Apariencia(
-                            Estacion.valueOf(rs.getString("estacion")),
-                            ModoColor.valueOf(rs.getString("modo")),
-                            TamanoLetra.valueOf(rs.getString("tamano_letra")),
-                            Densidad.valueOf(rs.getString("densidad")),
-                            Navegacion.valueOf(rs.getString("navegacion")),
-                            ModoPantalla.valueOf(rs.getString("pantalla"))));
+                            leer(Estacion.class, rs.getString("estacion"), base.estacion()),
+                            leer(ModoColor.class, rs.getString("modo"), base.modo()),
+                            leer(TamanoLetra.class, rs.getString("tamano_letra"), base.letra()),
+                            leer(Densidad.class, rs.getString("densidad"), base.densidad()),
+                            leer(Navegacion.class, rs.getString("navegacion"), base.navegacion()),
+                            leer(ModoPantalla.class, rs.getString("pantalla"), base.pantalla())));
                 }
             }
         });
+    }
+
+    /**
+     * Convierte el texto guardado en su opción. Si una versión futura renombra una opción,
+     * se usa la predeterminada en lugar de impedir que el usuario entre.
+     */
+    private static <E extends Enum<E>> E leer(Class<E> tipo, String texto, E siFalla) {
+        try {
+            return texto == null ? siFalla : Enum.valueOf(tipo, texto);
+        } catch (IllegalArgumentException desconocido) {
+            return siFalla;
+        }
     }
 
     @Override

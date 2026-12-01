@@ -2,10 +2,9 @@
 
 <!--
   Asistente de apariencia personal. Se abre la primera vez que un trabajador entra
-  y desde el botón "Apariencia". Cada cambio se ve al instante en toda la pantalla.
+  y desde el botón "Apariencia". Cada cambio se ve al instante; Esc o "Cancelar" lo descarta.
 -->
 
-<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
@@ -15,10 +14,12 @@
 <?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
-            fx:controller="com.pos.modulos.login.AsistenteAparienciaController">
+            fx:controller="com.pos.modulos.login.AsistenteAparienciaController"
+            onKeyPressed="#teclaPresionada">
 
     <top>
         <HBox styleClass="barra-superior">
@@ -29,51 +30,49 @@
 
     <center>
         <ScrollPane fitToWidth="true">
-            <VBox spacing="20">
-                <padding><Insets top="28" right="40" bottom="28" left="40"/></padding>
-
+            <VBox styleClass="pagina">
                 <Label text="¿Qué estación pinta tu caja?" styleClass="titulo"/>
                 <Label text="Esta apariencia es solo tuya: se aplicará cada vez que entres. Puedes cambiarla cuando quieras con el botón Apariencia."
                        styleClass="texto-suave" wrapText="true"/>
-                <FlowPane fx:id="estaciones" hgap="14" vgap="14"/>
+                <FlowPane fx:id="estaciones" styleClass="opciones"/>
 
-                <GridPane hgap="32" vgap="18">
+                <GridPane styleClass="rejilla-opciones">
                     <columnConstraints>
                         <ColumnConstraints percentWidth="50"/>
                         <ColumnConstraints percentWidth="50"/>
                     </columnConstraints>
 
-                    <VBox spacing="8" GridPane.columnIndex="0" GridPane.rowIndex="0">
+                    <VBox styleClass="grupo" GridPane.columnIndex="0" GridPane.rowIndex="0">
                         <Label text="Modo" styleClass="subtitulo"/>
-                        <FlowPane fx:id="opcionesModo" hgap="8" vgap="8"/>
+                        <FlowPane fx:id="opcionesModo" styleClass="opciones"/>
                     </VBox>
-                    <VBox spacing="8" GridPane.columnIndex="1" GridPane.rowIndex="0">
+                    <VBox styleClass="grupo" GridPane.columnIndex="1" GridPane.rowIndex="0">
                         <Label text="Tamaño de letra" styleClass="subtitulo"/>
-                        <FlowPane fx:id="opcionesLetra" hgap="8" vgap="8"/>
+                        <FlowPane fx:id="opcionesLetra" styleClass="opciones"/>
                     </VBox>
-                    <VBox spacing="8" GridPane.columnIndex="0" GridPane.rowIndex="1">
+                    <VBox styleClass="grupo" GridPane.columnIndex="0" GridPane.rowIndex="1">
                         <Label text="Densidad" styleClass="subtitulo"/>
-                        <FlowPane fx:id="opcionesDensidad" hgap="8" vgap="8"/>
+                        <FlowPane fx:id="opcionesDensidad" styleClass="opciones"/>
                         <Label text="Táctil agranda botones y campos para usar con el dedo."
                                styleClass="texto-suave" wrapText="true"/>
                     </VBox>
-                    <VBox spacing="8" GridPane.columnIndex="1" GridPane.rowIndex="1">
+                    <VBox styleClass="grupo" GridPane.columnIndex="1" GridPane.rowIndex="1">
                         <Label text="Pantalla" styleClass="subtitulo"/>
-                        <FlowPane fx:id="opcionesPantalla" hgap="8" vgap="8"/>
+                        <FlowPane fx:id="opcionesPantalla" styleClass="opciones"/>
                     </VBox>
                     <!-- Solo el jefe: cómo navegar su panel -->
-                    <VBox fx:id="seccionNavegacion" spacing="8" GridPane.columnIndex="0" GridPane.rowIndex="2">
+                    <VBox fx:id="seccionNavegacion" styleClass="grupo" GridPane.columnIndex="0" GridPane.rowIndex="2">
                         <Label text="Navegación del panel" styleClass="subtitulo"/>
-                        <FlowPane fx:id="opcionesNavegacion" hgap="8" vgap="8"/>
+                        <FlowPane fx:id="opcionesNavegacion" styleClass="opciones"/>
                     </VBox>
                 </GridPane>
 
                 <VBox styleClass="vista-previa">
                     <Label text="Vista previa" styleClass="subtitulo"/>
-                    <FlowPane hgap="8" vgap="8">
-                        <Button text="Cobrar  \$398.00" styleClass="primario"/>
-                        <Button text="Pausar  F6"/>
-                        <TextField promptText="Escanea o escribe el código" prefColumnCount="18"/>
+                    <FlowPane styleClass="opciones">
+                        <Button fx:id="botonVistaPrevia" styleClass="primario" focusTraversable="false"/>
+                        <Button text="Pausar  F6" focusTraversable="false"/>
+                        <TextField promptText="Escanea o escribe el código" prefColumnCount="18" focusTraversable="false"/>
                     </FlowPane>
                     <Label text="Así se verán los botones y campos de tu caja." styleClass="texto-suave"/>
                 </VBox>
@@ -82,9 +81,11 @@
     </center>
 
     <bottom>
-        <HBox styleClass="barra-inferior" spacing="10" alignment="CENTER_RIGHT">
+        <HBox styleClass="barra-inferior, fila" alignment="CENTER_RIGHT">
+            <Button fx:id="botonCancelar" onAction="#cancelar"/>
+            <Region HBox.hgrow="ALWAYS"/>
             <Button text="Usar la de la tienda" onAction="#restablecer"/>
-            <Button text="Guardar y entrar" styleClass="primario" onAction="#guardar"/>
+            <Button fx:id="botonGuardar" styleClass="primario" onAction="#guardar"/>
         </HBox>
     </bottom>
 </BorderPane>

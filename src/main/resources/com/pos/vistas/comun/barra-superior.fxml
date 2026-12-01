@@ -13,7 +13,7 @@
     <Label fx:id="nombreTienda" styleClass="marca"/>
     <Label fx:id="seccion" styleClass="subtitulo"/>
     <Region HBox.hgrow="ALWAYS"/>
-    <Label fx:id="usuario" styleClass="subtitulo"/>
+    <Label fx:id="usuario" styleClass="pastilla"/>
     <Button text="Apariencia" onAction="#abrirApariencia"/>
     <Button text="Cerrar sesión" onAction="#cerrarSesion"/>
 </HBox>

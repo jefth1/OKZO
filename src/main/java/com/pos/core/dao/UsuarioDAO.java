@@ -2,6 +2,7 @@ package com.pos.core.dao;
 
 import com.pos.core.model.Rol;
 import com.pos.core.model.Usuario;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,5 +25,23 @@ public interface UsuarioDAO {
 
     boolean existeNombre(String nombre);
 
-    boolean existeAdministrador();
+    /** true si hay algún jefe registrado, aunque esté desactivado. */
+    boolean existeAdministradorRegistrado();
+
+    /** Jefes activos: se usan para autorizar operaciones delicadas con contraseña. */
+    List<Usuario> listarJefesActivos();
+
+    /** Intentos fallidos y fin del bloqueo del usuario (persisten entre reinicios). */
+    EstadoAcceso obtenerEstadoAcceso(int id);
+
+    void guardarEstadoAcceso(int id, EstadoAcceso estado);
+
+    /**
+     * @param intentos       fallos consecutivos desde el último acceso correcto
+     * @param bloqueadoHasta fin del bloqueo, o null si no está bloqueado
+     */
+    record EstadoAcceso(int intentos, Instant bloqueadoHasta) {
+
+        public static final EstadoAcceso LIMPIO = new EstadoAcceso(0, null);
+    }
 }

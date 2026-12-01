@@ -52,7 +52,9 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - **Categorías:** alta/edición.
 - **Inventario:** entradas (compra a proveedor con costo), ajustes (merma/conteo) con motivo; historial de movimientos.
 - **Proveedores** y **Clientes:** directorio (nombre, teléfono, notas).
-- **Usuarios:** alta de cajeros y jefes, desactivar, cambiar PIN/contraseña. No se puede desactivar al último jefe.
+- **Usuarios:** alta de cajeros y jefes, desactivar, cambiar PIN/contraseña. No se puede desactivar al último jefe
+  (validarlo dentro de la transacción). Pendientes heredados del Módulo 1: probar que un usuario desactivado entre
+  la lectura y el login recibe "no está disponible" (`AuthService` → `NO_DISPONIBLE`).
 - **Reportes:** por día, semana, mes y rango; por trabajador; por método de pago; más vendidos; ganancia estimada.
 - **Cortes de caja:** historial con diferencias.
 - **Configuración:** nombre de la tienda, horario permitido de alcohol, fechas de ley seca, (impresora: futuro).

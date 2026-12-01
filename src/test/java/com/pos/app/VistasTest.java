@@ -19,7 +19,14 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import com.pos.core.tema.Opciones.Densidad;
+import com.pos.core.tema.Opciones.TamanoLetra;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.stage.Stage;
 import javax.imageio.ImageIO;
 import javafx.application.Platform;
 import javafx.css.CssParser;
@@ -41,6 +48,7 @@ class VistasTest {
     @TempDir
     static Path carpeta;
 
+    private static ConexionBD bdConfigurada;
     private static Usuario ana;
     private static Usuario jefe;
 
@@ -57,7 +65,8 @@ class VistasTest {
         }
         listo.get(10, TimeUnit.SECONDS);
 
-        Contenedor.inicializar(new ConexionBD(carpeta.resolve("vistas.db")));
+        bdConfigurada = new ConexionBD(carpeta.resolve("vistas.db"));
+        Contenedor.inicializar(bdConfigurada);
         Contenedor.configuracion().completar(new DatosConfiguracionInicial("OKZO", "Don Beto",
                 "tortillas2026", "tortillas2026",
                 List.of(new CajeroNuevo("Ana López", "4821"), new CajeroNuevo("Luis Mora", "1357"),
@@ -98,6 +107,102 @@ class VistasTest {
         capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "5-panel-jefe");
     }
 
+    @Test
+    void configuracionInicialMuestraLosAvisosAlTerminar() throws Exception {
+        Sesion.cerrar();
+        // Jefe y cajero con el mismo nombre (en una tienda NUEVA): el aviso va junto a la lista de cajeros
+        Contenedor.inicializar(new ConexionBD(carpeta.resolve("tienda-nueva.db")));
+        try {
+            capturar(Vista.CONFIGURACION_INICIAL, Apariencia.PREDETERMINADA, "1b-configuracion-nombre-repetido", raiz -> {
+                ((TextField) raiz.lookup("#nombreJefe")).setText("Ana");
+                ((TextField) raiz.lookup("#contrasena")).setText("tortillas2026");
+                ((TextField) raiz.lookup("#confirmacion")).setText("tortillas2026");
+                @SuppressWarnings("unchecked")
+                ListView<CajeroNuevo> lista = (ListView<CajeroNuevo>) raiz.lookup("#listaCajeros");
+                lista.getItems().add(new CajeroNuevo("ana", "1234"));
+                botonTerminar(raiz).fire();
+                Label aviso = (Label) raiz.lookup("#mensajeCajero");
+                assertTrue(aviso.isVisible() && aviso.getText().contains("igual que el jefe"), aviso.getText());
+            });
+        } finally {
+            Contenedor.inicializar(bdConfigurada);
+        }
+        // Datos válidos pero la tienda ya está configurada: el aviso general debe quedar visible
+        capturar(Vista.CONFIGURACION_INICIAL, Apariencia.PREDETERMINADA, "1c-configuracion-ya-configurada", raiz -> {
+            ((TextField) raiz.lookup("#nombreJefe")).setText("Pepe");
+            ((TextField) raiz.lookup("#contrasena")).setText("tortillas2026");
+            ((TextField) raiz.lookup("#confirmacion")).setText("tortillas2026");
+            botonTerminar(raiz).fire();
+            Label aviso = (Label) raiz.lookup("#mensaje");
+            assertTrue(aviso.isVisible() && aviso.isManaged() && !aviso.getText().isEmpty(), "Aviso general oculto");
+        });
+    }
+
+    @Test
+    void siOtraVentanaYaConfiguroLaTiendaSeOfreceIrAlLogin() throws Exception {
+        Sesion.cerrar();
+        CompletableFuture<Boolean> llegoAlLogin = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                Stage ventana = new Stage();
+                Navegador.iniciar(ventana);
+                Navegador.mostrar(Vista.CONFIGURACION_INICIAL);
+                Parent raiz = ventana.getScene().getRoot();
+                raiz.applyCss(); // crea las pieles: el contenido del ScrollPane ya se puede buscar
+                raiz.layout();
+                // Formulario vacío: aun así debe ofrecer la salida, sin pedir datos que ya no sirven
+                botonTerminar(raiz).fire();
+                Button irALogin = (Button) raiz.lookup("#botonIrALogin");
+                assertTrue(irALogin.isVisible(), "Debe ofrecerse la salida al inicio de sesión");
+                irALogin.fire();
+                // El login tiene el selector de usuarios
+                Parent login = ventana.getScene().getRoot();
+                login.applyCss();
+                login.layout();
+                llegoAlLogin.complete(login.lookup("#usuarios") != null);
+            } catch (Throwable t) {
+                llegoAlLogin.completeExceptionally(t);
+            }
+        });
+        assertTrue(llegoAlLogin.get(15, TimeUnit.SECONDS));
+    }
+
+    private static Button botonTerminar(Parent raiz) {
+        return raiz.lookupAll(".button").stream()
+                .map(n -> (Button) n)
+                .filter(b -> "Terminar configuración".equals(b.getText()))
+                .findFirst().orElseThrow();
+    }
+
+    @Test
+    void asistenteEnPantallaChicaConLetraMuyGrandeYTactil() throws Exception {
+        // Peor caso de espacio: 1000 × 640 (mínimo de la ventana), letra de 20 px, densidad táctil
+        Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
+        Sesion.iniciar(ana, grande);
+        capturar(Vista.ASISTENTE_APARIENCIA, grande, "6-asistente-1000x640-letra-20-tactil", raiz -> { }, 1000, 640);
+    }
+
+    @Test
+    void cancelarAparienciaRegresaAlMismoPanelSinRecargarlo() throws Exception {
+        Apariencia deAna = Apariencia.PREDETERMINADA.conEstacion(Estacion.PRIMAVERA);
+        Sesion.iniciar(ana, deAna);
+        CompletableFuture<Boolean> mismoPanel = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                Stage ventana = new Stage();
+                Navegador.iniciar(ventana);
+                Navegador.entrarAlPanel();
+                Parent panel = ventana.getScene().getRoot();
+                Navegador.abrirApariencia();
+                Navegador.volverDeApariencia();
+                mismoPanel.complete(ventana.getScene().getRoot() == panel);
+            } catch (Throwable t) {
+                mismoPanel.completeExceptionally(t);
+            }
+        });
+        assertTrue(mismoPanel.get(15, TimeUnit.SECONDS), "El panel debe conservarse (p. ej. con una venta en curso)");
+    }
+
     /** Carga la vista en el hilo de JavaFX, aplica el tema, valida el CSS y guarda un PNG. */
     private static void capturar(Vista vista, Apariencia apariencia, String nombre) throws Exception {
         capturar(vista, apariencia, nombre, raiz -> { });
@@ -105,19 +210,33 @@ class VistasTest {
 
     private static void capturar(Vista vista, Apariencia apariencia, String nombre, Consumer<Parent> accion)
             throws Exception {
+        capturar(vista, apariencia, nombre, accion, 1280, 800);
+    }
+
+    private static void capturar(Vista vista, Apariencia apariencia, String nombre, Consumer<Parent> accion,
+                                 int ancho, int alto) throws Exception {
         CompletableFuture<WritableImage> imagen = new CompletableFuture<>();
         Platform.runLater(() -> {
             try {
                 CssParser.errorsProperty().clear();
                 Parent raiz = Navegador.cargar(vista);
-                Scene escena = new Scene(raiz, 1280, 800);
+                Scene escena = new Scene(raiz, ancho, alto);
                 GestorTema.aplicar(escena, apariencia);
                 raiz.applyCss();
-                accion.accept(raiz);
-                raiz.applyCss();
                 raiz.layout();
-                assertEquals(List.of(), List.copyOf(CssParser.errorsProperty()), "Errores de CSS en " + vista);
-                imagen.complete(escena.snapshot(null));
+                accion.accept(raiz);
+                // La captura va en el siguiente turno de JavaFX: así ya corrió lo que la acción
+                // dejó encolado (p. ej. desplazar la vista hasta un aviso)
+                Platform.runLater(() -> {
+                    try {
+                        raiz.applyCss();
+                        raiz.layout();
+                        assertEquals(List.of(), List.copyOf(CssParser.errorsProperty()), "Errores de CSS en " + vista);
+                        imagen.complete(escena.snapshot(null));
+                    } catch (Throwable t) {
+                        imagen.completeExceptionally(t);
+                    }
+                });
             } catch (Throwable t) {
                 imagen.completeExceptionally(t);
             }

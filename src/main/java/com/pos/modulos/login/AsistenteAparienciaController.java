@@ -14,24 +14,31 @@ import com.pos.core.tema.Opciones.ModoPantalla;
 import com.pos.core.tema.Opciones.Navegacion;
 import com.pos.core.tema.Opciones.TamanoLetra;
 import com.pos.core.util.Controles;
+import com.pos.core.util.Dinero;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import javafx.fxml.FXML;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 
 /**
  * Asistente de apariencia personal. Trabaja sobre una copia ({@link #actual}) que se
- * previsualiza en vivo y solo se guarda al presionar "Guardar y entrar".
+ * previsualiza en vivo y solo se guarda al presionar "Guardar".
+ *
+ * <p>Dos modos: la <b>primera vez</b> que entra el usuario (Cancelar = volver al login) y
+ * <b>edición</b> desde el botón "Apariencia" (Cancelar = volver al panel tal como estaba).
  */
 public class AsistenteAparienciaController {
 
-    private static final double ANCHO_MINIATURA = 210;
-    private static final double ALTO_MINIATURA = 110;
+    /** Monto de ejemplo para el botón de la vista previa. */
+    private static final long EJEMPLO_COBRO_CENTAVOS = 39_800;
 
     @FXML private Label titulo;
     @FXML private FlowPane estaciones;
@@ -41,19 +48,28 @@ public class AsistenteAparienciaController {
     @FXML private FlowPane opcionesPantalla;
     @FXML private FlowPane opcionesNavegacion;
     @FXML private VBox seccionNavegacion;
+    @FXML private Button botonVistaPrevia;
+    @FXML private Button botonCancelar;
+    @FXML private Button botonGuardar;
 
     /** Miniaturas de las estaciones: se re-tiñen al cambiar entre claro y oscuro. */
     private final List<EscenaOcaso> miniaturas = new ArrayList<>();
     private Usuario usuario;
     private Apariencia actual;
+    private boolean primeraVez;
 
     @FXML
     private void initialize() {
         usuario = Sesion.usuario();
         actual = Sesion.apariencia();
+        primeraVez = Sesion.requiereAsistente();
+
         titulo.setText(usuario.nombre() + ", ajusta OKZO a tu gusto");
         seccionNavegacion.setVisible(usuario.esJefe());
         seccionNavegacion.setManaged(usuario.esJefe());
+        botonVistaPrevia.setText("Cobrar  " + Dinero.formato(EJEMPLO_COBRO_CENTAVOS));
+        botonCancelar.setText(primeraVez ? "Volver al inicio de sesión" : "Cancelar");
+        botonGuardar.setText(primeraVez ? "Guardar y entrar" : "Guardar");
         construirOpciones();
     }
 
@@ -68,15 +84,14 @@ public class AsistenteAparienciaController {
     }
 
     private void construirEstaciones() {
-        ToggleGroup grupo = new ToggleGroup();
-        Controles.evitarDeseleccion(grupo);
         miniaturas.clear();
         estaciones.getChildren().clear();
+        List<ToggleButton> tarjetas = new ArrayList<>();
 
         for (Estacion e : Estacion.values()) {
             EscenaOcaso miniatura = new EscenaOcaso(e, actual.modo());
-            miniatura.setMinSize(ANCHO_MINIATURA, ALTO_MINIATURA);
-            miniatura.setPrefSize(ANCHO_MINIATURA, ALTO_MINIATURA);
+            miniatura.getStyleClass().add("miniatura-estacion"); // tamaño en em (base.css)
+            miniatura.setRadioEsquinas(radioMiniatura());
             miniaturas.add(miniatura);
 
             Label nombre = new Label(e.etiqueta());
@@ -89,35 +104,70 @@ public class AsistenteAparienciaController {
             ToggleButton tarjeta = new ToggleButton();
             tarjeta.setGraphic(new VBox(miniatura, textos));
             tarjeta.getStyleClass().add("tarjeta-estacion");
-            tarjeta.setToggleGroup(grupo);
-            tarjeta.setSelected(e == actual.estacion());
-            tarjeta.setOnAction(ev -> cambiar(actual.conEstacion(e)));
-            estaciones.getChildren().add(tarjeta);
+            tarjetas.add(tarjeta);
         }
+        estaciones.getChildren().setAll(tarjetas);
+        conectar(tarjetas, Estacion.values(), actual.estacion(), e -> cambiar(actual.conEstacion(e)));
     }
 
     /** Llena una fila de botones de elección (uno por valor del enum). */
     private <E extends Enum<E> & Opcion> void elegir(FlowPane caja, E[] valores, E elegido, Consumer<E> alElegir) {
-        ToggleGroup grupo = new ToggleGroup();
-        Controles.evitarDeseleccion(grupo);
-        caja.getChildren().clear();
+        List<ToggleButton> botones = new ArrayList<>();
         for (E valor : valores) {
             ToggleButton boton = new ToggleButton(valor.etiqueta());
             boton.getStyleClass().add("chip");
-            boton.setToggleGroup(grupo);
-            boton.setSelected(valor == elegido);
-            boton.setOnAction(e -> alElegir.accept(valor));
-            caja.getChildren().add(boton);
+            botones.add(boton);
         }
+        caja.getChildren().setAll(botones);
+        conectar(botones, valores, elegido, alElegir);
+    }
+
+    /**
+     * Agrupa los botones, marca el elegido y escucha la selección (no el clic), para que
+     * cambiar con las flechas del teclado también actualice la apariencia.
+     */
+    private <E> void conectar(List<ToggleButton> botones, E[] valores, E elegido, Consumer<E> alElegir) {
+        ToggleGroup grupo = new ToggleGroup();
+        for (int i = 0; i < botones.size(); i++) {
+            ToggleButton boton = botones.get(i);
+            boton.setUserData(valores[i]);
+            boton.setToggleGroup(grupo);
+            boton.setSelected(valores[i] == elegido);
+        }
+        Controles.evitarDeseleccion(grupo);
+        grupo.selectedToggleProperty().addListener((obs, antes, ahora) -> {
+            if (ahora != null) {
+                @SuppressWarnings("unchecked")
+                E valor = (E) ahora.getUserData();
+                alElegir.accept(valor);
+            }
+        });
+    }
+
+    /** Radio de las esquinas de la miniatura: sigue al tamaño de letra, como el de la tarjeta. */
+    private double radioMiniatura() {
+        return actual.letra().px() * 0.75;
     }
 
     /** Aplica el cambio a la vista previa (toda la pantalla) sin guardarlo todavía. */
     private void cambiar(Apariencia nueva) {
         boolean cambioDeModo = nueva.modo() != actual.modo();
+        boolean cambioDeLetra = nueva.letra() != actual.letra();
         actual = nueva;
         Navegador.previsualizar(actual);
         if (cambioDeModo) {
             miniaturas.forEach(m -> m.setModo(actual.modo()));
+        }
+        if (cambioDeLetra) {
+            miniaturas.forEach(m -> m.setRadioEsquinas(radioMiniatura()));
+        }
+    }
+
+    @FXML
+    private void teclaPresionada(KeyEvent evento) {
+        if (evento.getCode() == KeyCode.ESCAPE) {
+            evento.consume();
+            cancelar();
         }
     }
 
@@ -127,10 +177,20 @@ public class AsistenteAparienciaController {
         construirOpciones();
     }
 
+    /** Descarta lo previsualizado. */
+    @FXML
+    private void cancelar() {
+        if (primeraVez) {
+            Navegador.cerrarSesion(); // aún no tiene apariencia: vuelve a elegir quién atiende
+        } else {
+            Navegador.volverDeApariencia(); // restaura su apariencia guardada y su panel
+        }
+    }
+
     @FXML
     private void guardar() {
         Contenedor.apariencia().guardar(usuario.id(), actual);
         Sesion.actualizarApariencia(actual);
-        Navegador.entrarAlPanel();
+        Navegador.volverDeApariencia();
     }
 }

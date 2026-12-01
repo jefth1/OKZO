@@ -12,10 +12,13 @@ import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.scene.control.Button;
+import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 
 /** Pantalla de configuración inicial: tienda, jefe y cajeros opcionales. */
@@ -28,9 +31,17 @@ public class ConfiguracionInicialController {
     @FXML private TextField nombreCajero;
     @FXML private PasswordField pinCajero;
     @FXML private ListView<CajeroNuevo> listaCajeros;
+    @FXML private ScrollPane desplazamiento;
+    @FXML private Label mensajeTienda;
+    @FXML private Label mensajeJefe;
+    @FXML private Label mensajeCajero;
     @FXML private Label mensaje;
+    @FXML private Button botonIrALogin;
+    @FXML private Button botonTerminar;
 
     private final ConfiguracionService configuracion = Contenedor.configuracion();
+    /** true si el aviso de cajeros es por un nombre igual al del jefe (se quita al resolverse). */
+    private boolean avisoDeNombreRepetido;
 
     @FXML
     private void initialize() {
@@ -67,11 +78,76 @@ public class ConfiguracionInicialController {
             listaCajeros.getItems().add(new CajeroNuevo(nombre, pinCajero.getText()));
             nombreCajero.clear();
             pinCajero.clear();
-            mensaje.setText("");
+            mostrarErrorCajero(null);
             nombreCajero.requestFocus();
         } catch (ValidacionException e) {
-            mensaje.setText(e.getMessage());
+            mostrarErrorCajero(e.getMessage());
         }
+    }
+
+    /** El error del alta de cajero se muestra justo debajo de su fila (null = ocultarlo). */
+    private void mostrarErrorCajero(String texto) {
+        Controles.mostrarMensaje(mensajeCajero, texto);
+        avisoDeNombreRepetido = false;
+    }
+
+    /** Cajero de la lista que se llama igual que el jefe (sin distinguir mayúsculas), o null. */
+    private CajeroNuevo cajeroConNombreDelJefe() {
+        String jefe = nombreJefe.getText() == null ? "" : nombreJefe.getText().trim().replaceAll("\\s+", " ");
+        return listaCajeros.getItems().stream()
+                .filter(c -> c.nombre().equalsIgnoreCase(jefe))
+                .findFirst().orElse(null);
+    }
+
+    /** Muestra el error en su tarjeta, lleva la vista hasta el campo y le da el foco. */
+    private void senalar(Label etiqueta, String texto, Control campo) {
+        Controles.mostrarMensaje(etiqueta, texto);
+        campo.requestFocus();
+        Platform.runLater(() -> Controles.desplazarHasta(desplazamiento, campo));
+    }
+
+    /**
+     * Valida cada tarjeta antes de enviar, para señalar el error junto a sus campos.
+     * El servicio vuelve a validar todo (esta es solo una ayuda para el usuario).
+     */
+    private boolean validarTarjetas() {
+        for (Label etiqueta : new Label[]{mensajeTienda, mensajeJefe, mensajeCajero, mensaje}) {
+            Controles.mostrarMensaje(etiqueta, null);
+        }
+        avisoDeNombreRepetido = false; // se vuelve a activar solo si el aviso de abajo es de nombre repetido
+        try {
+            UsuarioService.validarNombre(nombreTienda.getText());
+        } catch (ValidacionException e) {
+            senalar(mensajeTienda, e.getMessage(), nombreTienda);
+            return false;
+        }
+        try {
+            UsuarioService.validarNombre(nombreJefe.getText());
+        } catch (ValidacionException e) {
+            senalar(mensajeJefe, e.getMessage(), nombreJefe);
+            return false;
+        }
+        try {
+            Secretos.validarContrasena(contrasena.getText(), confirmacion.getText());
+        } catch (ValidacionException e) {
+            senalar(mensajeJefe, e.getMessage(), contrasena);
+            return false;
+        }
+        // Un cajero escrito pero no agregado se perdería sin aviso
+        if (!nombreCajero.getText().isBlank() || !pinCajero.getText().isEmpty()) {
+            senalar(mensajeCajero, "Tienes un cajero sin agregar: presiona «Agregar» o borra sus datos.", nombreCajero);
+            return false;
+        }
+        // El jefe y un cajero no pueden llamarse igual (se elegirían por nombre en el login)
+        CajeroNuevo repetido = cajeroConNombreDelJefe();
+        if (repetido != null) {
+            listaCajeros.getSelectionModel().select(repetido);
+            senalar(mensajeCajero, "El cajero «" + repetido.nombre() + "» se llama igual que el jefe: "
+                    + "quítalo o cambia uno de los dos nombres.", listaCajeros);
+            avisoDeNombreRepetido = true;
+            return false;
+        }
+        return true;
     }
 
     @FXML
@@ -79,11 +155,40 @@ public class ConfiguracionInicialController {
         CajeroNuevo elegido = listaCajeros.getSelectionModel().getSelectedItem();
         if (elegido != null) {
             listaCajeros.getItems().remove(elegido);
+            // Solo se quita el aviso de nombre repetido, y solo si ya no queda ningún repetido;
+            // el aviso de "cajero sin agregar" sigue mientras esos datos sigan escritos
+            if (avisoDeNombreRepetido && cajeroConNombreDelJefe() == null) {
+                mostrarErrorCajero(null);
+            }
         }
+    }
+
+    /** La tienda ya está configurada: corregir datos no sirve, la única salida es el login. */
+    private void ofrecerIrAlLogin() {
+        Controles.mostrarMensaje(mensaje, "La tienda ya quedó configurada. Entra desde el inicio de sesión.");
+        botonIrALogin.setVisible(true);
+        botonIrALogin.setManaged(true);
+        botonTerminar.setVisible(false); // ya no hay nada que terminar: una sola acción primaria
+        botonTerminar.setManaged(false);
+        botonIrALogin.requestFocus();
+        Platform.runLater(() -> Controles.desplazarHasta(desplazamiento, mensaje));
+    }
+
+    @FXML
+    private void irALogin() {
+        Navegador.mostrar(Vista.LOGIN);
     }
 
     @FXML
     private void terminar() {
+        // Primero: si otra ventana ya configuró la tienda, no tiene caso pedir datos
+        if (!configuracion.requiereConfiguracionInicial()) {
+            ofrecerIrAlLogin();
+            return;
+        }
+        if (!validarTarjetas()) {
+            return;
+        }
         try {
             configuracion.completar(new DatosConfiguracionInicial(
                     nombreTienda.getText(),
@@ -93,7 +198,13 @@ public class ConfiguracionInicialController {
                     listaCajeros.getItems()));
             Navegador.mostrar(Vista.LOGIN);
         } catch (ValidacionException e) {
-            mensaje.setText(e.getMessage());
+            if (!configuracion.requiereConfiguracionInicial()) {
+                ofrecerIrAlLogin(); // la tienda se configuró en otra ventana mientras se llenaba esta
+                return;
+            }
+            // Otros rechazos del servicio: el aviso general está al pie y se lleva la vista hasta él
+            Controles.mostrarMensaje(mensaje, e.getMessage());
+            Platform.runLater(() -> Controles.desplazarHasta(desplazamiento, mensaje));
         }
     }
 }

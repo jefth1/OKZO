@@ -15,7 +15,7 @@ src/main/java/com/pos/
 │   ├── model/      Entidades inmutables (records) y enums
 │   ├── dao/        Interfaz + implementación SQLite por entidad
 │   ├── service/    Reglas de negocio; lanzan ValidacionException con mensajes para el usuario
-│   ├── db/         ConexionBD (transacción por hilo) y Migraciones versionadas
+│   ├── db/         ConexionBD (transacción por hilo, IMMEDIATE, espera 5 s) y Migraciones versionadas
 │   ├── session/    Sesion: usuario actual y su apariencia
 │   ├── tema/       Estacion (paletas), Apariencia, GestorTema, EscenaOcaso
 │   └── util/       Fechas, Controles, Dinero…
@@ -38,14 +38,22 @@ src/main/resources/
    Nunca `double`/`float` para dinero. Formato con `Dinero.formato(...)` (`$1,234.50`).
 6. **Errores de negocio:** `ValidacionException` con mensaje en español listo para mostrar.
    Errores técnicos: `DatosException` (no se muestran tal cual al usuario final).
-7. **Autorización en la capa de servicio**, no solo en la interfaz: una operación de jefe valida el rol
-   o una autorización con contraseña del jefe aunque la pantalla ya lo haya pedido.
-8. **Vistas en FXML y estilo en CSS** con medidas en `em`. Nada de colores fijos fuera de `Estacion`.
-9. Un controlador por vista: `XxxController` ↔ `xxx.fxml`.
-10. **Comentarios en español** donde aportan (el porqué, reglas de negocio) + Javadoc en clases y métodos públicos.
-11. **Pruebas:** cada servicio con pruebas JUnit sobre SQLite temporal (`BaseDatosPrueba`);
+7. **Autorización en la capa de servicio**, no solo en la interfaz:
+   - Operaciones de administración llaman `Permisos.exigirJefe()` **dentro de su transacción**:
+     toma al usuario de la `Sesion` (nunca de un parámetro) y lo relee de la BD (activo y jefe).
+   - Operaciones delicadas en caja piden la contraseña del jefe con `AuthService.autorizarJefe(contrasena)`
+     **antes** de abrir la transacción de la operación (dentro lanza `IllegalStateException`); comparte el
+     bloqueo por intentos y devuelve al jefe que autorizó, cuyo id se guarda en la bitácora de la operación.
+   - Eventos sensibles se registran con `BitacoraDAO.registrar(...)` **dentro de la misma transacción**.
+8. **Fechas y horas en hora local de la tienda**, como texto `AAAA-MM-DD HH:MM:SS`, generadas por los
+   servicios con el `Clock` inyectado (o `datetime('now','localtime')` en SQL). Así los reportes por día
+   coinciden con el día de la tienda. (Las columnas `creado_en` de V1 quedaron en UTC y son informativas.)
+9. **Vistas en FXML y estilo en CSS** con medidas en `em`. Nada de colores fijos fuera de `Estacion`.
+10. Un controlador por vista: `XxxController` ↔ `xxx.fxml`.
+11. **Comentarios en español** donde aportan (el porqué, reglas de negocio) + Javadoc en clases y métodos públicos.
+12. **Pruebas:** cada servicio con pruebas JUnit sobre SQLite temporal (`BaseDatosPrueba`);
     cada pantalla nueva se agrega a `VistasTest` (carga + CSS sin errores + captura).
-12. Código limpio: métodos cortos, nombres claros, sin código muerto, sin duplicación innecesaria.
+13. Código limpio: métodos cortos, nombres claros, sin código muerto, sin duplicación innecesaria.
 
 ## Git
 - Trabajo en ramas; un commit por sección revisada y aprobada.
