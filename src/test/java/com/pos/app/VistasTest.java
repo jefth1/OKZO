@@ -1,6 +1,8 @@
 package com.pos.app;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.pos.core.db.ConexionBD;
@@ -509,6 +511,155 @@ class VistasTest {
             });
         }, 1000, 640);
         exclusion.get(5, TimeUnit.SECONDS);
+    }
+
+    /** Panel del jefe: las tres navegaciones, productos, categorías e inventario (sección C). */
+    @Test
+    void jefeCatalogoEInventario() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        long lacteos = categoria("Lácteos");
+        long botanas = categoria("Botanas");
+        categoria("Limpieza");
+        bdConfigurada.usar(c -> c.createStatement().executeUpdate(
+                "INSERT OR IGNORE INTO proveedores (nombre, telefono) VALUES ('Distribuidora del Golfo', '833 000 0000')"));
+        productoJefe("9701", "Leche deslactosada 1 L", lacteos, com.pos.core.model.Unidad.PIEZA, 3150, 2400, 12_000, 6_000, false);
+        productoJefe("9702", "Papas sal 45 g", botanas, com.pos.core.model.Unidad.PIEZA, 1900, 1200, 10_000, 40_000, false);
+        productoJefe("9703", "Cerveza clara 355 ml", null, com.pos.core.model.Unidad.PIEZA, 2300, 1500, 24_000, 30_000, true);
+        productoJefe(null, "Frijol negro a granel", null, com.pos.core.model.Unidad.KG, 3600, 2400, 5_000, 2_500, false);
+        long refresco = productoJefe("9705", "Refresco retornable 2 L", null, com.pos.core.model.Unidad.PIEZA, 3500, 0, 0, 0, false);
+        Contenedor.productos().cambiarActivo(refresco, false);
+
+        // 1) Menú lateral: Inicio con el stock por acabarse
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "9-jefe-inicio-menu", raiz -> {
+            assertFalse(raiz.lookupAll(".nav-item").isEmpty(), "Hay menú lateral");
+            assertTrue(raiz.lookupAll(".etiqueta-stock-bajo").size() >= 2, "Leche y frijol en su mínimo");
+        });
+
+        // 2) Productos: Ctrl+N, el Enter del lector en el código no guarda, alta por teclado
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "9b-jefe-productos", raiz -> {
+            navegar(raiz, "Productos");
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            raiz.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                    javafx.scene.input.KeyCode.N, false, true, false, false));
+            assertEquals(2, capas.getChildren().size(), "Ctrl+N abre el alta");
+            Parent dialogo = (Parent) capas.getChildren().get(1);
+            capas.applyCss();
+            TextField codigo = campoConAyuda(dialogo, "Escanéalo");
+            TextField nombre = campoConAyuda(dialogo, "Por ejemplo: Leche");
+            codigo.setText("9799");
+            codigo.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(2, capas.getChildren().size(), "El Enter del lector no guarda");
+            assertEquals(nombre, raiz.getScene().getFocusOwner(), "Pasa al nombre");
+            nombre.setText("Galletas María 170 g");
+            TextField precio = campoConAyuda(dialogo, "Por ejemplo 29.50");
+            precio.setText("18.50");
+            precio.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(1, capas.getChildren().size(), "Se guardó");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+            assertTrue(tabla.getItems().stream().anyMatch(pr -> pr.nombre().equals("Galletas María 170 g")));
+            assertFalse(tabla.getItems().stream().anyMatch(pr -> pr.id() == refresco), "Desactivado oculto");
+        });
+
+        // 3) Editar: la unidad ya no se puede cambiar (tiene movimientos)
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "9c-producto-editar", raiz -> {
+            navegar(raiz, "Productos");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+            tabla.getSelectionModel().select(tabla.getItems().stream()
+                    .filter(pr -> pr.nombre().startsWith("Leche deslactosada")).findFirst().orElseThrow());
+            boton((Parent) raiz, "Editar").fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            assertEquals(2, capas.getChildren().size());
+            assertTrue(capas.getChildren().get(1).lookupAll(".chip").stream().allMatch(Node::isDisabled), "Unidad fija");
+        });
+
+        // 4) Pestañas (Verano): Inventario, ajuste por merma con la cifra en que quedará
+        Apariencia pestanas = Apariencia.PREDETERMINADA.conEstacion(Estacion.VERANO)
+                .conNavegacion(com.pos.core.tema.Opciones.Navegacion.PESTANAS);
+        Sesion.iniciar(jefe, pestanas);
+        capturar(Vista.PANEL_ADMINISTRADOR, pestanas, "9d-jefe-pestanas-ajuste", raiz -> {
+            assertNotNull(raiz.lookup(".nav-pestanas"));
+            navegar(raiz, "Inventario");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+            tabla.getSelectionModel().select(tabla.getItems().stream()
+                    .filter(pr -> pr.nombre().startsWith("Papas")).findFirst().orElseThrow());
+            boton((Parent) raiz, "Ajustar").fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            TextField valor = campoConAyuda((Parent) capas.getChildren().get(1), "Piezas");
+            valor.setText("2");
+        });
+        long antes = Contenedor.productos().listar(new com.pos.core.model.Inventario.FiltroProductos("Papas", null, false, false))
+                .get(0).existencia();
+        capturar(Vista.PANEL_ADMINISTRADOR, pestanas, "9e-jefe-inventario-historial", raiz -> {
+            navegar(raiz, "Inventario");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+            tabla.getSelectionModel().select(tabla.getItems().stream()
+                    .filter(pr -> pr.nombre().startsWith("Papas")).findFirst().orElseThrow());
+            boton((Parent) raiz, "Ajustar").fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            TextField valor = campoConAyuda((Parent) capas.getChildren().get(1), "Piezas");
+            valor.setText("2");
+            valor.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(1, capas.getChildren().size(), "Ajuste guardado");
+        });
+        long despues = Contenedor.productos().listar(new com.pos.core.model.Inventario.FiltroProductos("Papas", null, false, false))
+                .get(0).existencia();
+        assertEquals(antes - 2_000, despues, "Merma de 2 piezas");
+
+        // 5) Tarjetas (Invierno oscuro) y Categorías
+        Apariencia tarjetas = Apariencia.PREDETERMINADA.conModo(ModoColor.OSCURO)
+                .conNavegacion(com.pos.core.tema.Opciones.Navegacion.TARJETAS);
+        Sesion.iniciar(jefe, tarjetas);
+        capturar(Vista.PANEL_ADMINISTRADOR, tarjetas, "9f-jefe-tarjetas", raiz -> {
+            assertTrue(raiz.lookupAll(".nav-item").isEmpty(), "Sin menú: tarjetas");
+            assertEquals(9, raiz.lookupAll(".tarjeta-seccion").size());
+        });
+        capturar(Vista.PANEL_ADMINISTRADOR, tarjetas, "9g-jefe-categorias", raiz -> {
+            raiz.lookupAll(".tarjeta-seccion").stream().map(n -> (Button) n)
+                    .filter(b -> "Categorías".equals(b.getAccessibleText())).findFirst().orElseThrow().fire();
+            assertNotNull(boton((Parent) raiz, "← Inicio"), "Botón para volver a Inicio");
+        });
+
+        // 6) Peor espacio: 1000 × 640, letra 20, táctil, menú lateral
+        Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
+        Sesion.iniciar(jefe, grande);
+        capturar(Vista.PANEL_ADMINISTRADOR, grande, "9h-jefe-productos-1000x640", raiz -> navegar(raiz, "Productos"),
+                1000, 640);
+    }
+
+    private static long categoria(String nombre) {
+        return Contenedor.categorias().listar(true).stream().filter(c -> c.nombre().equals(nombre)).findFirst()
+                .map(com.pos.core.model.Inventario.Categoria::id)
+                .orElseGet(() -> Contenedor.categorias().crear(nombre).id());
+    }
+
+    private static long productoJefe(String codigo, String nombre, Long categoria, com.pos.core.model.Unidad unidad,
+                                     long precio, long costo, long minimo, long existencia, boolean alcohol) {
+        return Contenedor.productos().listar(new com.pos.core.model.Inventario.FiltroProductos(nombre, null, true, false))
+                .stream().findFirst().map(com.pos.core.model.Producto::id)
+                .orElseGet(() -> Contenedor.productos().crear(new com.pos.core.model.Inventario.DatosProducto(codigo, nombre,
+                        categoria, null, unidad, precio, costo, minimo, alcohol), existencia).id());
+    }
+
+    private static void navegar(Parent raiz, String seccion) {
+        raiz.lookupAll(".nav-item").stream().map(n -> (javafx.scene.control.ToggleButton) n)
+                .filter(b -> seccion.equals(b.getText())).findFirst().orElseThrow().fire();
+        raiz.applyCss();
+        raiz.layout();
+    }
+
+    private static TextField campoConAyuda(Parent dentro, String empiezaCon) {
+        return dentro.lookupAll(".text-field").stream().map(n -> (TextField) n)
+                .filter(t -> t.getPromptText() != null && t.getPromptText().startsWith(empiezaCon)).findFirst().orElseThrow();
     }
 
     private static Button boton(Parent dentro, String empiezaCon) {

@@ -35,6 +35,7 @@ class ContrasteTest {
                 revisar(fallas, nombre, "error/fondo", estados.error(), p.fondo());
                 revisar(fallas, nombre, "exito/superficie", estados.exito(), p.superficie());
                 revisar(fallas, nombre, "aviso/superficie", estados.aviso(), p.superficie());
+                revisar(fallas, nombre, "aviso/superficie-2 (renglón elegido)", estados.aviso(), p.superficie2());
                 // Barra superior: el texto directo va a la izquierda (cielo-1 y cielo-2);
                 // a la derecha se usa la pastilla (texto sobre superficie)
                 revisar(fallas, nombre, "texto-cielo/cielo-1", p.textoCielo(), p.cielo1());

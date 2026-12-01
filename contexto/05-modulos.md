@@ -117,3 +117,40 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - **Cortes de caja:** historial con diferencias.
 - **Configuración:** nombre de la tienda, horario permitido de alcohol, fechas de ley seca, (impresora: futuro).
 - **Exportar a Excel:** productos, inventario, ventas y reportes.
+
+### Decisiones técnicas (Sección C: productos, categorías e inventario)
+- **Servicios del jefe:** `CategoriaService`, `ProductoService`, `InventarioService`. Todos exigen al jefe
+  (`Permisos.exigirJefe`) dentro de la transacción de cada escritura; las lecturas también lo exigen.
+- **La existencia nunca se edita en el producto.** La inicial entra como movimiento ENTRADA ("Alta del producto",
+  con el costo si lo hay); después solo cambia con entradas, ajustes, ventas y devoluciones.
+- **Código de barras** opcional, único en todo el catálogo (también contra desactivados: el mensaje sugiere
+  reactivar). Letras, números, guion y punto; hasta 32. En el formulario, el Enter del lector en "Código" pasa
+  al nombre (no guarda a medias).
+- **Unidad** (pieza/kilo) fija después del primer movimiento de inventario: las cantidades guardadas se leerían en
+  otra unidad. El formulario lo avisa.
+- **Precio** mayor a $0.00 y hasta $100,000.00; costo de $0.00 a $100,000.00; cantidades hasta 999,999 unidades;
+  piezas completas. El formulario muestra la ganancia por unidad y avisa si se vende bajo el costo.
+- **Bitácora:** ALTA_PRODUCTO, CAMBIO_PRECIO (precio anterior → nuevo), PRODUCTO_DESACTIVADO/REACTIVADO,
+  AJUSTE_INVENTARIO (cantidad, motivo y existencia antes → después).
+- **Desactivar** un producto lo quita de Caja (código y búsqueda) y conserva su historial. Una **categoría**
+  desactivada ya no se ofrece al dar de alta; los productos que la tienen la conservan. Sus nombres no se repiten
+  sin distinguir mayúsculas, **también con acentos** (se compara en Java: el NOCASE de SQLite solo cubre ASCII;
+  los usuarios y proveedores tienen el mismo caso pendiente para la sección D).
+- **Entrada:** cantidad > 0, costo por unidad opcional (si viene, pasa a ser el costo del producto: último costo),
+  proveedor activo opcional y nota (≤ 120). No se registra mercancía de un producto desactivado.
+- **Ajuste:** MERMA (cuánto se perdió) o CONTEO físico (cuánto hay; se compara con la existencia dentro de la
+  transacción; si coincide, no hay nada que ajustar). El diálogo muestra en cuánto quedará.
+- **Migración V4:** `movimientos_inventario` guarda `costo_unitario_centavos` y `proveedor_id` (entradas).
+- **Proveedores:** en esta sección solo se leen (para elegirlos); su directorio llega en la sección D.
+
+### Pantalla del jefe (Sección C)
+- Navegación según su apariencia: **menú lateral**, **pestañas** o **tarjetas** en Inicio (con "← Inicio" en
+  cada sección). Las secciones aún no construidas dicen qué harán y en qué etapa llegan.
+- Inicio: saludo y **stock por acabarse** (lo más urgente primero, hasta 8; el resto en Inventario).
+- Productos: búsqueda (Enter/↓ pasan a la lista), filtro por categoría, stock bajo y desactivados;
+  **Ctrl+N** nuevo, **Enter/doble clic** editar, desactivar con confirmación.
+- Categorías: Ctrl+N nueva, Enter renombrar, desactivar con confirmación (dice cuántos productos la conservan).
+- Inventario: lista de existencias, **Ctrl+E** entrada, **Ctrl+J** ajuste, historial del producto elegido o
+  de todos (fecha, tipo, cantidad con signo, detalle, costo, quién).
+- Tablas con anchos mínimos en em: si no caben (letra grande, monitor chico) la tabla se desplaza a lo ancho
+  en vez de cortar cifras.

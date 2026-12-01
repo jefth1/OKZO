@@ -1,0 +1,85 @@
+package com.pos.modulos.administrador.secciones;
+
+import com.pos.core.service.ValidacionException;
+import com.pos.core.util.Controles;
+import com.pos.modulos.administrador.PanelJefe;
+import com.pos.modulos.administrador.Seccion;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+
+/**
+ * Base de las secciones del panel del jefe: título, botón para volver a Inicio (si navega con
+ * tarjetas) y una línea de mensajes (error o confirmación) bajo el título.
+ */
+public abstract class VistaSeccion extends VBox {
+
+    protected final PanelJefe panel;
+    private final Label mensaje = new Label();
+
+    protected VistaSeccion(PanelJefe panel, Seccion seccion) {
+        this.panel = panel;
+        getStyleClass().add("contenido-jefe");
+        HBox cabecera = new HBox();
+        cabecera.getStyleClass().add("fila");
+        cabecera.setAlignment(Pos.CENTER_LEFT);
+        if (panel.conTarjetas() && seccion != Seccion.INICIO) {
+            Button volver = new Button("← Inicio");
+            volver.setOnAction(e -> panel.irA(Seccion.INICIO));
+            cabecera.getChildren().add(volver);
+        }
+        Label titulo = new Label(seccion.titulo());
+        titulo.getStyleClass().add("titulo");
+        cabecera.getChildren().add(titulo);
+        mensaje.setWrapText(true);
+        Controles.mostrarMensaje(mensaje, null);
+        getChildren().addAll(cabecera, mensaje);
+    }
+
+    /** Se llama cada vez que la sección se muestra: vuelve a leer los datos. */
+    public abstract void alMostrar();
+
+    /** Control que recibe el foco al mostrar la sección. */
+    public abstract Node enfoqueInicial();
+
+    /** Dónde vuelve el foco al cerrarse un diálogo (por omisión, el inicial). */
+    public Node enfoqueTrasDialogo() {
+        return enfoqueInicial();
+    }
+
+    /** Atajos de teclado de la sección (solo sin diálogos abiertos). @return true si lo atendió */
+    public boolean atajo(KeyEvent evento) {
+        return false;
+    }
+
+    protected void error(String texto) {
+        mensaje.getStyleClass().setAll("label", "mensaje-error");
+        Controles.mostrarMensaje(mensaje, texto);
+    }
+
+    /** Confirmación de lo que se acaba de hacer ("Entrada registrada…"). */
+    protected void aviso(String texto) {
+        mensaje.getStyleClass().setAll("label", "mensaje-aviso");
+        Controles.mostrarMensaje(mensaje, texto);
+    }
+
+    protected void limpiarMensaje() {
+        Controles.mostrarMensaje(mensaje, null);
+    }
+
+    /** Ejecuta y muestra el error de negocio, si lo hay. @return true si salió bien */
+    protected boolean intentar(Runnable accion) {
+        try {
+            limpiarMensaje();
+            accion.run();
+            return true;
+        } catch (ValidacionException e) {
+            error(e.getMessage());
+            return false;
+        }
+    }
+}

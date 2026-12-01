@@ -505,6 +505,11 @@
     -fx-fill: -okzo-acento;
 }
 
+/* Texto y celdas con marcas (Alcohol, Bajo) a la misma altura dentro del renglón */
+.table-cell {
+    -fx-alignment: center-left;
+}
+
 .numero {
     -fx-alignment: center-right;
 }
@@ -560,4 +565,100 @@
 
 .cambio {
     -fx-text-fill: -okzo-exito;
+}
+
+/* =============================================================
+ * Jefe (Módulo 3)
+ * ============================================================= */
+
+/* Navegación: menú lateral o pestañas. "Seleccionado" y el anillo de foco vienen de .toggle-button */
+.scroll-pane.nav-desplazable,
+.nav-desplazable > .viewport {
+    -fx-background-color: -okzo-superficie;
+}
+
+.scroll-pane.nav-desplazable {
+    -fx-border-color: -okzo-linea;
+}
+
+.nav-lateral {
+    -fx-padding: 0.9em 0.6em;
+    -fx-spacing: 0.2em;
+    -fx-min-width: 12.5em;
+}
+
+.nav-pestanas {
+    -fx-padding: 0.45em 0.7em;
+    -fx-spacing: 0.3em;
+}
+
+.nav-item {
+    -fx-alignment: center-left;
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+/* Contenido de cada sección */
+.contenido-jefe {
+    -fx-padding: 1em 1.3em;
+    -fx-spacing: 0.75em;
+}
+
+.mensaje-aviso {
+    -fx-font-weight: bold;
+}
+
+/* Tarjetas de Inicio (navegación por tarjetas) */
+.rejilla-tarjetas {
+    -fx-hgap: 0.7em;
+    -fx-vgap: 0.7em;
+}
+
+.button.tarjeta-seccion {
+    -fx-pref-width: 14em;
+    -fx-min-height: 5.2em;
+    -fx-padding: 0.9em 1em;
+    -fx-background-radius: 1em;
+}
+
+.button.tarjeta-seccion:focused {
+    -fx-border-radius: 1.25em, 1em;
+}
+
+.panel-stock {
+    -fx-max-width: 34em;
+}
+
+.renglon-stock {
+    -fx-padding: 0 0 0.45em 0;
+    -fx-border-color: -okzo-linea;
+    -fx-border-width: 0 0 1 0;
+}
+
+/* Formularios del jefe: etiqueta arriba del campo, en dos columnas */
+.rejilla-formulario {
+    -fx-hgap: 1.1em;
+    -fx-vgap: 0.8em;
+}
+
+.campo-formulario {
+    -fx-spacing: 0.3em;
+}
+
+/* Marcas en las listas (regla 9: stock bajo con "aviso") */
+.etiqueta-stock-bajo {
+    -fx-text-fill: -okzo-aviso;
+    -fx-font-weight: bold;
+}
+
+.etiqueta-inactivo {
+    -fx-text-fill: -okzo-texto-suave;
+    -fx-font-weight: bold;
+    -fx-font-size: 0.8em;
+}
+
+.table-row-cell:selected .etiqueta-stock-bajo,
+.table-row-cell:selected .etiqueta-stock-bajo .text {
+    -fx-text-fill: -okzo-aviso;
+    -fx-fill: -okzo-aviso;
 }

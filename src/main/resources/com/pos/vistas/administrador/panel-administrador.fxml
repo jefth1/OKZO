@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<!-- Panel del jefe. Por ahora solo confirma el acceso; se construye en el Módulo 3. -->
+<!--
+  Panel del jefe (Módulo 3). La navegación (menú lateral, pestañas o tarjetas) y las secciones las
+  arma PanelAdministradorController según la apariencia del jefe. "capas" recibe los diálogos.
+-->
 
-<?import javafx.scene.control.Label?>
 <?import javafx.scene.layout.BorderPane?>
-<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.layout.StackPane?>
 
-<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1">
+<BorderPane fx:id="raiz" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.pos.modulos.administrador.PanelAdministradorController">
     <top>
         <fx:include source="../comun/barra-superior.fxml"/>
     </top>
     <center>
-        <VBox styleClass="grupo" alignment="CENTER">
-            <Label text="Panel del jefe" styleClass="titulo"/>
-            <Label text="Aquí llega el Módulo 3: productos, inventario, usuarios, reportes, horario de alcohol y exportar a Excel."
-                   styleClass="texto-suave" wrapText="true"/>
-        </VBox>
+        <StackPane fx:id="capas">
+            <BorderPane fx:id="base" styleClass="capa-base"/>
+        </StackPane>
     </center>
 </BorderPane>

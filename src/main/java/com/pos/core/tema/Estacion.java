@@ -58,7 +58,7 @@ public enum Estacion implements Opcion {
     public static ColoresEstado estados(ModoColor modo) {
         return modo == ModoColor.OSCURO
                 ? new ColoresEstado("#86D9A8", "#F2C46D", "#FF8E80")
-                : new ColoresEstado("#23774A", "#9A6512", "#B3261E");
+                : new ColoresEstado("#23774A", "#8A5A0F", "#B3261E");
     }
 
     /** Sombra de las capas modales: oscurece el fondo en claro y en oscuro (se usa con opacidad). */

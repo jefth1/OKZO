@@ -1,0 +1,241 @@
+package com.pos.modulos.administrador.secciones;
+
+import com.pos.app.Contenedor;
+import com.pos.core.model.Inventario.Categoria;
+import com.pos.core.model.Inventario.FiltroProductos;
+import com.pos.core.model.Producto;
+import com.pos.core.util.Dinero;
+import com.pos.modulos.administrador.PanelJefe;
+import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.administrador.dialogos.ProductoDialogo;
+import com.pos.modulos.comun.ConfirmacionDialogo;
+import com.pos.modulos.comun.Elegible;
+import com.pos.modulos.comun.Tablas;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+
+/**
+ * Productos: buscar, filtrar, dar de alta (Ctrl+N), editar (Enter o doble clic) y desactivar o
+ * reactivar. La existencia se ve aquí pero se cambia desde Inventario.
+ */
+public class ProductosSeccion extends VistaSeccion {
+
+    private final TextField buscar = new TextField();
+    private final ComboBox<Elegible> categoria = new ComboBox<>();
+    private final CheckBox desactivados = new CheckBox("Ver desactivados");
+    private final CheckBox soloBajo = new CheckBox("Solo stock bajo");
+    private final TableView<Producto> tabla = Tablas.nueva("Aún no hay productos. Da de alta el primero con «Nuevo producto».");
+    private final Button editar = new Button("Editar  Enter");
+    private final Button estado = new Button("Desactivar");
+    private final Map<Long, String> nombresCategoria = new HashMap<>();
+    /** Mientras se llena el filtro de categorías no se recarga la tabla en cada cambio. */
+    private boolean llenando;
+
+    public ProductosSeccion(PanelJefe panel) {
+        super(panel, Seccion.PRODUCTOS);
+        buscar.setPromptText("Buscar por nombre o código");
+        HBox.setHgrow(buscar, Priority.ALWAYS);
+        buscar.textProperty().addListener((o, a, n) -> recargar());
+        // Desde la búsqueda: Enter o flecha abajo pasan a la lista para elegir con el teclado
+        buscar.setOnAction(e -> irALista());
+        buscar.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.DOWN) {
+                irALista();
+                e.consume();
+            }
+        });
+        categoria.setOnAction(e -> {
+            if (!llenando) {
+                recargar();
+            }
+        });
+        desactivados.setOnAction(e -> recargar());
+        soloBajo.setOnAction(e -> recargar());
+
+        Button nuevo = new Button("Nuevo producto  Ctrl+N");
+        nuevo.getStyleClass().add("primario");
+        nuevo.setOnAction(e -> nuevo());
+        editar.setOnAction(e -> editar());
+        estado.setOnAction(e -> cambiarEstado());
+
+        HBox busqueda = new HBox(buscar, nuevo);
+        busqueda.getStyleClass().add("fila");
+        busqueda.setAlignment(Pos.CENTER_LEFT);
+        FlowPane filtros = new FlowPane(categoria, soloBajo, desactivados);
+        filtros.getStyleClass().add("opciones");
+        filtros.setAlignment(Pos.CENTER_LEFT);
+
+        // Anchos mínimos en em: con letra grande en un monitor chico la tabla se desplaza, no corta cifras
+        tabla.getColumns().add(Tablas.anchoMinimo(
+                Tablas.columna("Código", p -> p.codigoBarras() == null ? "—" : p.codigoBarras(), false), 8));
+        tabla.getColumns().add(Tablas.anchoMinimo(CeldasProducto.nombre(), 15));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Categoría",
+                p -> p.categoriaId() == null ? "—" : nombresCategoria.getOrDefault(p.categoriaId(), "—"), false), 8));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Precio",
+                p -> Dinero.formato(p.precioCentavos()) + (p.esGranel() ? " / kg" : ""), true), 8.5));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
+                p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5));
+        tabla.getColumns().add(Tablas.anchoMinimo(CeldasProducto.existencia(), 9));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Mínimo",
+                p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 7));
+        VBox.setVgrow(tabla, Priority.ALWAYS);
+        tabla.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER) {
+                editar();
+                e.consume();
+            }
+        });
+        tabla.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && seleccionado() != null) {
+                editar();
+            }
+        });
+        tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarBotones());
+
+        HBox acciones = new HBox(editar, estado);
+        acciones.getStyleClass().add("fila");
+        getChildren().addAll(busqueda, filtros, tabla, acciones);
+        actualizarBotones();
+    }
+
+    @Override
+    public void alMostrar() {
+        intentar(() -> {
+            List<Categoria> categorias = Contenedor.categorias().listar(true);
+            nombresCategoria.clear();
+            categorias.forEach(c -> nombresCategoria.put(c.id(), c.nombre()));
+            Long elegida = categoria.getValue() == null ? null : categoria.getValue().id();
+            llenando = true;
+            try {
+                categoria.getItems().setAll(new Elegible(null, "Todas las categorías"));
+                categorias.forEach(c -> categoria.getItems().add(
+                        new Elegible(c.id(), c.nombre() + (c.activa() ? "" : " (desactivada)"))));
+                categoria.getSelectionModel().select(categoria.getItems().stream()
+                        .filter(e -> elegida != null && elegida.equals(e.id())).findFirst().orElse(categoria.getItems().get(0)));
+            } finally {
+                llenando = false;
+            }
+        });
+        recargar();
+    }
+
+    @Override
+    public Node enfoqueInicial() {
+        return buscar;
+    }
+
+    @Override
+    public boolean atajo(KeyEvent e) {
+        if (e.isShortcutDown() && e.getCode() == KeyCode.N) {
+            nuevo();
+            return true;
+        }
+        return false;
+    }
+
+    private void recargar() {
+        Long elegido = seleccionado() == null ? null : seleccionado().id();
+        intentar(() -> {
+            FiltroProductos filtro = new FiltroProductos(buscar.getText(),
+                    categoria.getValue() == null ? null : categoria.getValue().id(),
+                    desactivados.isSelected(), soloBajo.isSelected());
+            tabla.getItems().setAll(Contenedor.productos().listar(filtro));
+            boolean filtrando = !buscar.getText().isBlank() || filtro.categoriaId() != null || filtro.soloStockBajo();
+            Tablas.mensajeVacio(tabla, filtrando
+                    ? "Ningún producto coincide. Prueba con otra búsqueda o quita los filtros."
+                    : "Aún no hay productos. Da de alta el primero con «Nuevo producto».");
+            seleccionar(elegido);
+        });
+        actualizarBotones();
+    }
+
+    private void seleccionar(Long id) {
+        if (id == null) {
+            return;
+        }
+        tabla.getItems().stream().filter(p -> p.id() == id).findFirst().ifPresent(p -> {
+            tabla.getSelectionModel().select(p);
+            tabla.scrollTo(p);
+        });
+    }
+
+    private Producto seleccionado() {
+        return tabla.getSelectionModel().getSelectedItem();
+    }
+
+    private void irALista() {
+        if (!tabla.getItems().isEmpty()) {
+            if (seleccionado() == null) {
+                tabla.getSelectionModel().select(0);
+            }
+            tabla.requestFocus();
+        }
+    }
+
+    private void actualizarBotones() {
+        Producto p = seleccionado();
+        editar.setDisable(p == null);
+        estado.setDisable(p == null);
+        estado.setText(p != null && !p.activo() ? "Reactivar" : "Desactivar");
+    }
+
+    private void nuevo() {
+        intentar(() -> panel.mostrar(new ProductoDialogo(null, Contenedor.categorias().listar(false),
+                Contenedor.productos().proveedores(), false), p -> {
+            aviso("Se dio de alta «" + p.nombre() + "».");
+            recargar();
+            seleccionar(p.id());
+        }));
+    }
+
+    private void editar() {
+        Producto p = seleccionado();
+        if (p == null) {
+            error("Elige un producto de la lista.");
+            return;
+        }
+        intentar(() -> panel.mostrar(new ProductoDialogo(p, Contenedor.categorias().listar(false),
+                Contenedor.productos().proveedores(), Contenedor.productos().unidadFija(p.id())), editado -> {
+            aviso("Se guardaron los cambios de «" + editado.nombre() + "».");
+            recargar();
+            seleccionar(editado.id());
+        }));
+    }
+
+    private void cambiarEstado() {
+        Producto p = seleccionado();
+        if (p == null) {
+            return;
+        }
+        if (!p.activo()) {
+            if (intentar(() -> Contenedor.productos().cambiarActivo(p.id(), true))) {
+                aviso("«" + p.nombre() + "» está activo otra vez y ya se puede vender.");
+            }
+            recargar();
+            return;
+        }
+        panel.mostrar(new ConfirmacionDialogo("¿Desactivar «" + p.nombre() + "»?",
+                "Ya no aparecerá en Caja, ni por código ni en la búsqueda. Su historial se conserva "
+                        + "y puedes reactivarlo cuando quieras.", "Desactivar"), ok -> {
+            if (intentar(() -> Contenedor.productos().cambiarActivo(p.id(), false))) {
+                aviso("«" + p.nombre() + "» quedó desactivado.");
+            }
+            recargar();
+        });
+    }
+}

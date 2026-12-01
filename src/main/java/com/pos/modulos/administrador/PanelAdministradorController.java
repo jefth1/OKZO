@@ -1,0 +1,129 @@
+package com.pos.modulos.administrador;
+
+import com.pos.core.session.Sesion;
+import com.pos.core.tema.Opciones.Navegacion;
+import com.pos.core.util.Controles;
+import com.pos.modulos.administrador.secciones.CategoriasSeccion;
+import com.pos.modulos.administrador.secciones.InicioSeccion;
+import com.pos.modulos.administrador.secciones.InventarioSeccion;
+import com.pos.modulos.administrador.secciones.ProductosSeccion;
+import com.pos.modulos.administrador.secciones.ProximamenteSeccion;
+import com.pos.modulos.administrador.secciones.VistaSeccion;
+import com.pos.modulos.comun.Dialogo;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.function.Consumer;
+import javafx.application.Platform;
+import javafx.fxml.FXML;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+/**
+ * Panel del jefe. La navegación sigue su preferencia de apariencia: menú lateral, pestañas o
+ * tarjetas (en Inicio). Cada sección es una {@link VistaSeccion}; los diálogos se abren como capas
+ * sobre el panel, igual que en Caja.
+ */
+public class PanelAdministradorController implements PanelJefe {
+
+    @FXML private BorderPane raiz;
+    @FXML private StackPane capas;
+    @FXML private BorderPane base;
+
+    private final ToggleGroup grupo = new ToggleGroup();
+    private final Map<Seccion, ToggleButton> botones = new EnumMap<>(Seccion.class);
+    private final Map<Seccion, VistaSeccion> vistas = new EnumMap<>(Seccion.class);
+    private Navegacion navegacion;
+    private VistaSeccion actual;
+
+    @FXML
+    private void initialize() {
+        navegacion = Sesion.apariencia() == null ? Navegacion.MENU_LATERAL : Sesion.apariencia().navegacion();
+        if (navegacion != Navegacion.TARJETAS) {
+            construirNavegacion();
+        }
+        // Atajos de la sección visible, solo si no hay un diálogo encima
+        raiz.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (capas.getChildren().size() == 1 && actual != null && actual.atajo(e)) {
+                e.consume();
+            }
+        });
+        irA(Seccion.INICIO);
+    }
+
+    private void construirNavegacion() {
+        Pane contenedor = navegacion == Navegacion.MENU_LATERAL ? new VBox() : new HBox();
+        contenedor.getStyleClass().add(navegacion == Navegacion.MENU_LATERAL ? "nav-lateral" : "nav-pestanas");
+        for (Seccion s : Seccion.values()) {
+            ToggleButton b = new ToggleButton(s.titulo());
+            b.getStyleClass().add("nav-item");
+            b.setToggleGroup(grupo);
+            b.setMaxWidth(Double.MAX_VALUE);
+            b.setOnAction(e -> irA(s));
+            botones.put(s, b);
+            contenedor.getChildren().add(b);
+        }
+        Controles.evitarDeseleccion(grupo);
+        // Desplazable: con letra grande en un monitor chico, ninguna sección queda fuera de alcance
+        ScrollPane desplazable = new ScrollPane(contenedor);
+        desplazable.getStyleClass().add("nav-desplazable");
+        if (navegacion == Navegacion.MENU_LATERAL) {
+            desplazable.setFitToWidth(true);
+            desplazable.setFitToHeight(true);
+            desplazable.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+            base.setLeft(desplazable);
+        } else {
+            desplazable.setFitToHeight(true);
+            desplazable.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+            base.setTop(desplazable);
+        }
+    }
+
+    @Override
+    public void irA(Seccion seccion) {
+        VistaSeccion vista = vistas.computeIfAbsent(seccion, this::crear);
+        actual = vista;
+        base.setCenter(vista);
+        ToggleButton boton = botones.get(seccion);
+        if (boton != null) {
+            boton.setSelected(true);
+        }
+        vista.alMostrar();
+        Platform.runLater(() -> vista.enfoqueInicial().requestFocus());
+    }
+
+    private VistaSeccion crear(Seccion seccion) {
+        return switch (seccion) {
+            case INICIO -> new InicioSeccion(this);
+            case PRODUCTOS -> new ProductosSeccion(this);
+            case INVENTARIO -> new InventarioSeccion(this);
+            case CATEGORIAS -> new CategoriasSeccion(this);
+            default -> new ProximamenteSeccion(this, seccion);
+        };
+    }
+
+    @Override
+    public <T> void mostrar(Dialogo<T> dialogo, Consumer<T> alAceptar) {
+        // Con un diálogo abierto, la barra superior tampoco recibe foco ni clics (igual que en Caja)
+        raiz.getTop().setDisable(true);
+        VistaSeccion seccion = actual;
+        dialogo.alCerrar(() -> {
+            if (capas.getChildren().size() == 1) {
+                raiz.getTop().setDisable(false);
+                // El foco vuelve a la sección (la lista, si tiene algo elegido)
+                Platform.runLater(() -> seccion.enfoqueTrasDialogo().requestFocus());
+            }
+        }).mostrar(capas, alAceptar);
+    }
+
+    @Override
+    public boolean conTarjetas() {
+        return navegacion == Navegacion.TARJETAS;
+    }
+}

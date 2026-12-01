@@ -1,0 +1,220 @@
+package com.pos.modulos.administrador.secciones;
+
+import com.pos.app.Contenedor;
+import com.pos.core.dao.ProductoDAO.TipoMovimiento;
+import com.pos.core.model.Inventario.CambioExistencia;
+import com.pos.core.model.Inventario.FiltroProductos;
+import com.pos.core.model.Inventario.Movimiento;
+import com.pos.core.model.Producto;
+import com.pos.core.util.Dinero;
+import com.pos.modulos.administrador.PanelJefe;
+import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.administrador.dialogos.AjusteDialogo;
+import com.pos.modulos.administrador.dialogos.EntradaDialogo;
+import com.pos.modulos.comun.Tablas;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+
+/**
+ * Inventario: existencias de los productos activos, entradas de mercancía (Ctrl+E), ajustes por
+ * merma o conteo (Ctrl+J) y el historial de movimientos del producto elegido (o de todos).
+ */
+public class InventarioSeccion extends VistaSeccion {
+
+    private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yy HH:mm");
+    private static final int RENGLONES_HISTORIAL = 200;
+
+    private final TextField buscar = new TextField();
+    private final CheckBox soloBajo = new CheckBox("Solo stock bajo");
+    private final TableView<Producto> productos = Tablas.nueva("No hay productos activos. Dalos de alta en Productos.");
+    private final TableView<Movimiento> historial = Tablas.nueva("Sin movimientos todavía.");
+    private final Label tituloHistorial = new Label();
+    private final Button entrada = new Button("Registrar entrada  Ctrl+E");
+    private final Button ajuste = new Button("Ajustar existencia  Ctrl+J");
+    private final Button todos = new Button("Ver movimientos de todos");
+    /** Mostrar el historial de todos los productos aunque haya uno elegido. */
+    private boolean historialGeneral;
+
+    public InventarioSeccion(PanelJefe panel) {
+        super(panel, Seccion.INVENTARIO);
+        buscar.setPromptText("Buscar por nombre o código");
+        HBox.setHgrow(buscar, Priority.ALWAYS);
+        buscar.textProperty().addListener((o, a, n) -> recargarProductos());
+        buscar.setOnAction(e -> irALista());
+        buscar.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.DOWN) {
+                irALista();
+                e.consume();
+            }
+        });
+        soloBajo.setOnAction(e -> recargarProductos());
+        entrada.getStyleClass().add("primario");
+        entrada.setOnAction(e -> entrada());
+        ajuste.setOnAction(e -> ajuste());
+        todos.setOnAction(e -> {
+            historialGeneral = !historialGeneral;
+            recargarHistorial();
+        });
+
+        productos.getColumns().add(Tablas.anchoMinimo(CeldasProducto.nombre(), 16));
+        productos.getColumns().add(Tablas.anchoMinimo(CeldasProducto.existencia(), 9));
+        productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Mínimo",
+                p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 7));
+        productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
+                p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5));
+        productos.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> {
+            historialGeneral = false;
+            actualizarBotones();
+            recargarHistorial();
+        });
+
+        historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Fecha", m -> fecha(m.fecha()), false), 8));
+        historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Producto", Movimiento::producto, false), 11));
+        historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Movimiento", m -> tipo(m.tipo()), false), 7));
+        historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Cantidad",
+                m -> (m.cantidad() > 0 ? "+" : "") + m.unidad().formato(m.cantidad()), true), 7));
+        historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Detalle", Movimiento::referencia, false), 13));
+        historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo u.",
+                m -> m.costoUnitario() == null ? "—" : Dinero.formato(m.costoUnitario()), true), 6.5));
+        historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Quién", Movimiento::usuario, false), 7));
+
+        HBox busqueda = new HBox(buscar, soloBajo);
+        busqueda.getStyleClass().add("fila");
+        busqueda.setAlignment(Pos.CENTER_LEFT);
+        HBox acciones = new HBox(entrada, ajuste);
+        acciones.getStyleClass().add("fila");
+        tituloHistorial.getStyleClass().add("subtitulo");
+        HBox cabeceraHistorial = new HBox(tituloHistorial, todos);
+        cabeceraHistorial.getStyleClass().add("fila");
+        cabeceraHistorial.setAlignment(Pos.CENTER_LEFT);
+        VBox.setVgrow(productos, Priority.ALWAYS);
+        VBox.setVgrow(historial, Priority.ALWAYS);
+        getChildren().addAll(busqueda, productos, acciones, cabeceraHistorial, historial);
+        actualizarBotones();
+    }
+
+    @Override
+    public void alMostrar() {
+        recargarProductos();
+    }
+
+    @Override
+    public Node enfoqueInicial() {
+        return buscar;
+    }
+
+    @Override
+    public boolean atajo(KeyEvent e) {
+        if (e.isShortcutDown() && e.getCode() == KeyCode.E) {
+            entrada();
+            return true;
+        }
+        if (e.isShortcutDown() && e.getCode() == KeyCode.J) {
+            ajuste();
+            return true;
+        }
+        return false;
+    }
+
+    private void recargarProductos() {
+        Producto elegido = seleccionado();
+        intentar(() -> {
+            productos.getItems().setAll(Contenedor.productos().listar(
+                    new FiltroProductos(buscar.getText(), null, false, soloBajo.isSelected())));
+            boolean filtrando = !buscar.getText().isBlank() || soloBajo.isSelected();
+            Tablas.mensajeVacio(productos, filtrando
+                    ? (soloBajo.isSelected() && buscar.getText().isBlank()
+                            ? "Ningún producto está en su mínimo. Todo en orden."
+                            : "Ningún producto coincide. Prueba con otra búsqueda.")
+                    : "No hay productos activos. Dalos de alta en Productos.");
+            if (elegido != null) {
+                productos.getItems().stream().filter(p -> p.id() == elegido.id()).findFirst()
+                        .ifPresent(p -> productos.getSelectionModel().select(p));
+            }
+        });
+        actualizarBotones();
+        recargarHistorial();
+    }
+
+    private void recargarHistorial() {
+        Producto p = historialGeneral ? null : seleccionado();
+        tituloHistorial.setText(p == null ? "Últimos movimientos de todos los productos"
+                : "Movimientos de «" + p.nombre() + "»");
+        todos.setText(p == null && seleccionado() != null ? "Ver solo el elegido" : "Ver movimientos de todos");
+        todos.setDisable(seleccionado() == null);
+        intentar(() -> historial.getItems().setAll(Contenedor.inventario().historial(
+                p == null ? null : p.id(), RENGLONES_HISTORIAL)));
+    }
+
+    private Producto seleccionado() {
+        return productos.getSelectionModel().getSelectedItem();
+    }
+
+    private void irALista() {
+        if (!productos.getItems().isEmpty()) {
+            if (seleccionado() == null) {
+                productos.getSelectionModel().select(0);
+            }
+            productos.requestFocus();
+        }
+    }
+
+    private void actualizarBotones() {
+        entrada.setDisable(seleccionado() == null);
+        ajuste.setDisable(seleccionado() == null);
+    }
+
+    private void entrada() {
+        Producto p = seleccionado();
+        if (p == null) {
+            error("Elige en la lista el producto que llegó.");
+            return;
+        }
+        intentar(() -> panel.mostrar(new EntradaDialogo(p, Contenedor.inventario().proveedores()),
+                cambio -> terminar("Entrada registrada", p, cambio)));
+    }
+
+    private void ajuste() {
+        Producto p = seleccionado();
+        if (p == null) {
+            error("Elige en la lista el producto que vas a ajustar.");
+            return;
+        }
+        panel.mostrar(new AjusteDialogo(p), cambio -> terminar("Ajuste guardado", p, cambio));
+    }
+
+    private void terminar(String que, Producto p, CambioExistencia cambio) {
+        recargarProductos();
+        aviso(que + ": «" + p.nombre() + "» pasó de " + p.unidad().formato(cambio.antes())
+                + " a " + p.unidad().formato(cambio.despues()) + ".");
+    }
+
+    private static String fecha(String marca) {
+        try {
+            return LocalDateTime.parse(marca.replace(' ', 'T')).format(FECHA);
+        } catch (RuntimeException e) {
+            return marca;
+        }
+    }
+
+    private static String tipo(TipoMovimiento tipo) {
+        return switch (tipo) {
+            case VENTA -> "Venta";
+            case DEVOLUCION -> "Devolución";
+            case ENTRADA -> "Entrada";
+            case AJUSTE -> "Ajuste";
+        };
+    }
+}

@@ -1,0 +1,166 @@
+package com.pos.modulos.administrador.secciones;
+
+import com.pos.app.Contenedor;
+import com.pos.core.model.Inventario.Categoria;
+import com.pos.modulos.administrador.PanelJefe;
+import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.administrador.dialogos.CategoriaDialogo;
+import com.pos.modulos.comun.ConfirmacionDialogo;
+import com.pos.modulos.comun.Tablas;
+import java.util.HashMap;
+import java.util.Map;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.TableView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+
+/** Categorías: crear (Ctrl+N), renombrar (Enter o doble clic), desactivar o reactivar. */
+public class CategoriasSeccion extends VistaSeccion {
+
+    private final CheckBox desactivadas = new CheckBox("Ver desactivadas");
+    private final TableView<Categoria> tabla = Tablas.nueva(
+            "Aún no hay categorías. Crea la primera con «Nueva categoría» (por ejemplo: Lácteos, Botanas).");
+    private final Button renombrar = new Button("Renombrar  Enter");
+    private final Button estado = new Button("Desactivar");
+    private final Button nueva = new Button("Nueva categoría  Ctrl+N");
+    private final Map<Long, Integer> productos = new HashMap<>();
+
+    public CategoriasSeccion(PanelJefe panel) {
+        super(panel, Seccion.CATEGORIAS);
+        nueva.getStyleClass().add("primario");
+        nueva.setOnAction(e -> nueva());
+        renombrar.setOnAction(e -> renombrar());
+        estado.setOnAction(e -> cambiarEstado());
+        desactivadas.setOnAction(e -> recargar());
+
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Categoría", Categoria::nombre, false), 14));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Productos activos",
+                c -> Integer.toString(productos.getOrDefault(c.id(), 0)), true), 9.5));
+        tabla.getColumns().add(Tablas.anchoMinimo(
+                Tablas.columna("Estado", c -> c.activa() ? "Activa" : "Desactivada", false), 8));
+        VBox.setVgrow(tabla, Priority.ALWAYS);
+        tabla.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER) {
+                renombrar();
+                e.consume();
+            }
+        });
+        tabla.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && seleccionada() != null) {
+                renombrar();
+            }
+        });
+        tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarBotones());
+
+        HBox arriba = new HBox(nueva, desactivadas);
+        arriba.getStyleClass().add("fila");
+        arriba.setAlignment(Pos.CENTER_LEFT);
+        HBox acciones = new HBox(renombrar, estado);
+        acciones.getStyleClass().add("fila");
+        getChildren().addAll(arriba, tabla, acciones);
+        actualizarBotones();
+    }
+
+    @Override
+    public void alMostrar() {
+        recargar();
+    }
+
+    @Override
+    public Node enfoqueInicial() {
+        return tabla.getItems().isEmpty() ? nueva : tabla;
+    }
+
+    @Override
+    public boolean atajo(KeyEvent e) {
+        if (e.isShortcutDown() && e.getCode() == KeyCode.N) {
+            nueva();
+            return true;
+        }
+        return false;
+    }
+
+    private void recargar() {
+        Categoria elegida = seleccionada();
+        intentar(() -> {
+            var lista = Contenedor.categorias().listar(desactivadas.isSelected());
+            productos.clear();
+            for (Categoria c : lista) {
+                productos.put(c.id(), Contenedor.categorias().productosActivos(c.id()));
+            }
+            tabla.getItems().setAll(lista);
+            if (elegida != null) {
+                seleccionar(elegida.id());
+            } else if (!lista.isEmpty()) {
+                tabla.getSelectionModel().select(0);
+            }
+        });
+        actualizarBotones();
+    }
+
+    private void seleccionar(long id) {
+        tabla.getItems().stream().filter(c -> c.id() == id).findFirst()
+                .ifPresent(c -> tabla.getSelectionModel().select(c));
+    }
+
+    private Categoria seleccionada() {
+        return tabla.getSelectionModel().getSelectedItem();
+    }
+
+    private void actualizarBotones() {
+        Categoria c = seleccionada();
+        renombrar.setDisable(c == null);
+        estado.setDisable(c == null);
+        estado.setText(c != null && !c.activa() ? "Reactivar" : "Desactivar");
+    }
+
+    private void nueva() {
+        panel.mostrar(new CategoriaDialogo(null), c -> {
+            aviso("Se creó la categoría «" + c.nombre() + "».");
+            recargar();
+            seleccionar(c.id());
+        });
+    }
+
+    private void renombrar() {
+        Categoria c = seleccionada();
+        if (c == null) {
+            return;
+        }
+        panel.mostrar(new CategoriaDialogo(c), nuevaVersion -> {
+            aviso("La categoría ahora se llama «" + nuevaVersion.nombre() + "».");
+            recargar();
+        });
+    }
+
+    private void cambiarEstado() {
+        Categoria c = seleccionada();
+        if (c == null) {
+            return;
+        }
+        if (!c.activa()) {
+            if (intentar(() -> Contenedor.categorias().cambiarActiva(c.id(), true))) {
+                aviso("«" + c.nombre() + "» está activa otra vez.");
+            }
+            recargar();
+            return;
+        }
+        int conProductos = productos.getOrDefault(c.id(), 0);
+        panel.mostrar(new ConfirmacionDialogo("¿Desactivar «" + c.nombre() + "»?",
+                "Ya no se ofrecerá al dar de alta productos."
+                        + (conProductos == 0 ? "" : " Sus " + conProductos + " productos la conservan y se siguen vendiendo."),
+                "Desactivar"), ok -> {
+            if (intentar(() -> Contenedor.categorias().cambiarActiva(c.id(), false))) {
+                aviso("«" + c.nombre() + "» quedó desactivada.");
+            }
+            recargar();
+        });
+    }
+}

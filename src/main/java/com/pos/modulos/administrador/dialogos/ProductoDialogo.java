@@ -1,0 +1,210 @@
+package com.pos.modulos.administrador.dialogos;
+
+import com.pos.app.Contenedor;
+import com.pos.core.model.Inventario.Categoria;
+import com.pos.core.model.Inventario.DatosProducto;
+import com.pos.core.model.Inventario.Proveedor;
+import com.pos.core.model.Producto;
+import com.pos.core.model.Unidad;
+import com.pos.core.service.ValidacionException;
+import com.pos.core.util.Controles;
+import com.pos.core.util.Dinero;
+import com.pos.modulos.administrador.dialogos.Campos.CampoInvalido;
+import com.pos.modulos.comun.Elegible;
+import com.pos.modulos.comun.Dialogo;
+import java.util.List;
+import java.util.Objects;
+import javafx.scene.Node;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+
+/**
+ * Alta o edición de un producto. La existencia no se edita aquí: al dar de alta se captura la
+ * existencia inicial (entra como movimiento ENTRADA); después cambia desde Inventario.
+ */
+public class ProductoDialogo extends Dialogo<Producto> {
+
+    private final Producto actual;
+    private final TextField codigo = new TextField();
+    private final TextField nombre = new TextField();
+    private final ComboBox<Elegible> categoria = new ComboBox<>();
+    private final ComboBox<Elegible> proveedor = new ComboBox<>();
+    private final ToggleGroup unidad = new ToggleGroup();
+    private final ToggleButton pieza = new ToggleButton("Pieza");
+    private final ToggleButton kilo = new ToggleButton("Kilo (granel)");
+    private final TextField precio = new TextField();
+    private final TextField costo = new TextField();
+    private final Label margen = new Label();
+    private final TextField minimo = new TextField();
+    private final TextField inicial = new TextField();
+    private final CheckBox alcohol = new CheckBox("Es bebida alcohólica (Caja no la vende fuera del horario permitido)");
+
+    /**
+     * @param actual       null para dar de alta
+     * @param unidadFija   el producto ya tiene movimientos: su unidad no se puede cambiar
+     */
+    public ProductoDialogo(Producto actual, List<Categoria> categorias, List<Proveedor> proveedores, boolean unidadFija) {
+        super(actual == null ? "Nuevo producto" : "Editar producto");
+        this.actual = actual;
+        tarjeta.getStyleClass().add("dialogo-ancho");
+
+        codigo.setPromptText("Escanéalo o escríbelo; vacío si no tiene");
+        nombre.setPromptText("Por ejemplo: Leche entera 1 L");
+        precio.setPromptText("Por ejemplo 29.50");
+        costo.setPromptText("A cuánto lo compras (opcional)");
+
+        llenar(categoria, "Sin categoría", categorias.stream().map(c -> new Elegible(c.id(), c.nombre())).toList(),
+                actual == null ? null : actual.categoriaId());
+        llenar(proveedor, "Sin proveedor", proveedores.stream().map(p -> new Elegible(p.id(), p.nombre())).toList(),
+                actual == null ? null : actual.proveedorId());
+
+        pieza.setUserData(Unidad.PIEZA);
+        kilo.setUserData(Unidad.KG);
+        pieza.getStyleClass().add("chip");
+        kilo.getStyleClass().add("chip");
+        pieza.setToggleGroup(unidad);
+        kilo.setToggleGroup(unidad);
+        Controles.evitarDeseleccion(unidad);
+        unidad.selectToggle(actual != null && actual.unidad() == Unidad.KG ? kilo : pieza);
+        Label ayudaUnidad = new Label(unidadFija
+                ? "Ya tiene movimientos de inventario: la unidad no se puede cambiar."
+                : "Revísala bien: después del primer movimiento ya no se puede cambiar.");
+        pieza.setDisable(unidadFija);
+        kilo.setDisable(unidadFija);
+        unidad.selectedToggleProperty().addListener((o, a, n) -> actualizarEjemplos());
+
+        if (actual != null) {
+            codigo.setText(Objects.requireNonNullElse(actual.codigoBarras(), ""));
+            nombre.setText(actual.nombre());
+            precio.setText(Campos.montoParaEditar(actual.precioCentavos()));
+            costo.setText(actual.costoCentavos() == 0 ? "" : Campos.montoParaEditar(actual.costoCentavos()));
+            minimo.setText(actual.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(actual.unidad(), actual.stockMinimo()));
+            alcohol.setSelected(actual.esAlcohol());
+        }
+        precio.textProperty().addListener((o, a, n) -> actualizarMargen());
+        costo.textProperty().addListener((o, a, n) -> actualizarMargen());
+        actualizarMargen();
+        actualizarEjemplos();
+        margen.setWrapText(true);
+
+        // El lector de códigos manda Enter al final: en el código, Enter pasa al nombre (no guarda a medias)
+        codigo.setOnAction(e -> nombre.requestFocus());
+        for (TextField campo : List.of(nombre, precio, costo, minimo, inicial)) {
+            campo.setOnAction(e -> guardar());
+        }
+
+        HBox chips = new HBox(pieza, kilo);
+        chips.getStyleClass().add("fila");
+        GridPane rejilla = new GridPane();
+        rejilla.getStyleClass().add("rejilla-formulario");
+        for (int i = 0; i < 2; i++) {
+            ColumnConstraints col = new ColumnConstraints();
+            col.setPercentWidth(50);
+            col.setHgrow(Priority.ALWAYS);
+            rejilla.getColumnConstraints().add(col);
+        }
+        rejilla.add(Campos.campo("Código de barras", codigo), 0, 0);
+        rejilla.add(Campos.campo("Nombre", nombre), 1, 0);
+        rejilla.add(Campos.campo("Categoría", categoria), 0, 1);
+        rejilla.add(Campos.campo("Proveedor", proveedor, proveedores.isEmpty()
+                ? new Label("Los proveedores se dan de alta en su sección (próximamente).") : null), 1, 1);
+        rejilla.add(Campos.campo("Se vende por", chips, ayudaUnidad), 0, 2, 2, 1);
+        rejilla.add(Campos.campo("Precio de venta", precio), 0, 3);
+        rejilla.add(Campos.campo("Costo", costo), 1, 3);
+        rejilla.add(margen, 0, 4, 2, 1);
+        rejilla.add(Campos.campo("Stock mínimo (avisa para resurtir)", minimo), 0, 5);
+        if (actual == null) {
+            rejilla.add(Campos.campo("Existencia inicial", inicial,
+                    new Label("Lo que tienes hoy en tienda. Después se cambia desde Inventario.")), 1, 5);
+        } else {
+            Label existencia = new Label(actual.unidad().formato(actual.existencia()));
+            existencia.getStyleClass().add("cifra");
+            rejilla.add(Campos.campo("Existencia", existencia, new Label("Se cambia desde Inventario.")), 1, 5);
+        }
+        rejilla.add(alcohol, 0, 6, 2, 1);
+        cuerpo.getChildren().add(rejilla);
+
+        botonCancelar();
+        boton("Guardar  Enter", true, this::guardar);
+    }
+
+    private static void llenar(ComboBox<Elegible> combo, String ninguna, List<Elegible> opciones, Long elegido) {
+        combo.getItems().add(new Elegible(null, ninguna));
+        combo.getItems().addAll(opciones);
+        combo.setMaxWidth(Double.MAX_VALUE);
+        combo.getSelectionModel().select(0);
+        if (elegido != null) {
+            combo.getItems().stream().filter(e -> elegido.equals(e.id())).findFirst()
+                    .ifPresentOrElse(e -> combo.getSelectionModel().select(e), () -> {
+                        // Su categoría o proveedor se desactivó: se conserva (el servicio lo permite) y se nota
+                        Elegible conservado = new Elegible(elegido, "(desactivado, se conserva)");
+                        combo.getItems().add(1, conservado);
+                        combo.getSelectionModel().select(conservado);
+                    });
+        }
+    }
+
+    private Unidad unidadElegida() {
+        return (Unidad) unidad.getSelectedToggle().getUserData();
+    }
+
+    private void actualizarEjemplos() {
+        minimo.setPromptText(Campos.ejemploCantidad(unidadElegida()));
+        inicial.setPromptText(Campos.ejemploCantidad(unidadElegida()));
+    }
+
+    /** Ganancia por unidad mientras se escribe; avisa si se vende por debajo del costo. */
+    private void actualizarMargen() {
+        margen.getStyleClass().setAll("label", "texto-suave");
+        try {
+            long p = Dinero.aCentavos(precio.getText());
+            long c = costo.getText().isBlank() ? 0 : Dinero.aCentavos(costo.getText());
+            if (c == 0 || p == 0) {
+                margen.setText("Con el costo se calcula la ganancia por unidad.");
+            } else if (c > p) {
+                margen.getStyleClass().setAll("label", "mensaje-error");
+                margen.setText("Se vende por debajo del costo: pierdes " + Dinero.formato(c - p) + " por unidad.");
+            } else {
+                margen.setText("Ganancia por unidad: " + Dinero.formato(p - c) + " (" + (p - c) * 100 / p + " % del precio).");
+            }
+        } catch (IllegalArgumentException e) {
+            margen.setText("Con el costo se calcula la ganancia por unidad.");
+        }
+    }
+
+    private void guardar() {
+        try {
+            limpiarError();
+            Unidad u = unidadElegida();
+            long precioCentavos = Campos.leerMonto(precio, "el precio de venta", null);
+            long costoCentavos = Campos.leerMonto(costo, "el costo", 0L);
+            long minimoMilesimas = Campos.leerCantidad(minimo, u, "el stock mínimo");
+            long inicialMilesimas = actual == null ? Campos.leerCantidad(inicial, u, "la existencia inicial") : 0;
+            DatosProducto datos = new DatosProducto(codigo.getText(), nombre.getText(),
+                    categoria.getValue().id(), proveedor.getValue().id(), u, precioCentavos, costoCentavos,
+                    minimoMilesimas, alcohol.isSelected());
+            aceptar(actual == null
+                    ? Contenedor.productos().crear(datos, inicialMilesimas)
+                    : Contenedor.productos().editar(actual.id(), datos));
+        } catch (CampoInvalido e) {
+            error(e.getMessage());
+            e.campo.requestFocus();
+            e.campo.selectAll();
+        } catch (ValidacionException e) {
+            error(e.getMessage());
+        }
+    }
+
+    @Override
+    protected Node enfoqueInicial() {
+        return actual == null ? codigo : nombre;
+    }
+}
