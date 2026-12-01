@@ -86,6 +86,8 @@ public abstract class Dialogo<T> {
         botones.getStyleClass().add("dialogo-botones");
         mensaje.getStyleClass().add("mensaje-error");
         mensaje.setWrapText(true);
+        // Nunca se recorta: si falta alto, cede el cuerpo desplazable, no el mensaje
+        mensaje.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
         Controles.mostrarMensaje(mensaje, null);
         tarjeta.getStyleClass().add("dialogo");
         // Contenido largo (p. ej. una devolución con muchos productos): se desplaza; título y botones siempre visibles

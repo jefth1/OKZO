@@ -137,9 +137,8 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
             e.campo.selectAll();
         } catch (InventarioDesactualizadoException e) {
             // El producto cambió (p. ej. de unidad): se muestra al día y se conserva lo capturado
-            String aviso = e.getMessage();
-            intentar(() -> mostrarProducto(Contenedor.productos().buscar(producto.id())));
-            error(aviso + " Vuelve a escribir la cantidad y el costo.");
+            mostrarProducto(e.producto()); // tal como lo comparó el servicio
+            error(e.getMessage() + " Vuelve a escribir la cantidad y el costo.");
             cantidad.requestFocus();
         } catch (ValidacionException e) {
             error(e.getMessage());

@@ -393,11 +393,16 @@ class JefeCatalogoTest {
         InventarioDesactualizadoException e = assertThrows(InventarioDesactualizadoException.class,
                 () -> caja.inventario.ajustar(caja.leche.id(), Unidad.PIEZA, MotivoAjuste.CONTEO, 20 * PIEZA, vista, ""));
         assertTrue(e.getMessage().contains("de 20 a 18"), e.getMessage());
+        assertEquals(18 * PIEZA, e.referencia().existencia(), "Trae la referencia que comparó");
         assertEquals(18 * PIEZA, caja.existencia(caja.leche), "No se guardó");
-        // Revisado: el jefe confirma con la referencia nueva a la vista
-        caja.inventario.ajustar(caja.leche.id(), Unidad.PIEZA, MotivoAjuste.CONTEO, 17 * PIEZA,
+        // Otra venta llega DESPUÉS del aviso: reintentar con la referencia del aviso la detecta también
+        vender(caja.leche, 1);
+        assertThrows(InventarioDesactualizadoException.class, () -> caja.inventario.ajustar(caja.leche.id(),
+                Unidad.PIEZA, MotivoAjuste.CONTEO, 20 * PIEZA, e.referencia(), ""));
+        // Revisado: el jefe confirma con la referencia al día
+        caja.inventario.ajustar(caja.leche.id(), Unidad.PIEZA, MotivoAjuste.CONTEO, 16 * PIEZA,
                 caja.inventario.referencia(caja.leche.id()), "");
-        assertEquals(17 * PIEZA, caja.existencia(caja.leche));
+        assertEquals(16 * PIEZA, caja.existencia(caja.leche));
     }
 
     @Test

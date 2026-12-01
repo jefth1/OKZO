@@ -52,6 +52,9 @@ public class ProductoDialogo extends Dialogo<Producto> {
     private final TextField minimo = new TextField();
     private final TextField inicial = new TextField();
     private final Label ayudaUnidad = new Label();
+    private final Label etiquetaPrecio = new Label();
+    private final Label etiquetaCosto = new Label();
+    private final Label etiquetaMinimo = new Label();
     private final CheckBox alcohol = new CheckBox("Es bebida alcohólica (Caja no la vende fuera del horario permitido)");
 
     /**
@@ -122,10 +125,10 @@ public class ProductoDialogo extends Dialogo<Producto> {
                 ? new Label("Los proveedores se dan de alta en su sección (próximamente).") : null), 1, 1);
         rejilla.add(Campos.campo("Se vende por", chips, ayudaUnidad), 0, 2, 2, 1);
         ayudaUnidad.setWrapText(true);
-        rejilla.add(Campos.campo("Precio de venta", precio), 0, 3);
-        rejilla.add(Campos.campo("Costo", costo), 1, 3);
+        rejilla.add(conEtiqueta(etiquetaPrecio, precio), 0, 3);
+        rejilla.add(conEtiqueta(etiquetaCosto, costo), 1, 3);
         rejilla.add(margen, 0, 4, 2, 1);
-        rejilla.add(Campos.campo("Stock mínimo (avisa para resurtir)", minimo), 0, 5);
+        rejilla.add(conEtiqueta(etiquetaMinimo, minimo), 0, 5);
         if (actual == null) {
             rejilla.add(Campos.campo("Existencia inicial", inicial,
                     new Label("Lo que tienes hoy en tienda. Después se cambia desde Inventario.")), 1, 5);
@@ -170,9 +173,22 @@ public class ProductoDialogo extends Dialogo<Producto> {
         return (Unidad) unidad.getSelectedToggle().getUserData();
     }
 
+    /** Ejemplos y rótulos con la unidad elegida: el precio, el costo y el mínimo se leen en ella. */
     private void actualizarEjemplos() {
+        boolean kg = unidadElegida() == Unidad.KG;
         minimo.setPromptText(Campos.ejemploCantidad(unidadElegida()));
         inicial.setPromptText(Campos.ejemploCantidad(unidadElegida()));
+        etiquetaPrecio.setText("Precio de venta por " + (kg ? "kilo" : "pieza"));
+        etiquetaCosto.setText("Costo por " + (kg ? "kilo" : "pieza"));
+        etiquetaMinimo.setText("Stock mínimo en " + (kg ? "kilos" : "piezas") + " (avisa para resurtir)");
+    }
+
+    /** Un campo con su rótulo (que cambia con la unidad). */
+    private static javafx.scene.layout.VBox conEtiqueta(Label etiqueta, TextField campo) {
+        javafx.scene.layout.VBox caja = Campos.campo("", campo);
+        caja.getChildren().set(0, etiqueta);
+        etiqueta.setLabelFor(campo);
+        return caja;
     }
 
     /** Ganancia por unidad mientras se escribe; avisa si se vende por debajo del costo. */
@@ -215,11 +231,12 @@ public class ProductoDialogo extends Dialogo<Producto> {
         } catch (ProductoService.ProductoDesactualizadoException e) {
             // Con la MISMA versión que comparó el servicio: lo que el jefe no tocó se pone al día; lo que
             // cambió en ambas ventanas conserva su captura y se le pide revisarlo
+            recargarOpciones();
             List<String> ambos = ponerAlDia(e.vigente());
             original = e.vigente();
             error(e.getMessage() + (ambos.isEmpty()
                     ? " El formulario ya muestra esos cambios; guarda otra vez para aplicar los tuyos."
-                    : " Cambiaste también " + String.join(", ", ambos) + ": revisa tu captura y guarda otra vez."));
+                    : " Revisa " + String.join(", ", ambos) + " y guarda otra vez."));
             try {
                 fijarUnidad(Contenedor.productos().unidadFija(actual.id()));
             } catch (ValidacionException noExiste) {
@@ -230,22 +247,46 @@ public class ProductoDialogo extends Dialogo<Producto> {
         }
     }
 
+    /** Vuelve a leer las categorías y proveedores (otra ventana pudo crear uno), conservando lo elegido. */
+    private void recargarOpciones() {
+        try {
+            Long cat = categoria.getValue() == null ? null : categoria.getValue().id();
+            Long prov = proveedor.getValue() == null ? null : proveedor.getValue().id();
+            List<Elegible> cats = Contenedor.categorias().listar(false).stream()
+                    .map(c -> new Elegible(c.id(), c.nombre())).toList();
+            List<Elegible> provs = Contenedor.productos().proveedores().stream()
+                    .map(p -> new Elegible(p.id(), p.nombre())).toList();
+            categoria.getItems().clear();
+            llenar(categoria, "Sin categoría", cats, cat);
+            proveedor.getItems().clear();
+            llenar(proveedor, "Sin proveedor", provs, prov);
+        } catch (ValidacionException e) {
+            // Si no se pudieron leer, elegir() agrega la opción que haga falta
+        }
+    }
+
     /**
      * Pone el formulario al día con {@code vigente}: cada campo que el jefe dejó como estaba en
-     * {@link #original} toma el valor nuevo. Devuelve los campos que cambiaron en ambas ventanas.
+     * {@link #original} toma el valor nuevo (se compara por valor: "29.5" es lo mismo que "29.50").
+     * Devuelve los campos que hay que revisar: los que cambiaron en ambas ventanas y, si otra ventana
+     * cambió la unidad, el precio, el costo o el mínimo que el jefe capturó en la unidad anterior.
      */
     private List<String> ponerAlDia(DatosProducto vigente) {
-        List<String> ambos = new java.util.ArrayList<>();
+        java.util.Set<String> ambos = new java.util.LinkedHashSet<>();
+        java.util.function.BiPredicate<String, String> mismoTexto =
+                (a, b) -> a.trim().replaceAll("\\s+", " ").equals(b.trim().replaceAll("\\s+", " "));
+        java.util.function.BiPredicate<String, String> mismoMonto = ProductoDialogo::mismoMonto;
         sincronizar(codigo, Objects.requireNonNullElse(original.codigoBarras(), ""),
-                Objects.requireNonNullElse(vigente.codigoBarras(), ""), "el código", ambos);
-        sincronizar(nombre, original.nombre(), vigente.nombre(), "el nombre", ambos);
-        sincronizar(precio, Campos.montoParaEditar(original.precioCentavos()),
-                Campos.montoParaEditar(vigente.precioCentavos()), "el precio", ambos);
-        sincronizar(costo, original.costoCentavos() == 0 ? "" : Campos.montoParaEditar(original.costoCentavos()),
-                vigente.costoCentavos() == 0 ? "" : Campos.montoParaEditar(vigente.costoCentavos()), "el costo", ambos);
-        sincronizar(minimo, original.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(original.unidad(), original.stockMinimo()),
+                Objects.requireNonNullElse(vigente.codigoBarras(), ""), "el código", ambos, mismoTexto);
+        sincronizar(nombre, original.nombre(), vigente.nombre(), "el nombre", ambos, mismoTexto);
+        boolean precioPropio = sincronizar(precio, Campos.montoParaEditar(original.precioCentavos()),
+                Campos.montoParaEditar(vigente.precioCentavos()), "el precio", ambos, mismoMonto);
+        boolean costoPropio = sincronizar(costo, original.costoCentavos() == 0 ? "" : Campos.montoParaEditar(original.costoCentavos()),
+                vigente.costoCentavos() == 0 ? "" : Campos.montoParaEditar(vigente.costoCentavos()), "el costo", ambos, mismoMonto);
+        java.util.function.BiPredicate<String, String> mismaCantidad = (a, b) -> mismaCantidad(a, b, original.unidad());
+        boolean minimoPropio = sincronizar(minimo, original.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(original.unidad(), original.stockMinimo()),
                 vigente.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(vigente.unidad(), vigente.stockMinimo()),
-                "el stock mínimo", ambos);
+                "el stock mínimo", ambos, mismaCantidad);
         if (!Objects.equals(original.categoriaId(), vigente.categoriaId())) {
             if (Objects.equals(categoria.getValue().id(), original.categoriaId())) {
                 elegir(categoria, vigente.categoriaId());
@@ -263,6 +304,20 @@ public class ProductoDialogo extends Dialogo<Producto> {
         if (original.unidad() != vigente.unidad()) {
             if (unidadElegida() == original.unidad()) {
                 unidad.selectToggle(vigente.unidad() == Unidad.KG ? kilo : pieza);
+                // Lo que el jefe capturó estaba pensado en la unidad anterior: hay que revisarlo
+                String ahora = vigente.unidad() == Unidad.KG ? "kilo" : "pieza";
+                if (precioPropio) {
+                    ambos.remove("el precio");
+                    ambos.add("el precio (ahora es por " + ahora + ")");
+                }
+                if (costoPropio) {
+                    ambos.remove("el costo");
+                    ambos.add("el costo (ahora es por " + ahora + ")");
+                }
+                if (minimoPropio) {
+                    ambos.remove("el stock mínimo");
+                    ambos.add("el stock mínimo (ahora en " + ahora + "s)");
+                }
             } else {
                 ambos.add("la unidad");
             }
@@ -274,23 +329,57 @@ public class ProductoDialogo extends Dialogo<Producto> {
                 ambos.add("la marca de alcohol");
             }
         }
-        return ambos;
+        return List.copyOf(ambos);
     }
 
-    private static void sincronizar(TextField campo, String antes, String ahora, String nombre, List<String> ambos) {
-        if (antes.equals(ahora)) {
-            return;
+    /**
+     * Un campo de texto frente al cambio de otra ventana.
+     *
+     * @return true si el jefe lo había cambiado respecto de {@code antes}
+     */
+    private static boolean sincronizar(TextField campo, String antes, String ahora, String nombre,
+                                       java.util.Set<String> ambos, java.util.function.BiPredicate<String, String> igual) {
+        boolean propio = !igual.test(campo.getText(), antes);
+        if (!igual.test(antes, ahora)) {
+            if (propio) {
+                ambos.add(nombre);
+            } else {
+                campo.setText(ahora);
+            }
         }
-        if (campo.getText().trim().equals(antes)) {
-            campo.setText(ahora);
-        } else {
-            ambos.add(nombre);
+        return propio;
+    }
+
+    private static boolean mismoMonto(String a, String b) {
+        if (a.isBlank() || b.isBlank()) {
+            return a.isBlank() && b.isBlank();
+        }
+        try {
+            return Dinero.aCentavos(a) == Dinero.aCentavos(b);
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 
+    private static boolean mismaCantidad(String a, String b, Unidad unidad) {
+        if (a.isBlank() || b.isBlank()) {
+            return a.isBlank() && b.isBlank();
+        }
+        try {
+            return unidad.leer(a) == unidad.leer(b);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /** Elige la opción con ese id; si no está (desactivada), la agrega para que el formulario la muestre. */
     private static void elegir(ComboBox<Elegible> combo, Long id) {
         combo.getItems().stream().filter(e -> Objects.equals(e.id(), id)).findFirst()
-                .ifPresent(e -> combo.getSelectionModel().select(e));
+                .ifPresentOrElse(e -> combo.getSelectionModel().select(e), () -> {
+                    Elegible conservado = new Elegible(id, "(desactivado, se conserva)");
+                    combo.getItems().add(1, conservado);
+                    combo.getSelectionModel().select(conservado);
+                });
     }
 
     @Override

@@ -180,7 +180,8 @@ public class ProductosSeccion extends VistaSeccion {
         }
         tabla.getItems().stream().filter(p -> p.id() == id).findFirst().ifPresent(p -> {
             tabla.getSelectionModel().select(p);
-            tabla.scrollTo(p);
+            // Después del acomodo: si no, el encabezado tapa parte del renglón
+            javafx.application.Platform.runLater(() -> tabla.scrollTo(p));
         });
     }
 

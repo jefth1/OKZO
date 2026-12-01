@@ -153,7 +153,7 @@ public class InventarioSeccion extends VistaSeccion {
         return false;
     }
 
-    /** @return true si la lista quedó al día */
+    /** @return true si la lista y el historial quedaron al día */
     private boolean recargarProductos() {
         Producto elegido = seleccionado();
         boolean bien = intentar(() -> {
@@ -169,27 +169,31 @@ public class InventarioSeccion extends VistaSeccion {
                 // Se vuelve a elegir y se lleva a la vista: el jefe sigue viendo el producto que movió
                 productos.getItems().stream().filter(p -> p.id() == elegido.id()).findFirst().ifPresent(p -> {
                     productos.getSelectionModel().select(p);
-                    productos.scrollTo(p);
+                    // Después del acomodo: si no, el encabezado tapa parte del renglón
+                    javafx.application.Platform.runLater(() -> productos.scrollTo(p));
                 });
             }
         });
         actualizarBotones();
-        recargarHistorial();
-        return bien;
+        return recargarHistorial() && bien;
     }
 
-    private void recargarHistorial() {
+    /** @return true si se cargó; si no, queda vacío (nunca los movimientos de otra consulta) */
+    private boolean recargarHistorial() {
         Producto p = historialGeneral ? null : seleccionado();
         tituloHistorial.setText(p == null ? "Últimos movimientos de todos los productos"
                 : "Movimientos de «" + p.nombre() + "»");
         todos.setText(p == null && seleccionado() != null ? "Ver solo el elegido" : "Ver movimientos de todos");
         todos.setDisable(seleccionado() == null);
-        intentar(() -> {
+        historial.getItems().clear();
+        hayMas = false;
+        boolean bien = intentar(() -> {
             List<Movimiento> pagina = Contenedor.inventario().historial(p == null ? null : p.id(), PAGINA_HISTORIAL, null);
             historial.getItems().setAll(pagina);
             hayMas = pagina.size() == PAGINA_HISTORIAL;
         });
         actualizarAlcance();
+        return bien;
     }
 
     private void cargarAnteriores() {

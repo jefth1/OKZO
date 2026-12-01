@@ -129,7 +129,7 @@ public class InventarioService {
                 // Puede dejar la existencia en negativo (la pantalla lo confirma antes): se registra lo que se perdió
                 ProductoService.validarCantidad(valor, p.unidad(), "La merma", false);
                 if (vista != null && vista.existencia() != p.existencia() && p.existencia() - valor < 0) {
-                    throw new InventarioDesactualizadoException("La existencia de «" + p.nombre() + "» cambió de "
+                    throw desactualizado(p, "La existencia de «" + p.nombre() + "» cambió de "
                             + p.unidad().formato(vista.existencia()) + " a " + p.unidad().formato(p.existencia())
                             + ": con esta merma quedaría en " + p.unidad().formato(p.existencia() - valor)
                             + ". Revisa la cantidad y confirma otra vez.");
@@ -140,7 +140,7 @@ public class InventarioService {
                 Long ultimo = productos.ultimoMovimientoId(p.id());
                 if (vista.existencia() != p.existencia() || !Objects.equals(vista.ultimoMovimientoId(), ultimo)) {
                     // Se compara también el último movimiento: una venta y una entrada iguales dejan el mismo saldo
-                    throw new InventarioDesactualizadoException("Mientras contabas hubo movimientos de «" + p.nombre()
+                    throw desactualizado(p, "Mientras contabas hubo movimientos de «" + p.nombre()
                             + "»" + (vista.existencia() == p.existencia()
                                     ? " (la existencia sigue en " + p.unidad().formato(p.existencia()) + ", pero hubo ventas o entradas)"
                                     : ": la existencia pasó de " + p.unidad().formato(vista.existencia()) + " a "
@@ -195,8 +195,27 @@ public class InventarioService {
     /** El producto cambió (unidad o existencia) desde que se abrió el diálogo: hay que revisar. */
     public static class InventarioDesactualizadoException extends ValidacionException {
 
-        public InventarioDesactualizadoException(String mensaje) {
+        private final transient Producto producto;
+        private final transient Referencia referencia;
+
+        /**
+         * @param producto   el producto tal como se comparó dentro de la transacción
+         * @param referencia su existencia y último movimiento en ese mismo momento: el diálogo se pone al
+         *                   día con ELLA (no con una lectura posterior), así que cualquier movimiento que
+         *                   llegue después se vuelve a detectar al reintentar
+         */
+        public InventarioDesactualizadoException(String mensaje, Producto producto, Referencia referencia) {
             super(mensaje);
+            this.producto = producto;
+            this.referencia = referencia;
+        }
+
+        public Producto producto() {
+            return producto;
+        }
+
+        public Referencia referencia() {
+            return referencia;
         }
     }
 
@@ -206,11 +225,17 @@ public class InventarioService {
     }
 
     /** La cantidad se escribió en la unidad que tenía el producto al abrir el diálogo: debe seguir siendo esa. */
-    private static void exigirUnidad(Producto p, Unidad capturada) {
+    private void exigirUnidad(Producto p, Unidad capturada) {
         if (capturada == null || p.unidad() != capturada) {
-            throw new InventarioDesactualizadoException("«" + p.nombre() + "» ahora se vende por "
+            throw desactualizado(p, "«" + p.nombre() + "» ahora se vende por "
                     + ProductoService.nombreUnidad(p.unidad()) + ": revisa la cantidad y guarda otra vez.");
         }
+    }
+
+    /** Aviso de "cambió mientras tanto" con el producto y la referencia tal como se compararon. */
+    private InventarioDesactualizadoException desactualizado(Producto p, String mensaje) {
+        return new InventarioDesactualizadoException(mensaje, p,
+                new Referencia(p.existencia(), productos.ultimoMovimientoId(p.id())));
     }
 
     private static String normalizarNota(String nota) {

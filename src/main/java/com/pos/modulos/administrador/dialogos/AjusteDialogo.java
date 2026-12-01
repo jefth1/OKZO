@@ -138,10 +138,10 @@ public class AjusteDialogo extends Dialogo<CambioExistencia> {
             e.campo.selectAll();
         } catch (InventarioDesactualizadoException e) {
             // Cambió la unidad o hubo movimientos: se muestra al día; el siguiente Enter confirma sobre lo nuevo
-            String aviso = e.getMessage();
-            intentar(() -> mostrar(Contenedor.productos().buscar(producto.id()),
-                    Contenedor.inventario().referencia(producto.id())));
-            error(aviso);
+            // Con el producto y la referencia que comparó el servicio (no con una lectura posterior): si llega
+            // otro movimiento antes de reintentar, se vuelve a detectar
+            mostrar(e.producto(), e.referencia());
+            error(e.getMessage());
             valor.requestFocus();
         } catch (ValidacionException e) {
             error(e.getMessage());

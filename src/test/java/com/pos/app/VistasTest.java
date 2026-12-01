@@ -610,6 +610,42 @@ class VistasTest {
             Contenedor.productos().editar(papas.id(), ahora, abierto);
         });
 
+        // 3c) Otra ventana crea una categoría, se la asigna y cambia la unidad mientras el jefe cambia el precio
+        long sinMovimientos = productoJefe("9706", "Semilla de girasol", null, com.pos.core.model.Unidad.PIEZA,
+                1500, 0, 0, 0, false);
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "9c3-producto-conflicto-unidad", raiz -> {
+            navegar(raiz, "Productos");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+            tabla.getSelectionModel().select(tabla.getItems().stream()
+                    .filter(pr -> pr.id() == sinMovimientos).findFirst().orElseThrow());
+            boton((Parent) raiz, "Editar").fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            Parent dialogo = (Parent) capas.getChildren().get(1);
+            // "La otra ventana"
+            long semillas = categoria("Semillas y granos");
+            var abierto = com.pos.core.model.Inventario.DatosProducto.de(Contenedor.productos().buscar(sinMovimientos));
+            Contenedor.productos().editar(sinMovimientos, abierto, new com.pos.core.model.Inventario.DatosProducto(
+                    abierto.codigoBarras(), abierto.nombre(), semillas, null, com.pos.core.model.Unidad.KG,
+                    9000, 0, 0, false));
+            TextField precio = campoConAyuda(dialogo, "Por ejemplo 29.50");
+            precio.setText("16.00");
+            precio.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(2, capas.getChildren().size(), "No se guardó: hay que revisar");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.ComboBox<com.pos.modulos.comun.Elegible> cat =
+                    (javafx.scene.control.ComboBox<com.pos.modulos.comun.Elegible>) dialogo.lookupAll(".combo-box").iterator().next();
+            assertEquals(semillas, cat.getValue().id(), "La categoría nueva se muestra");
+            assertTrue(((javafx.scene.control.ToggleButton) dialogo.lookupAll(".chip").stream()
+                    .filter(n -> ((javafx.scene.control.ToggleButton) n).getText().startsWith("Kilo")).findFirst()
+                    .orElseThrow()).isSelected(), "La unidad se puso al día");
+            String aviso = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
+            assertTrue(aviso.contains("el precio (ahora es por kilo)"), aviso);
+            assertEquals("16.00", precio.getText(), "Su captura se conserva para que la revise");
+        });
+
         // 4) Pestañas (Verano): Inventario, ajuste por merma con la cifra en que quedará
         Apariencia pestanas = Apariencia.PREDETERMINADA.conEstacion(Estacion.VERANO)
                 .conNavegacion(com.pos.core.tema.Opciones.Navegacion.PESTANAS);
