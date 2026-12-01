@@ -131,8 +131,12 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   la unidad vigente al agregar, al subir una cantidad y al cobrar (si cambió: "quítalo y vuelve a agregarlo").
 - **Edición concurrente:** `editar(id, original, datos)` compara los datos con los que se abrió el formulario contra
   lo guardado; si otra ventana cambió algo, no se guarda (`ProductoDesactualizadoException` dice qué cambió y trae
-  la versión que comparó). El formulario se pone al día con ESA versión en los campos que el jefe no tocó, conserva
-  los que sí capturó y pide revisar los que cambiaron en ambas ventanas.
+  la versión que comparó). El formulario recarga categorías y proveedores, se pone al día con ESA versión en los
+  campos que el jefe no tocó (comparando por valor), conserva los que sí capturó y pide revisar los que cambiaron en
+  ambas ventanas. Si la **unidad estuvo en juego** (la cambió la otra ventana o el jefe), precio, costo y mínimo
+  quedan **en duda** (marcados): ningún conflicto posterior los borra; se quitan si el jefe vuelve a escribirlos o
+  los confirma (primer Guardar los muestra en la unidad que se guardará; el segundo confirma). Los rótulos dicen la
+  unidad ("Precio de venta por kilo").
 - **Precio** mayor a $0.00 y hasta $100,000.00; costo de $0.00 a $100,000.00; cantidades hasta 999,999 unidades;
   piezas completas. El formulario muestra la ganancia por unidad y avisa si se vende bajo el costo.
 - **Bitácora:** ALTA_PRODUCTO, CAMBIO_PRECIO y CAMBIO_COSTO (anterior → nuevo; también el costo que cambia una

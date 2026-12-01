@@ -642,8 +642,60 @@ class VistasTest {
                     .filter(n -> ((javafx.scene.control.ToggleButton) n).getText().startsWith("Kilo")).findFirst()
                     .orElseThrow()).isSelected(), "La unidad se puso al día");
             String aviso = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
-            assertTrue(aviso.contains("el precio (ahora es por kilo)"), aviso);
+            assertTrue(aviso.contains("el precio (por kilo)"), aviso);
             assertEquals("16.00", precio.getText(), "Su captura se conserva para que la revise");
+            assertTrue(precio.getStyleClass().contains("campo-a-revisar"), "Queda marcado");
+
+            // Un SEGUNDO conflicto (otra ventana solo cambia el nombre) no borra el pendiente
+            var otra = com.pos.core.model.Inventario.DatosProducto.de(Contenedor.productos().buscar(sinMovimientos));
+            Contenedor.productos().editar(sinMovimientos, otra, new com.pos.core.model.Inventario.DatosProducto(
+                    otra.codigoBarras(), "Semilla de girasol tostada", otra.categoriaId(), null, otra.unidad(),
+                    otra.precioCentavos(), 0, 0, false));
+            // Primer Guardar: el precio sigue en duda; se muestra en la unidad que se guardará y no se guarda
+            precio.fireEvent(new javafx.event.ActionEvent());
+            String confirmacion = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
+            assertTrue(confirmacion.contains("por kilo: precio $16.00"), confirmacion);
+            assertEquals(2, capas.getChildren().size(), "Aún no guarda");
+            // Segundo Guardar: el jefe confirmó; el servicio detecta el segundo conflicto (solo el nombre)
+            precio.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(2, capas.getChildren().size(), "Segundo conflicto: hay que revisar");
+            assertEquals("Semilla de girasol tostada", campoConAyuda(dialogo, "Por ejemplo: Leche").getText(),
+                    "El nombre que el jefe no tocó se puso al día");
+            assertFalse(precio.getStyleClass().contains("campo-a-revisar"), "El precio ya se confirmó");
+            precio.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(1, capas.getChildren().size(), "Guardado");
+            var guardado = Contenedor.productos().buscar(sinMovimientos);
+            assertEquals(1600, guardado.precioCentavos());
+            assertEquals(com.pos.core.model.Unidad.KG, guardado.unidad());
+            assertEquals("Semilla de girasol tostada", guardado.nombre(), "El cambio de la otra ventana se conservó");
+        });
+
+        // 3d) El jefe cambia a kilo mientras otra ventana sube el precio por pieza: ese precio queda en duda
+        long avena = productoJefe("9707", "Avena", null, com.pos.core.model.Unidad.PIEZA, 1500, 0, 0, 0, false);
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "9c4-producto-conflicto-jefe-unidad", raiz -> {
+            navegar(raiz, "Productos");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+            tabla.getSelectionModel().select(tabla.getItems().stream().filter(pr -> pr.id() == avena).findFirst().orElseThrow());
+            boton((Parent) raiz, "Editar").fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            Parent dialogo = (Parent) capas.getChildren().get(1);
+            ((javafx.scene.control.ToggleButton) dialogo.lookupAll(".chip").stream()
+                    .filter(n -> ((javafx.scene.control.ToggleButton) n).getText().startsWith("Kilo")).findFirst()
+                    .orElseThrow()).fire();
+            var abierto = com.pos.core.model.Inventario.DatosProducto.de(Contenedor.productos().buscar(avena));
+            Contenedor.productos().editar(avena, abierto, new com.pos.core.model.Inventario.DatosProducto(
+                    abierto.codigoBarras(), abierto.nombre(), null, null, com.pos.core.model.Unidad.PIEZA, 1700, 0, 0, false));
+            TextField precio = campoConAyuda(dialogo, "Por ejemplo 29.50");
+            precio.fireEvent(new javafx.event.ActionEvent());
+            assertEquals("17.00", precio.getText(), "Tomó el precio de la otra ventana…");
+            assertTrue(precio.getStyleClass().contains("campo-a-revisar"), "…pero queda en duda: era por pieza");
+            precio.fireEvent(new javafx.event.ActionEvent());
+            String confirmacion = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
+            assertTrue(confirmacion.contains("por kilo: precio $17.00"), confirmacion);
+            assertEquals(2, capas.getChildren().size(), "No se guarda sin confirmar");
         });
 
         // 4) Pestañas (Verano): Inventario, ajuste por merma con la cifra en que quedará

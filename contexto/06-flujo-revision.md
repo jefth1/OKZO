@@ -24,6 +24,10 @@ Los revisores **solo leen**: no modifican archivos. Reportan a Opus.
    Si un desacuerdo con un revisor no se resuelve, se le pregunta al dueño.
 6. Sección aprobada → commit.
 
+**Mientras un revisor corre pruebas, Opus no corre Maven ni cambia archivos**: comparten `target/` y el árbol de
+trabajo, y un `mvn clean` simultáneo produce fallos falsos (`NoClassDefFoundError`). Los cambios esperan a que
+lleguen los reportes.
+
 Una sección sin interfaz (solo datos y servicios) la revisan Sonnet y Sol; Astra entra cuando hay pantallas.
 
 ## Formato obligatorio del reporte

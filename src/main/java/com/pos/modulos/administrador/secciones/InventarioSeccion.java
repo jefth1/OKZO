@@ -169,8 +169,9 @@ public class InventarioSeccion extends VistaSeccion {
                 // Se vuelve a elegir y se lleva a la vista: el jefe sigue viendo el producto que movió
                 productos.getItems().stream().filter(p -> p.id() == elegido.id()).findFirst().ifPresent(p -> {
                     productos.getSelectionModel().select(p);
-                    // Después del acomodo: si no, el encabezado tapa parte del renglón
-                    javafx.application.Platform.runLater(() -> productos.scrollTo(p));
+                    // Después del acomodo y con un renglón de margen arriba: el aviso que aparece después empuja la tabla, y
+                    // sin margen el encabezado taparía parte del renglón
+                    javafx.application.Platform.runLater(() -> productos.scrollTo(Math.max(0, productos.getItems().indexOf(p) - 1)));
                 });
             }
         });
@@ -187,11 +188,16 @@ public class InventarioSeccion extends VistaSeccion {
         todos.setDisable(seleccionado() == null);
         historial.getItems().clear();
         hayMas = false;
+        Tablas.mensajeVacio(historial, "Sin movimientos todavía.");
         boolean bien = intentar(() -> {
             List<Movimiento> pagina = Contenedor.inventario().historial(p == null ? null : p.id(), PAGINA_HISTORIAL, null);
             historial.getItems().setAll(pagina);
             hayMas = pagina.size() == PAGINA_HISTORIAL;
         });
+        if (!bien) {
+            // Que la tabla vacía no parezca "no hay movimientos"
+            Tablas.mensajeVacio(historial, "No se pudo cargar el historial. Vuelve a elegir el producto para reintentar.");
+        }
         actualizarAlcance();
         return bien;
     }

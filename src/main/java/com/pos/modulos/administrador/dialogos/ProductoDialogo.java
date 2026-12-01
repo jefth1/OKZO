@@ -39,6 +39,16 @@ public class ProductoDialogo extends Dialogo<Producto> {
      * lo guardado: si otra ventana lo cambió, no se pisa su cambio.
      */
     private DatosProducto original;
+    /**
+     * Precio, costo o mínimo que quedaron en duda porque la unidad estuvo en juego en un conflicto.
+     * Ningún conflicto posterior los borra: solo se quitan si el jefe vuelve a escribir el campo o los
+     * confirma (primer Guardar: los muestra en la unidad que se guardará; segundo: confirma).
+     */
+    private final java.util.Set<TextField> porRevisar = new java.util.LinkedHashSet<>();
+    /** ¿Ya se le mostraron los pendientes para confirmar? (Se reinicia con cada conflicto.) */
+    private boolean revisionMostrada;
+    /** Mientras el propio formulario cambia un campo (no cuenta como captura del jefe). */
+    private boolean sincronizando;
     private final TextField codigo = new TextField();
     private final TextField nombre = new TextField();
     private final ComboBox<Elegible> categoria = new ComboBox<>();
@@ -98,6 +108,14 @@ public class ProductoDialogo extends Dialogo<Producto> {
         }
         precio.textProperty().addListener((o, a, n) -> actualizarMargen());
         costo.textProperty().addListener((o, a, n) -> actualizarMargen());
+        // Si el jefe vuelve a escribir un valor en duda, ya lo revisó
+        for (TextField campo : List.of(precio, costo, minimo)) {
+            campo.textProperty().addListener((o, a, n) -> {
+                if (!sincronizando && porRevisar.remove(campo)) {
+                    campo.getStyleClass().remove("campo-a-revisar");
+                }
+            });
+        }
         actualizarMargen();
         actualizarEjemplos();
         margen.setWrapText(true);
@@ -214,6 +232,20 @@ public class ProductoDialogo extends Dialogo<Producto> {
         try {
             limpiarError();
             Unidad u = unidadElegida();
+            if (!porRevisar.isEmpty()) {
+                if (!revisionMostrada) {
+                    // Confirmación explícita, con los valores en la unidad que se va a guardar
+                    revisionMostrada = true;
+                    error("Confirma que estos valores son por " + (u == Unidad.KG ? "kilo" : "pieza") + ": "
+                            + String.join(", ", porRevisar.stream().map(this::describir).toList())
+                            + ". Si están bien, presiona Guardar otra vez; si no, corrígelos.");
+                    porRevisar.iterator().next().requestFocus();
+                    return;
+                }
+                porRevisar.forEach(c -> c.getStyleClass().remove("campo-a-revisar"));
+                porRevisar.clear();
+                revisionMostrada = false;
+            }
             long precioCentavos = Campos.leerMonto(precio, "el precio de venta", null);
             long costoCentavos = Campos.leerMonto(costo, "el costo", 0L);
             long minimoMilesimas = Campos.leerCantidad(minimo, u, "el stock mínimo");
@@ -232,11 +264,23 @@ public class ProductoDialogo extends Dialogo<Producto> {
             // Con la MISMA versión que comparó el servicio: lo que el jefe no tocó se pone al día; lo que
             // cambió en ambas ventanas conserva su captura y se le pide revisarlo
             recargarOpciones();
-            List<String> ambos = ponerAlDia(e.vigente());
+            sincronizando = true;
+            List<String> ambos;
+            try {
+                ambos = new java.util.ArrayList<>(ponerAlDia(e.vigente()));
+            } finally {
+                sincronizando = false;
+            }
             original = e.vigente();
+            revisionMostrada = false;
+            // Lo que sigue en duda por la unidad (de este conflicto o de uno anterior) se vuelve a pedir
+            String unidadAGuardar = unidadElegida() == Unidad.KG ? "kilo" : "pieza";
+            for (TextField c : porRevisar) {
+                ambos.add(nombreDe(c) + " (por " + unidadAGuardar + ")");
+            }
             error(e.getMessage() + (ambos.isEmpty()
                     ? " El formulario ya muestra esos cambios; guarda otra vez para aplicar los tuyos."
-                    : " Revisa " + String.join(", ", ambos) + " y guarda otra vez."));
+                    : " Revisa " + String.join(", ", new java.util.LinkedHashSet<>(ambos)) + " y guarda otra vez."));
             try {
                 fijarUnidad(Contenedor.productos().unidadFija(actual.id()));
             } catch (ValidacionException noExiste) {
@@ -279,12 +323,12 @@ public class ProductoDialogo extends Dialogo<Producto> {
         sincronizar(codigo, Objects.requireNonNullElse(original.codigoBarras(), ""),
                 Objects.requireNonNullElse(vigente.codigoBarras(), ""), "el código", ambos, mismoTexto);
         sincronizar(nombre, original.nombre(), vigente.nombre(), "el nombre", ambos, mismoTexto);
-        boolean precioPropio = sincronizar(precio, Campos.montoParaEditar(original.precioCentavos()),
+        sincronizar(precio, Campos.montoParaEditar(original.precioCentavos()),
                 Campos.montoParaEditar(vigente.precioCentavos()), "el precio", ambos, mismoMonto);
-        boolean costoPropio = sincronizar(costo, original.costoCentavos() == 0 ? "" : Campos.montoParaEditar(original.costoCentavos()),
+        sincronizar(costo, original.costoCentavos() == 0 ? "" : Campos.montoParaEditar(original.costoCentavos()),
                 vigente.costoCentavos() == 0 ? "" : Campos.montoParaEditar(vigente.costoCentavos()), "el costo", ambos, mismoMonto);
         java.util.function.BiPredicate<String, String> mismaCantidad = (a, b) -> mismaCantidad(a, b, original.unidad());
-        boolean minimoPropio = sincronizar(minimo, original.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(original.unidad(), original.stockMinimo()),
+        sincronizar(minimo, original.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(original.unidad(), original.stockMinimo()),
                 vigente.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(vigente.unidad(), vigente.stockMinimo()),
                 "el stock mínimo", ambos, mismaCantidad);
         if (!Objects.equals(original.categoriaId(), vigente.categoriaId())) {
@@ -304,23 +348,25 @@ public class ProductoDialogo extends Dialogo<Producto> {
         if (original.unidad() != vigente.unidad()) {
             if (unidadElegida() == original.unidad()) {
                 unidad.selectToggle(vigente.unidad() == Unidad.KG ? kilo : pieza);
-                // Lo que el jefe capturó estaba pensado en la unidad anterior: hay que revisarlo
-                String ahora = vigente.unidad() == Unidad.KG ? "kilo" : "pieza";
-                if (precioPropio) {
-                    ambos.remove("el precio");
-                    ambos.add("el precio (ahora es por " + ahora + ")");
-                }
-                if (costoPropio) {
-                    ambos.remove("el costo");
-                    ambos.add("el costo (ahora es por " + ahora + ")");
-                }
-                if (minimoPropio) {
-                    ambos.remove("el stock mínimo");
-                    ambos.add("el stock mínimo (ahora en " + ahora + "s)");
-                }
             } else {
                 ambos.add("la unidad");
             }
+        }
+        // Si la unidad estuvo en juego (la cambió la otra ventana o la está cambiando el jefe), precio,
+        // costo y mínimo pudieron venir de una versión con otra unidad: quedan en duda hasta revisarlos
+        boolean unidadEnJuego = original.unidad() != vigente.unidad() || unidadElegida() != vigente.unidad();
+        if (unidadEnJuego) {
+            for (TextField c : List.of(precio, costo, minimo)) {
+                if (!c.getText().isBlank()) {
+                    porRevisar.add(c);
+                    if (!c.getStyleClass().contains("campo-a-revisar")) {
+                        c.getStyleClass().add("campo-a-revisar");
+                    }
+                }
+            }
+            ambos.remove("el precio");
+            ambos.remove("el costo");
+            ambos.remove("el stock mínimo");
         }
         if (original.esAlcohol() != vigente.esAlcohol()) {
             if (alcohol.isSelected() == original.esAlcohol()) {
@@ -330,6 +376,16 @@ public class ProductoDialogo extends Dialogo<Producto> {
             }
         }
         return List.copyOf(ambos);
+    }
+
+    private String nombreDe(TextField c) {
+        return c == precio ? "el precio" : c == costo ? "el costo" : "el stock mínimo";
+    }
+
+    /** "precio $16.00" para la confirmación de valores en duda. */
+    private String describir(TextField c) {
+        String valor = c.getText().trim();
+        return (c == precio ? "precio $" : c == costo ? "costo $" : "stock mínimo ") + valor;
     }
 
     /**
