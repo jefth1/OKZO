@@ -112,10 +112,6 @@ public class DevolucionDialogo extends Dialogo<String> {
             error("Primero busca la venta por su folio.");
             return;
         }
-        if (!excluidos.isEmpty()) {
-            confirmarExclusion();
-            return;
-        }
         Map<Long, Long> elegidas = new LinkedHashMap<>();
         for (Map.Entry<LineaVendida, TextField> e : cantidades.entrySet()) {
             String texto = e.getValue().getText().trim();
@@ -140,6 +136,11 @@ public class DevolucionDialogo extends Dialogo<String> {
             if (cantidad > 0) {
                 elegidas.put(linea.lineaId(), cantidad);
             }
+        }
+        // Lo que queda ya es válido: ahora sí se pregunta por lo que otra ventana devolvió por completo
+        if (!excluidos.isEmpty()) {
+            confirmarExclusion();
+            return;
         }
         if (elegidas.isEmpty()) {
             error("Escribe cuánto se devuelve de al menos un producto.");
@@ -195,6 +196,7 @@ public class DevolucionDialogo extends Dialogo<String> {
         }
         mostrarLineas();
         TextField aCorregir = null;
+        LineaVendida lineaCorregir = null;
         for (Map.Entry<LineaVendida, TextField> e : cantidades.entrySet()) {
             String texto = escritas.get(e.getKey().lineaId());
             if (texto == null || texto.isBlank()) {
@@ -216,13 +218,18 @@ public class DevolucionDialogo extends Dialogo<String> {
             try {
                 if (aCorregir == null && e.getKey().unidad().leer(texto.trim()) > e.getKey().cantidadDisponible()) {
                     aCorregir = e.getValue();
+                    lineaCorregir = e.getKey();
                 }
             } catch (IllegalArgumentException ex) {
                 // formato inválido: lo señala la validación normal al volver a presionar Devolver
             }
         }
         if (aCorregir != null) {
-            senalar(aCorregir, motivo); // la exclusión (si la hay) se confirma al volver a presionar Devolver
+            // El aviso nombra el renglón enfocado (el motivo del servicio puede ser de otro renglón).
+            // La exclusión, si la hay, se confirma al volver a presionar Devolver.
+            senalar(aCorregir, "Otra ventana devolvió parte de esta venta. De " + lineaCorregir.nombre()
+                    + " ahora solo se pueden devolver "
+                    + lineaCorregir.unidad().formato(lineaCorregir.cantidadDisponible()) + ".");
         } else if (!excluidos.isEmpty()) {
             error(motivo);
             confirmarExclusion(); // visible y con el foco: el cajero decide antes de volver a pedir al jefe
