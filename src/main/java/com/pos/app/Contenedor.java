@@ -2,8 +2,10 @@ package com.pos.app;
 
 import com.pos.core.dao.AparienciaDAOSQLite;
 import com.pos.core.dao.BitacoraDAOSQLite;
+import com.pos.core.dao.CategoriaDAOSQLite;
 import com.pos.core.dao.DevolucionDAOSQLite;
 import com.pos.core.dao.ProductoDAOSQLite;
+import com.pos.core.dao.ProveedorDAOSQLite;
 import com.pos.core.dao.ReglaAlcoholDAOSQLite;
 import com.pos.core.dao.TurnoDAOSQLite;
 import com.pos.core.dao.VentaDAOSQLite;
@@ -14,6 +16,9 @@ import com.pos.core.db.Migraciones;
 import com.pos.core.service.AparienciaService;
 import com.pos.core.service.AuthService;
 import com.pos.core.service.CatalogoService;
+import com.pos.core.service.CategoriaService;
+import com.pos.core.service.InventarioService;
+import com.pos.core.service.ProductoService;
 import com.pos.core.service.ConfiguracionService;
 import com.pos.core.service.DevolucionService;
 import com.pos.core.service.ReglaAlcoholService;
@@ -38,6 +43,9 @@ public final class Contenedor {
     private static ConfiguracionService configuracion;
     private static CatalogoService catalogo;
     private static TurnoService turnos;
+    private static CategoriaService categorias;
+    private static ProductoService productos;
+    private static InventarioService inventario;
     private static VentaService ventas;
     private static DevolucionService devoluciones;
     private static ReglaAlcoholService alcohol;
@@ -68,6 +76,25 @@ public final class Contenedor {
         ventas = new VentaService(bd, productoDAO, ventaDAO, turnos, alcohol, permisos, bitacoraDAO, reloj);
         devoluciones = new DevolucionService(bd, ventaDAO, devolucionDAO, productoDAO, turnos, permisos,
                 bitacoraDAO, reloj);
+
+        // Jefe (Módulo 3)
+        CategoriaDAOSQLite categoriaDAO = new CategoriaDAOSQLite(bd);
+        ProveedorDAOSQLite proveedorDAO = new ProveedorDAOSQLite(bd);
+        categorias = new CategoriaService(bd, categoriaDAO, permisos);
+        productos = new ProductoService(bd, productoDAO, categoriaDAO, proveedorDAO, permisos, bitacoraDAO, reloj);
+        inventario = new InventarioService(bd, productoDAO, proveedorDAO, permisos, bitacoraDAO, reloj);
+    }
+
+    public static CategoriaService categorias() {
+        return requerir(categorias);
+    }
+
+    public static ProductoService productos() {
+        return requerir(productos);
+    }
+
+    public static InventarioService inventario() {
+        return requerir(inventario);
     }
 
     public static CatalogoService catalogo() {

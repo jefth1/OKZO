@@ -1,8 +1,10 @@
 package com.pos;
 
+import com.pos.core.dao.CategoriaDAOSQLite;
 import com.pos.core.dao.DevolucionDAOSQLite;
 import com.pos.core.dao.ProductoDAO;
 import com.pos.core.dao.ProductoDAOSQLite;
+import com.pos.core.dao.ProveedorDAOSQLite;
 import com.pos.core.dao.ReglaAlcoholDAOSQLite;
 import com.pos.core.dao.TurnoDAOSQLite;
 import com.pos.core.dao.VentaDAOSQLite;
@@ -12,6 +14,9 @@ import com.pos.core.model.Usuario;
 import com.pos.core.service.AuthService;
 import com.pos.core.service.AuthService.Autorizacion;
 import com.pos.core.service.CatalogoService;
+import com.pos.core.service.CategoriaService;
+import com.pos.core.service.InventarioService;
+import com.pos.core.service.ProductoService;
 import com.pos.core.service.DevolucionService;
 import com.pos.core.service.ReglaAlcoholService;
 import com.pos.core.service.TurnoService;
@@ -38,6 +43,10 @@ public final class CajaPrueba {
     public final TurnoService turnos;
     public final VentaService ventas;
     public final DevolucionService devoluciones;
+    // Jefe (Módulo 3)
+    public final CategoriaService categorias;
+    public final ProductoService productosJefe;
+    public final InventarioService inventario;
     public final Usuario ana;
     public final Usuario jefe;
     public final Producto leche;
@@ -57,6 +66,13 @@ public final class CajaPrueba {
         ventas = new VentaService(datos.bd, productos, ventaDAO, turnos, alcohol, datos.permisos, datos.bitacora, reloj);
         devoluciones = new DevolucionService(datos.bd, ventaDAO, devolucionDAO, productos, turnos, datos.permisos,
                 datos.bitacora, reloj);
+
+        CategoriaDAOSQLite categoriaDAO = new CategoriaDAOSQLite(datos.bd);
+        ProveedorDAOSQLite proveedorDAO = new ProveedorDAOSQLite(datos.bd);
+        categorias = new CategoriaService(datos.bd, categoriaDAO, datos.permisos);
+        productosJefe = new ProductoService(datos.bd, productos, categoriaDAO, proveedorDAO, datos.permisos,
+                datos.bitacora, reloj);
+        inventario = new InventarioService(datos.bd, productos, proveedorDAO, datos.permisos, datos.bitacora, reloj);
 
         ana = datos.cajero("Ana López", "4821");
         jefe = datos.jefe("Don Beto", CONTRASENA_JEFE);

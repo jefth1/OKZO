@@ -1,5 +1,8 @@
 package com.pos.core.dao;
 
+import com.pos.core.model.Inventario.DatosProducto;
+import com.pos.core.model.Inventario.FiltroProductos;
+import com.pos.core.model.Inventario.Movimiento;
 import com.pos.core.model.Producto;
 import java.util.List;
 import java.util.Optional;
@@ -30,6 +33,38 @@ public interface ProductoDAO {
      */
     void moverExistencia(long productoId, long delta, TipoMovimiento tipo, String referencia, int usuarioId,
                          String fecha);
+
+    /**
+     * Igual que {@link #moverExistencia(long, long, TipoMovimiento, String, int, String)}, guardando además
+     * el costo unitario y el proveedor (entradas de mercancía). Ambos pueden ser null.
+     */
+    void moverExistencia(long productoId, long delta, TipoMovimiento tipo, String referencia, int usuarioId,
+                         String fecha, Long costoUnitarioCentavos, Long proveedorId);
+
+    // ---------- Administración (jefe) ----------
+
+    /** Producto con ese código, activo o no (el código es único en todo el catálogo). */
+    Optional<Producto> buscarPorCodigoCualquiera(String codigoBarras);
+
+    /** Productos según el filtro del jefe, por nombre. */
+    List<Producto> listar(FiltroProductos filtro);
+
+    /** Cambia los datos capturables; la existencia y el estado activo no se tocan aquí. */
+    void actualizar(long id, DatosProducto datos);
+
+    void cambiarActivo(long id, boolean activo);
+
+    /** Último costo de compra (se actualiza con cada entrada que trae costo). */
+    void cambiarCosto(long id, long costoCentavos);
+
+    /** ¿Tiene algún movimiento de inventario? (Después del primero ya no se cambia su unidad.) */
+    boolean tieneMovimientos(long id);
+
+    /** Historial del más reciente al más antiguo; de un producto o de todos ({@code productoId} null). */
+    List<Movimiento> movimientos(Long productoId, int limite);
+
+    /** Activos con mínimo definido y existencia en el mínimo o por debajo, primero los más urgentes. */
+    List<Producto> stockBajo();
 
     enum TipoMovimiento { VENTA, DEVOLUCION, ENTRADA, AJUSTE }
 }

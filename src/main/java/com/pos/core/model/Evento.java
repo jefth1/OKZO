@@ -10,5 +10,11 @@ public enum Evento {
     CORTE_CAJA,
     LINEA_QUITADA,
     VENTA_CANCELADA,
-    DEVOLUCION
+    DEVOLUCION,
+    // Jefe · catálogo e inventario (Módulo 3)
+    ALTA_PRODUCTO,
+    CAMBIO_PRECIO,
+    PRODUCTO_DESACTIVADO,
+    PRODUCTO_REACTIVADO,
+    AJUSTE_INVENTARIO
 }
