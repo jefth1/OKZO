@@ -169,9 +169,7 @@ public class InventarioSeccion extends VistaSeccion {
                 // Se vuelve a elegir y se lleva a la vista: el jefe sigue viendo el producto que movió
                 productos.getItems().stream().filter(p -> p.id() == elegido.id()).findFirst().ifPresent(p -> {
                     productos.getSelectionModel().select(p);
-                    // Después del acomodo y con un renglón de margen arriba: el aviso que aparece después empuja la tabla, y
-                    // sin margen el encabezado taparía parte del renglón
-                    javafx.application.Platform.runLater(() -> desplazarA(productos, p));
+                    javafx.application.Platform.runLater(() -> Tablas.desplazarA(productos, p));
                 });
             }
         });
@@ -226,18 +224,6 @@ public class InventarioSeccion extends VistaSeccion {
                 : (n == 1 ? "Es el único movimiento." : "Son todos: " + n + " movimientos."));
         anteriores.setVisible(hayMas);
         anteriores.setManaged(hayMas);
-    }
-
-    /**
-     * Lleva el renglón a la vista con un renglón de margen arriba, después de acomodar la pantalla (el aviso
-     * que aparece al guardar cambia el alto de la tabla).
-     */
-    static <T> void desplazarA(TableView<T> tabla, T renglon) {
-        if (tabla.getScene() != null) {
-            tabla.getScene().getRoot().applyCss();
-            tabla.getScene().getRoot().layout();
-        }
-        tabla.scrollTo(Math.max(0, tabla.getItems().indexOf(renglon) - 1));
     }
 
     private Producto seleccionado() {

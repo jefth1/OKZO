@@ -133,10 +133,13 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   lo guardado; si otra ventana cambió algo, no se guarda (`ProductoDesactualizadoException` dice qué cambió y trae
   la versión que comparó). El formulario recarga categorías y proveedores, se pone al día con ESA versión en los
   campos que el jefe no tocó (comparando por valor), conserva los que sí capturó y pide revisar los que cambiaron en
-  ambas ventanas. Si la **unidad estuvo en juego** (la cambió la otra ventana o el jefe), precio, costo y mínimo
-  quedan **en duda** (marcados): ningún conflicto posterior los borra; se quitan si el jefe vuelve a escribirlos o
-  los confirma (primer Guardar los muestra en la unidad que se guardará; el segundo confirma). Los rótulos dicen la
-  unidad ("Precio de venta por kilo").
+  ambas ventanas.
+- **Unidad de cada valor:** el formulario recuerda en qué unidad está pensado el precio, el costo y el mínimo (la del
+  producto al abrir, la elegida cuando el jefe lo escribe, la de la otra ventana si se adopta, la confirmada). Regla
+  única: al guardar, **todo valor pensado en otra unidad que la que se va a guardar se marca y se confirma
+  explícitamente** en esa unidad (primer Guardar lo muestra; el segundo confirma). Cambiar Pieza/Kilo invalida la
+  confirmación y actualiza el aviso al momento. Vale también sin conflictos (cambiar a kilo sin reescribir el precio).
+  Los rótulos dicen la unidad ("Precio de venta por kilo").
 - **Precio** mayor a $0.00 y hasta $100,000.00; costo de $0.00 a $100,000.00; cantidades hasta 999,999 unidades;
   piezas completas. El formulario muestra la ganancia por unidad y avisa si se vende bajo el costo.
 - **Bitácora:** ALTA_PRODUCTO, CAMBIO_PRECIO y CAMBIO_COSTO (anterior → nuevo; también el costo que cambia una

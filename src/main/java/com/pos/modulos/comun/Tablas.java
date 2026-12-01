@@ -61,6 +61,19 @@ public final class Tablas {
         return columna;
     }
 
+    /**
+     * Lleva el renglón a la vista con un renglón de margen arriba, después de acomodar la pantalla (un aviso
+     * que aparece al guardar cambia el alto de la tabla; sin margen el encabezado taparía parte del renglón).
+     * Llamar con {@code Platform.runLater}.
+     */
+    public static <T> void desplazarA(TableView<T> tabla, T renglon) {
+        if (tabla.getScene() != null) {
+            tabla.getScene().getRoot().applyCss();
+            tabla.getScene().getRoot().layout();
+        }
+        tabla.scrollTo(Math.max(0, tabla.getItems().indexOf(renglon) - 1));
+    }
+
     /** Cambia el mensaje de la tabla vacía (p. ej. "no hay coincidencias" en vez de "aún no hay"). */
     public static void mensajeVacio(TableView<?> tabla, String texto) {
         ((Label) tabla.getPlaceholder()).setText(texto);

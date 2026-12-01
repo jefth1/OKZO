@@ -662,6 +662,18 @@ class VistasTest {
             assertEquals("Semilla de girasol tostada", campoConAyuda(dialogo, "Por ejemplo: Leche").getText(),
                     "El nombre que el jefe no tocó se puso al día");
             assertFalse(precio.getStyleClass().contains("campo-a-revisar"), "El precio ya se confirmó");
+            // Si ahora elige Pieza, el precio confirmado por kilo vuelve a quedar en duda
+            elegirUnidad(dialogo, "Pieza");
+            assertTrue(precio.getStyleClass().contains("campo-a-revisar"));
+            precio.fireEvent(new javafx.event.ActionEvent());
+            String porPieza = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
+            assertTrue(porPieza.contains("por pieza: precio $16.00"), porPieza);
+            assertEquals(2, capas.getChildren().size(), "No se guarda sin confirmar");
+            assertEquals(com.pos.core.model.Unidad.KG, Contenedor.productos().buscar(sinMovimientos).unidad(),
+                    "El catálogo sigue intacto");
+            // De vuelta a Kilo: ya no hay nada en duda y se guarda
+            elegirUnidad(dialogo, "Kilo");
+            assertFalse(precio.getStyleClass().contains("campo-a-revisar"));
             precio.fireEvent(new javafx.event.ActionEvent());
             assertEquals(1, capas.getChildren().size(), "Guardado");
             var guardado = Contenedor.productos().buscar(sinMovimientos);
@@ -682,28 +694,30 @@ class VistasTest {
             javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
             capas.applyCss();
             Parent dialogo = (Parent) capas.getChildren().get(1);
-            ((javafx.scene.control.ToggleButton) dialogo.lookupAll(".chip").stream()
-                    .filter(n -> ((javafx.scene.control.ToggleButton) n).getText().startsWith("Kilo")).findFirst()
-                    .orElseThrow()).fire();
+            TextField precio = campoConAyuda(dialogo, "Por ejemplo 29.50");
+            elegirUnidad(dialogo, "Kilo");
+            // Cambió la unidad sin reescribir el precio: el aviso y la marca aparecen en el acto
+            assertTrue(precio.getStyleClass().contains("campo-a-revisar"), "El precio estaba pensado por pieza");
+            String alCambiar = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
+            assertTrue(alCambiar.contains("por kilo"), alCambiar);
             var abierto = com.pos.core.model.Inventario.DatosProducto.de(Contenedor.productos().buscar(avena));
             Contenedor.productos().editar(avena, abierto, new com.pos.core.model.Inventario.DatosProducto(
                     abierto.codigoBarras(), abierto.nombre(), null, null, com.pos.core.model.Unidad.PIEZA, 1700, 0, 0, false));
-            TextField precio = campoConAyuda(dialogo, "Por ejemplo 29.50");
-            precio.fireEvent(new javafx.event.ActionEvent());
-            assertEquals("17.00", precio.getText(), "Tomó el precio de la otra ventana…");
-            assertTrue(precio.getStyleClass().contains("campo-a-revisar"), "…pero queda en duda: era por pieza");
             precio.fireEvent(new javafx.event.ActionEvent());
             String confirmacion = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
-            assertTrue(confirmacion.contains("por kilo: precio $17.00"), confirmacion);
+            assertTrue(confirmacion.contains("por kilo: precio $15.00"), confirmacion);
             assertEquals(2, capas.getChildren().size(), "No se guarda sin confirmar");
-            // Si después del aviso vuelve a "Pieza", la confirmación se pide otra vez en la unidad nueva
-            ((javafx.scene.control.ToggleButton) dialogo.lookupAll(".chip").stream()
-                    .filter(n -> ((javafx.scene.control.ToggleButton) n).getText().startsWith("Pieza")).findFirst()
-                    .orElseThrow()).fire();
+            // Confirma $15.00 por kilo… pero la otra ventana ya cambió el precio (por pieza)
+            precio.fireEvent(new javafx.event.ActionEvent());
+            assertEquals("17.00", precio.getText(), "Tomó el precio de la otra ventana…");
+            assertTrue(precio.getStyleClass().contains("campo-a-revisar"), "…que está pensado por pieza");
             precio.fireEvent(new javafx.event.ActionEvent());
             String otraVez = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
-            assertTrue(otraVez.contains("por pieza: precio $17.00"), otraVez);
+            assertTrue(otraVez.contains("por kilo: precio $17.00"), otraVez);
             assertEquals(2, capas.getChildren().size(), "Tampoco se guarda");
+            // De vuelta a Pieza: $17.00 ya está pensado por pieza, nada en duda
+            elegirUnidad(dialogo, "Pieza");
+            assertFalse(precio.getStyleClass().contains("campo-a-revisar"));
             assertEquals(1700, Contenedor.productos().buscar(avena).precioCentavos(), "El catálogo sigue intacto");
             assertEquals(com.pos.core.model.Unidad.PIEZA, Contenedor.productos().buscar(avena).unidad());
         });
@@ -789,6 +803,12 @@ class VistasTest {
                 .filter(b -> seccion.equals(b.getText())).findFirst().orElseThrow().fire();
         raiz.applyCss();
         raiz.layout();
+    }
+
+    private static void elegirUnidad(Parent dialogo, String empiezaCon) {
+        ((javafx.scene.control.ToggleButton) dialogo.lookupAll(".chip").stream()
+                .filter(n -> ((javafx.scene.control.ToggleButton) n).getText().startsWith(empiezaCon)).findFirst()
+                .orElseThrow()).fire();
     }
 
     private static TextField campoConAyuda(Parent dentro, String empiezaCon) {

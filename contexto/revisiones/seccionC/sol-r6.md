@@ -1,0 +1,18 @@
+VEREDICTO: CAMBIOS
+
+## Hallazgos
+
+1. [ALTA] [ProductoDialogo.java:252](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/administrador/dialogos/ProductoDialogo.java:252) — El segundo Guardar borra los campos pendientes antes de que el servicio acepte la edición. En el paso 3c, ese Guardar confirma $16.00 por kilo, pero el servicio detecta un segundo conflicto porque otra ventana cambió el nombre. El formulario sigue abierto y la propia prueba comprueba que el precio perdió su marca. Si el jefe elige Pieza en ese punto, el selector ya no tiene campos pendientes que invalidar y el siguiente Guardar puede aplicar $16.00 por pieza sin mostrar otra confirmación. [VistasTest.java:649](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/test/java/com/pos/app/VistasTest.java:649), [ProductoDialogo.java:99](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/administrador/dialogos/ProductoDialogo.java:99), [ProductoService.java:128](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/ProductoService.java:128).  
+   Por qué importa: Caja toma el precio y la unidad vigentes al agregar el producto. La edición puede dejar un precio por pieza que el jefe solo confirmó por kilo. [VentaService.java:81](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:81).  
+   Sugerencia: Conservar qué valores se confirmaron y en qué unidad hasta que se guarde la edición. Tras un rechazo, volver a marcar esos valores si cambia la unidad. Extender el paso 3c para elegir Pieza después del segundo conflicto y comprobar que el siguiente Guardar pide confirmación y deja intacto el catálogo.
+
+## Choques con el resto del proyecto
+
+La edición puede aplicar un precio en una unidad distinta de la que mostró la confirmación, en contra de la regla de edición concurrente. [05-modulos.md:136](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/contexto/05-modulos.md:136).
+
+## Lo que está bien
+
+- El cambio de unidad **antes del segundo Guardar** sí invalida el aviso. El paso 3d comprueba que se vuelve a mostrar el precio por pieza y que el catálogo sigue intacto. [ProductoDialogo.java:99](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/administrador/dialogos/ProductoDialogo.java:99), [VistasTest.java:699](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/test/java/com/pos/app/VistasTest.java:699).
+- El mensaje del historial fallido indica volver a abrir Inventario, acción que vuelve a consultar la lista y el historial. [InventarioSeccion.java:199](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/administrador/secciones/InventarioSeccion.java:199), [PanelAdministradorController.java:105](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/administrador/PanelAdministradorController.java:105), [InventarioSeccion.java:179](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/administrador/secciones/InventarioSeccion.java:179).
+
+Revisión estática del código y de las pruebas fuente, con las capturas adjuntas como referencia. Maven quedó sin ejecutar.
