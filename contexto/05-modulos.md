@@ -80,7 +80,14 @@
 - Devolución: las cantidades se validan contra lo disponible **antes** de pedir la contraseña del jefe, y el jefe ve
   productos, cantidades e importe (`DevolucionService.calcularReembolso`, sin escribir) antes de autorizar. El aviso
   al cajero nombra el folio y se borra al empezar la siguiente venta.
-- Apertura de caja: trae su propio "Cerrar sesión"; con cualquier diálogo abierto la barra superior se bloquea.
+- La devolución guarda solo si el importe recalculado en la transacción es **el mismo que vio el jefe**
+  (`devolver(folio, cantidades, importeRevisado, autorizacion)`); si cambió, no se guarda, la autorización no se
+  gasta y la pantalla recarga la venta (`ReembolsoDesactualizadoException`).
+- Apertura de caja: trae su propio "Cerrar sesión" (si la sesión no se puede cerrar, la apertura sigue abierta);
+  con cualquier diálogo abierto la barra superior se bloquea. Si otra ventana hizo el corte, el siguiente intento
+  de vender (`SinTurnoException`) ofrece la apertura ahí mismo y conserva el código escaneado.
+- Escaneo: el campo se vacía solo cuando el producto se agregó; ante un rechazo, el código queda para reintentar.
+- Cobro: el texto junto al monto dice qué hará Enter en ese momento (efectivo exacto, agregar a un método o finalizar).
 - Todo diálogo mide lo que su contenido (máximo 92 % de la pantalla) y desplaza la vista hasta el campo enfocado.
 - Al cerrar sesión, la venta en curso se pausa; si no se puede, la sesión no se cierra y se explica qué hacer.
 

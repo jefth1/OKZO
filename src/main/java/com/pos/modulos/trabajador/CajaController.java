@@ -14,6 +14,7 @@ import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
+import com.pos.core.service.TurnoService;
 import com.pos.modulos.trabajador.dialogos.AperturaDialogo;
 import com.pos.modulos.trabajador.dialogos.AutorizacionDialogo;
 import com.pos.modulos.trabajador.dialogos.BusquedaDialogo;
@@ -158,30 +159,37 @@ public class CajaController {
 
     private void escanear() {
         String codigo = campoCodigo.getText();
-        if (ticket.vacio()) {
-            aviso.setText(""); // empieza otra venta: el aviso anterior (cambio, devolución) ya no aplica
-        }
         intentar(() -> {
-            Producto p = Contenedor.catalogo().porCodigo(codigo);
-            campoCodigo.clear();
-            agregarOPedirPeso(p);
+            agregarOPedirPeso(Contenedor.catalogo().porCodigo(codigo));
+            campoCodigo.clear(); // solo si se agregó (o se pidió el peso): ante un rechazo, el código se queda
         });
         campoCodigo.selectAll(); // si hubo error, el código queda seleccionado para reintentar
     }
 
-    /** Pieza: se agrega 1. Granel: se pide el peso y se aplica con el diálogo abierto. */
+    /**
+     * Pieza: se agrega 1. Granel: se pide el peso y se aplica con el diálogo abierto.
+     *
+     * @throws ValidacionException si no se puede agregar (quien llama decide cómo avisar)
+     */
     private void agregarOPedirPeso(Producto p) {
         if (p.esGranel()) {
+            if (ticket.vacio()) {
+                Contenedor.turnos().exigirAbierto(); // sin turno no tiene caso pedir el peso
+            }
             mostrar(new CantidadDialogo(p.nombre(), Unidad.KG, p.precioCentavos(), 0, gramos -> agregarDirecto(p, gramos)),
                     gramos -> { });
         } else {
-            intentar(() -> agregarDirecto(p, Unidad.MIL));
+            agregarDirecto(p, Unidad.MIL);
         }
     }
 
     /** Agrega (puede lanzar ValidacionException), vuelve a pintar y resalta el renglón afectado. */
     private void agregarDirecto(Producto p, long cantidad) {
+        boolean empiezaVenta = ticket.vacio();
         int indice = Contenedor.ventas().agregar(ticket, p, cantidad);
+        if (empiezaVenta) {
+            aviso.setText(""); // primer renglón de otra venta: el aviso anterior (cambio, devolución) ya no aplica
+        }
         refrescar(); // primero la tabla con el renglón nuevo, después la selección (si no, JavaFX la ignora)
         seleccionar(indice);
     }
@@ -223,7 +231,7 @@ public class CajaController {
 
     @FXML
     private void buscar() {
-        mostrar(new BusquedaDialogo(), this::agregarOPedirPeso);
+        mostrar(new BusquedaDialogo(), p -> intentar(() -> agregarOPedirPeso(p)));
     }
 
     private void moverSeleccion(int paso) {
@@ -367,14 +375,25 @@ public class CajaController {
         }).alAviso(this::error).mostrar(capas, alAceptar);
     }
 
-    private void intentar(Runnable accion) {
+    /** @return true si la acción terminó sin errores */
+    private boolean intentar(Runnable accion) {
+        boolean bien = false;
         try {
             limpiarError();
             accion.run();
+            bien = true;
+        } catch (TurnoService.SinTurnoException e) {
+            error(e.getMessage());
+            // Otra ventana hizo el corte: si no hay venta en curso ni diálogo abierto, se ofrece abrir aquí
+            // mismo (el código capturado se conserva para reintentar)
+            if (ticket.vacio() && capas.getChildren().size() == 1) {
+                abrirCaja();
+            }
         } catch (ValidacionException e) {
             error(e.getMessage());
         }
         refrescar();
+        return bien;
     }
 
     private void error(String texto) {

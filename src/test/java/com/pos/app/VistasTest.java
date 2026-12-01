@@ -290,6 +290,25 @@ class VistasTest {
         Platform.runLater(() -> vvalue.complete(desplazableDevolucion.get().getVvalue()));
         double v = vvalue.get(5, TimeUnit.SECONDS);
         assertTrue(v > 0.5, "La vista siguió al foco hasta el último campo: vvalue=" + v);
+        var aperturaVista = new java.util.concurrent.atomic.AtomicReference<javafx.scene.control.ScrollPane>();
+        // 5) Otra ventana hace el corte con esta Caja vacía: el siguiente escaneo ofrece abrir aquí mismo
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8e-caja-turno-cerrado-fuera", raiz -> {
+            var resumen = Contenedor.turnos().resumen();
+            Contenedor.turnos().cerrar(resumen.turnoId(), resumen.esperadoCentavos(), resumen.esperadoCentavos());
+            escanear(raiz, "7501");
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            assertEquals(2, capas.getChildren().size(), "Se ofreció la apertura");
+            assertEquals("7501", ((TextField) raiz.lookup("#campoCodigo")).getText(), "El código se conserva");
+            aperturaVista.set((javafx.scene.control.ScrollPane) capas.getChildren().get(1).lookup(".scroll-pane"));
+        });
+        // Un diálogo corto se ve completo, sin desplazamiento (el texto con salto de línea no lo recorta)
+        CompletableFuture<Double> falta = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            var sp = aperturaVista.get();
+            falta.complete(sp.getContent().getLayoutBounds().getHeight() - sp.getViewportBounds().getHeight());
+        });
+        assertTrue(falta.get(5, TimeUnit.SECONDS) <= 1, "La apertura cabe sin desplazar");
     }
 
     private static void escanear(Parent raiz, String codigo) {

@@ -438,7 +438,8 @@
 }
 
 .teclas-caja {
-    -fx-spacing: 1.2em;
+    -fx-hgap: 1.2em;
+    -fx-vgap: 0.3em;
     -fx-padding: 0.5em 0.9em;
     -fx-background-color: -okzo-superficie;
     -fx-border-color: -okzo-linea;
@@ -488,6 +489,11 @@
 /* La marca "Alcohol" conserva su acento también en el renglón elegido (contraste verificado en ContrasteTest) */
 .table-row-cell:selected .etiqueta-alcohol {
     -fx-text-fill: -okzo-acento;
+}
+
+/* El relleno del nodo de texto también: la regla de selección pinta ".text" directamente */
+.table-row-cell:selected .etiqueta-alcohol .text {
+    -fx-fill: -okzo-acento;
 }
 
 .numero {

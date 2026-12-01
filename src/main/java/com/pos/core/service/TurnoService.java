@@ -56,7 +56,7 @@ public class TurnoService {
     public Turno exigirAbierto() {
         permisos.exigirUsuario();
         return turnos.abierto()
-                .orElseThrow(() -> new ValidacionException("Abre la caja para empezar a vender."));
+                .orElseThrow(SinTurnoException::new);
     }
 
     /** Abre la caja con el fondo inicial en efectivo. */
@@ -123,6 +123,14 @@ public class TurnoService {
     }
 
     /** Hubo movimientos entre que el cajero vio el corte y lo confirmó: debe revisarlo otra vez. */
+    /** No hay turno abierto (p. ej. otra ventana hizo el corte): la pantalla puede ofrecer la apertura. */
+    public static class SinTurnoException extends ValidacionException {
+
+        public SinTurnoException() {
+            super("Abre la caja para empezar a vender.");
+        }
+    }
+
     public static class CorteDesactualizadoException extends ValidacionException {
 
         public CorteDesactualizadoException() {

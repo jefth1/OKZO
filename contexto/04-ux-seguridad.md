@@ -5,6 +5,7 @@
    ↑↓ elegir renglón · F2 buscar · F3 cantidad o peso · F4 ventas del turno · Supr quitar línea · F6 pausar ·
    F7 reanudar · F8 cancelar · F9 devolución · F10 corte · F12 cobrar · Esc cerrar diálogo · Enter confirmar.
    Cada atajo tiene también su botón (para ratón o pantalla táctil).
+   La barra de atajos pasa a otra fila si falta ancho (nunca se abrevian).
    Con un diálogo abierto, el foco queda **confinado** a él (lo de abajo se deshabilita) y, al cerrarse un diálogo
    anidado, vuelve al de abajo. La apertura de caja no se cierra con Esc: su salida es su propio botón
    "Cerrar sesión" (la barra superior queda bloqueada con cualquier diálogo abierto).

@@ -92,12 +92,24 @@ public class DevolucionService {
     }
 
     /**
-     * Devuelve las cantidades indicadas de una venta.
+     * Devuelve las cantidades indicadas de una venta, siempre que el reembolso sea el que el jefe revisó.
      *
-     * @param cantidades línea de venta → cantidad a devolver (en milésimas, como en la venta)
+     * @param cantidades       línea de venta → cantidad a devolver (en milésimas, como en la venta)
+     * @param importeRevisado  lo que se le mostró al jefe ({@link #calcularReembolso}); si otra devolución
+     *                         lo cambió mientras tanto, no se guarda nada y la autorización no se gasta
      * @return total reembolsado en efectivo, en centavos
+     * @throws ReembolsoDesactualizadoException si el importe ya no coincide
      */
-    public long devolver(long folio, Map<Long, Long> cantidades, Autorizacion autorizacion) {
+    public long devolver(long folio, Map<Long, Long> cantidades, long importeRevisado, Autorizacion autorizacion) {
+        return aplicar(folio, cantidades, importeRevisado, autorizacion);
+    }
+
+    /** Sin comparar importe: solo para las pruebas de reglas del servicio (mismo paquete). */
+    long devolver(long folio, Map<Long, Long> cantidades, Autorizacion autorizacion) {
+        return aplicar(folio, cantidades, null, autorizacion);
+    }
+
+    private long aplicar(long folio, Map<Long, Long> cantidades, Long importeRevisado, Autorizacion autorizacion) {
         validarEntrada(cantidades);
         return bd.enTransaccion(c -> {
             Usuario usuario = permisos.exigirUsuario();
@@ -114,6 +126,9 @@ public class DevolucionService {
                 total += importe;
             }
 
+            if (importeRevisado != null && importeRevisado != total) {
+                throw new ReembolsoDesactualizadoException(total);
+            }
             // Todo validado: se confirma al jefe y se gasta la autorización justo antes de escribir
             permisos.exigirJefeActivo(autorizacion.jefe().id());
             Usuario jefe = autorizacion.consumir(Operacion.DEVOLUCION, reloj.instant());
@@ -129,6 +144,15 @@ public class DevolucionService {
                     "Folio " + folio + ": " + Dinero.formato(total) + " en efectivo");
             return total;
         });
+    }
+
+    /** El reembolso cambió desde que el jefe lo revisó (otra devolución de la misma venta): hay que revisar otra vez. */
+    public static class ReembolsoDesactualizadoException extends ValidacionException {
+
+        public ReembolsoDesactualizadoException(long actualCentavos) {
+            super("Otra devolución cambió esta venta: el reembolso ahora sería " + Dinero.formato(actualCentavos)
+                    + ". Revisa lo disponible y vuelve a pedir la autorización.");
+        }
     }
 
     /**

@@ -72,17 +72,19 @@ public final class Navegador {
         mostrar(usuario.esJefe() ? Vista.PANEL_ADMINISTRADOR : Vista.PANEL_TRABAJADOR);
     }
 
-    public static void cerrarSesion() {
+    /** @return true si la sesión se cerró; false si el panel lo impidió (la sesión sigue abierta) */
+    public static boolean cerrarSesion() {
         // Con la sesión aún abierta (pausar la venta exige usuario). La acción se conserva hasta que salga
         // bien: si falla (o lanza un error), la sesión sigue abierta y un nuevo intento la repite.
         if (antesDeSalir != null && !antesDeSalir.getAsBoolean()) {
-            return;
+            return false;
         }
         antesDeSalir = null;
         Sesion.cerrar();
         panelEnEspera = null;
         ventana.setFullScreen(false); // el login nunca queda atrapado en pantalla completa
         mostrar(Vista.LOGIN);
+        return true;
     }
 
     /**

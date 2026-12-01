@@ -62,9 +62,15 @@ public abstract class Dialogo<T> {
      * Cuando el foco entra a un campo del cuerpo (Tab, foco por código), la vista se desplaza hasta él:
      * nunca se captura una cantidad en un campo que no se ve.
      */
+    private final ChangeListener<Number> seguirAltura =
+            (o, antes, ahora) -> actualizarAlturaMaxima(ahora.doubleValue());
     private final ChangeListener<Node> seguirFoco = (o, antes, ahora) -> {
         if (ahora != null && dentroDelCuerpo(ahora)) {
-            Platform.runLater(() -> Controles.desplazarHasta(desplazable, ahora));
+            Platform.runLater(() -> {
+                if (!visibleEnLaVista(ahora)) {
+                    Controles.desplazarHasta(desplazable, ahora);
+                }
+            });
         }
     };
 
@@ -86,6 +92,9 @@ public abstract class Dialogo<T> {
         desplazable.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         desplazable.setMinViewportHeight(0);
         desplazable.setMinHeight(0); // si no, su mínimo calculado anula el límite de altura de la tarjeta
+        // El ScrollPane calcula su altura preferida sin ancho (los textos con salto de línea cuentan como una
+        // sola línea) y recortaría diálogos cortos. Se le da la altura real del contenido ya acomodado.
+        cuerpo.heightProperty().addListener((o, antes, ahora) -> desplazable.setPrefViewportHeight(ahora.doubleValue()));
         VBox.setVgrow(desplazable, Priority.SOMETIMES);
         tarjeta.getChildren().addAll(etiqueta, desplazable, mensaje, botones);
 
@@ -120,7 +129,7 @@ public abstract class Dialogo<T> {
         }
         // Nunca más alto que la pantalla: el cuerpo se desplaza solo si hace falta
         actualizarAlturaMaxima(capas.getHeight());
-        capas.heightProperty().addListener((o, antes, ahora) -> actualizarAlturaMaxima(ahora.doubleValue()));
+        capas.heightProperty().addListener(seguirAltura);
         capas.getChildren().add(capa);
         if (capas.getScene() != null) {
             capas.getScene().focusOwnerProperty().addListener(seguirFoco);
@@ -144,6 +153,15 @@ public abstract class Dialogo<T> {
     protected void cerrarConAviso(String texto) {
         cerrar();
         alAviso.accept(texto);
+    }
+
+    /** Si el nodo ya se ve completo, no se mueve la vista (el cajero no pierde de vista lo de arriba). */
+    private boolean visibleEnLaVista(Node nodo) {
+        var enCuerpo = cuerpo.sceneToLocal(nodo.localToScene(nodo.getBoundsInLocal()));
+        double alto = desplazable.getViewportBounds().getHeight();
+        double sobrante = Math.max(0, cuerpo.getLayoutBounds().getHeight() - alto);
+        double arriba = desplazable.getVvalue() * sobrante;
+        return enCuerpo.getMinY() >= arriba && enCuerpo.getMaxY() <= arriba + alto;
     }
 
     private boolean dentroDelCuerpo(Node nodo) {
@@ -184,6 +202,8 @@ public abstract class Dialogo<T> {
             if (capas.getScene() != null) {
                 capas.getScene().focusOwnerProperty().removeListener(seguirFoco);
             }
+            // Sin listeners en las capas, el diálogo cerrado (y lo que se escribió en él) se libera
+            capas.heightProperty().removeListener(seguirAltura);
             capas.getChildren().remove(capa);
             deshabilitados.forEach(n -> n.setDisable(false));
             deshabilitados.clear();

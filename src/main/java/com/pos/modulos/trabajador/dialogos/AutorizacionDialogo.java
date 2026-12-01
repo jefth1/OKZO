@@ -29,6 +29,8 @@ public class AutorizacionDialogo extends Dialogo<Autorizacion> {
         contrasena.setPromptText("Contraseña del jefe");
         contrasena.setOnAction(e -> autorizar());
         cuerpo.getChildren().addAll(que, ayuda, contrasena);
+        // En cualquier salida (autorizada, Esc, Cancelar) se borra lo escrito: nada queda en memoria
+        alCerrar(contrasena::clear);
         botonCancelar();
         boton("Autorizar  Enter", true, this::autorizar);
     }
@@ -36,7 +38,9 @@ public class AutorizacionDialogo extends Dialogo<Autorizacion> {
     private void autorizar() {
         try {
             limpiarError();
-            aceptar(Contenedor.auth().autorizarJefe(contrasena.getText(), operacion));
+            Autorizacion autorizacion = Contenedor.auth().autorizarJefe(contrasena.getText(), operacion);
+            contrasena.clear();
+            aceptar(autorizacion);
         } catch (ValidacionException e) {
             error(e.getMessage());
             contrasena.clear();

@@ -11,6 +11,7 @@
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.StackPane?>
@@ -70,7 +71,8 @@
                     </ScrollPane>
                 </right>
                 <bottom>
-                    <HBox styleClass="teclas-caja">
+                    <!-- FlowPane: si falta ancho (letra grande, monitor chico), los atajos pasan a otra fila -->
+                    <FlowPane styleClass="teclas-caja">
                         <Label text="↑↓ Elegir renglón"/>
                         <Label text="F2 Buscar"/>
                         <Label text="F3 Cantidad"/>
@@ -82,7 +84,7 @@
                         <Label text="F9 Devolución"/>
                         <Label text="F10 Corte"/>
                         <Label text="F12 Cobrar"/>
-                    </HBox>
+                    </FlowPane>
                 </bottom>
             </BorderPane>
         </StackPane>

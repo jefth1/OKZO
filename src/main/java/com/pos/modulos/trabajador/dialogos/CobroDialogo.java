@@ -49,6 +49,8 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
     private final Button finalizar;
     private final Button quitar;
     private final Button agregar;
+    /** Dice qué hará Enter en el estado actual (cambia con el método, el monto y los pagos). */
+    private final Label ayudaEnter = new Label();
 
     public CobroDialogo(Ticket ticket) {
         super("Cobrar");
@@ -70,13 +72,17 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         }
         Controles.evitarDeseleccion(metodos);
         metodos.selectToggle(metodos.getToggles().get(0));
-        metodos.selectedToggleProperty().addListener((o, a, n) -> prepararReferencia());
+        metodos.selectedToggleProperty().addListener((o, a, n) -> {
+            prepararReferencia();
+            actualizarAyuda();
+        });
 
         monto.setPromptText("Monto (vacío = lo que falta)");
         monto.setOnAction(e -> agregar(true));
         referencia.setOnAction(e -> agregar(true));
-        Label atajo = new Label("Enter con el monto vacío cobra todo en efectivo exacto.");
-        atajo.getStyleClass().add("texto-suave");
+        ayudaEnter.getStyleClass().add("texto-suave");
+        ayudaEnter.setWrapText(true);
+        monto.textProperty().addListener((o, a, n) -> actualizarAyuda());
         agregar = new Button("Agregar pago");
         agregar.setOnAction(e -> agregar(false)); // el botón solo agrega: el cajero revisa y luego finaliza
         HBox filaMonto = new HBox(monto, agregar);
@@ -118,7 +124,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         Label imprimir = new Label("Imprimir ticket: disponible cuando se conecte una impresora.");
         imprimir.getStyleClass().add("texto-suave");
 
-        cuerpo.getChildren().addAll(new Label("Total a cobrar"), totalEtiqueta, fila, filaMonto, atajo, referencia,
+        cuerpo.getChildren().addAll(new Label("Total a cobrar"), totalEtiqueta, fila, filaMonto, ayudaEnter, referencia,
                 lista, cifras, imprimir);
         quitar = boton("Quitar último pago", false, this::quitarUltimo);
         botonCancelar();
@@ -199,6 +205,23 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         quitar.setDisable(pagos.isEmpty());
         agregar.setDisable(estado.completo());
         finalizar.setText(estado.completo() ? "Finalizar venta  Enter" : "Finalizar venta");
+        actualizarAyuda();
+    }
+
+    /** Texto junto al monto con el resultado exacto de presionar Enter ahora (mismas reglas que {@link #agregar}). */
+    private void actualizarAyuda() {
+        EstadoCobro estado = VentaService.calcularCobro(total, pagos);
+        String metodo = metodo().etiqueta();
+        if (estado.completo()) {
+            ayudaEnter.setText("Enter finaliza la venta.");
+        } else if (pagos.isEmpty() && monto.getText().isBlank() && metodo() == MetodoPago.EFECTIVO) {
+            ayudaEnter.setText("Enter con el monto vacío cobra todo en efectivo exacto.");
+        } else if (monto.getText().isBlank()) {
+            ayudaEnter.setText("Enter agrega lo que falta (" + Dinero.formato(estado.restanteCentavos()) + ") a "
+                    + metodo + ".");
+        } else {
+            ayudaEnter.setText("Enter agrega el monto escrito a " + metodo + ".");
+        }
     }
 
     private void finalizar() {

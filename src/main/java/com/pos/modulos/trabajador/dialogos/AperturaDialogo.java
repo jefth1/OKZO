@@ -23,9 +23,12 @@ public class AperturaDialogo extends Dialogo<Turno> {
         fondo.setOnAction(e -> abrir());
         cuerpo.getChildren().addAll(ayuda, fondo);
         // Única salida además de abrir la caja (la barra superior queda bloqueada mientras tanto)
+        // Si la sesión no se puede cerrar (la venta en curso no se pudo pausar), la apertura sigue aquí
         boton("Cerrar sesión", false, () -> {
-            cerrar();
-            Navegador.cerrarSesion();
+            if (!Navegador.cerrarSesion()) {
+                error("No se pudo cerrar sesión: la venta en curso no se pudo guardar. "
+                        + "Abre la caja para cobrarla o cancelarla.");
+            }
         });
         boton("Abrir caja  Enter", true, this::abrir);
     }

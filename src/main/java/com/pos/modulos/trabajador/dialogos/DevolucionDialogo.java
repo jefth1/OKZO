@@ -1,6 +1,8 @@
 package com.pos.modulos.trabajador.dialogos;
 
 import com.pos.app.Contenedor;
+import com.pos.core.service.DevolucionService;
+import com.pos.core.service.ValidacionException;
 import com.pos.core.model.Caja.LineaVendida;
 import com.pos.core.model.Caja.VentaDetalle;
 import com.pos.core.service.AuthService.Autorizacion.Operacion;
@@ -136,8 +138,22 @@ public class DevolucionDialogo extends Dialogo<String> {
             }
             resumen.append("\nSe entregan ").append(Dinero.formato(importe)).append(" en efectivo.");
             new AutorizacionDialogo(Operacion.DEVOLUCION, resumen.toString())
-                    .mostrar(capas(), autorizacion -> intentar(() -> aceptar(avisoReembolso(folioVenta,
-                            Contenedor.devoluciones().devolver(folioVenta, elegidas, autorizacion)))));
+                    .mostrar(capas(), autorizacion -> {
+                        try {
+                            limpiarError();
+                            aceptar(avisoReembolso(folioVenta,
+                                    Contenedor.devoluciones().devolver(folioVenta, elegidas, importe, autorizacion)));
+                        } catch (DevolucionService.ReembolsoDesactualizadoException ex) {
+                            // Lo disponible cambió: se recarga la venta para que se capture sobre cifras al día
+                            intentar(() -> {
+                                venta = Contenedor.devoluciones().buscar(folioVenta);
+                                mostrarLineas();
+                            });
+                            error(ex.getMessage());
+                        } catch (ValidacionException ex) {
+                            error(ex.getMessage());
+                        }
+                    });
         });
     }
 

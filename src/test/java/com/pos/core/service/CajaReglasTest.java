@@ -489,6 +489,30 @@ class CajaReglasTest {
     }
 
     @Test
+    void elReembolsoRevisadoPorElJefeDebeCoincidirAlGuardar() {
+        Producto sal = caja.producto(null, "Sal a granel", Unidad.KG, 100, 10, false);
+        caja.ventas.agregar(ticket, sal, 13);
+        long folio = caja.ventas.cobrar(ticket, List.of(efectivo(1))).folio();
+        long linea = caja.devoluciones.buscar(folio).lineas().get(0).lineaId();
+        long revisado = caja.devoluciones.calcularReembolso(folio, Map.of(linea, 6L)); // 1 centavo
+        // Mientras el jefe revisaba, otra ventana devolvió 6 g: los mismos 6 g ahora reembolsan 0
+        caja.devoluciones.devolver(folio, Map.of(linea, 6L), caja.autorizar(Operacion.DEVOLUCION));
+        Autorizacion a = caja.autorizar(Operacion.DEVOLUCION);
+        assertThrows(DevolucionService.ReembolsoDesactualizadoException.class,
+                () -> caja.devoluciones.devolver(folio, Map.of(linea, 6L), revisado, a));
+        assertEquals(1, entero("SELECT COUNT(*) FROM devoluciones"), "No guardó la segunda");
+        // La autorización no se gastó: sirve con el importe actualizado
+        assertEquals(0, caja.devoluciones.devolver(folio, Map.of(linea, 6L), 0, a));
+    }
+
+    @Test
+    void sinTurnoSeAvisaConUnaExcepcionPropia() {
+        Producto galletas = caja.producto("9901", "Galletas", Unidad.PIEZA, 1500, 5, false);
+        caja.cerrarCaja(caja.turnos.resumen().esperadoCentavos());
+        assertThrows(TurnoService.SinTurnoException.class, () -> caja.ventas.agregar(ticket, galletas, Unidad.MIL));
+    }
+
+    @Test
     void cantidadesNulasSeRechazanSinErrorTecnico() {
         Map<Long, Long> conNulo = new java.util.HashMap<>();
         conNulo.put(1L, null);
