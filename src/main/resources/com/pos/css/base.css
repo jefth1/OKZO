@@ -390,3 +390,141 @@
 .densidad-tactil .button.tecla-pin {
     -fx-padding: 0.4em 0.2em;
 }
+
+/* =============================================================
+ * Caja (Módulo 2)
+ * ============================================================= */
+
+.caja-contenido {
+    -fx-padding: 0.9em;
+    -fx-spacing: 0.9em;
+}
+
+.campo-escaneo {
+    -fx-font-size: 1.2em;
+    -fx-border-color: -okzo-contorno;
+    -fx-border-width: 2;
+}
+
+.lateral-caja {
+    -fx-spacing: 0.6em;
+    -fx-min-width: 21em;
+    -fx-pref-width: 23em;
+}
+
+.total-grande {
+    -fx-font-size: 2.6em;
+    -fx-font-weight: 900;
+}
+
+.boton-grande {
+    -fx-font-size: 1.25em;
+    -fx-padding: 0.8em 1em;
+}
+
+.etiqueta-alcohol {
+    -fx-text-fill: -okzo-acento;
+    -fx-font-weight: bold;
+    -fx-font-size: 0.8em;
+}
+
+.estado-vacio {
+    -fx-text-fill: -okzo-texto-suave;
+    -fx-font-size: 1.1em;
+}
+
+.teclas-caja {
+    -fx-spacing: 1.2em;
+    -fx-padding: 0.5em 0.9em;
+    -fx-background-color: -okzo-superficie;
+    -fx-border-color: -okzo-linea;
+    -fx-border-width: 1 0 0 0;
+}
+
+.teclas-caja .label {
+    -fx-text-fill: -okzo-texto-suave;
+    -fx-font-size: 0.85em;
+}
+
+/* Tabla del ticket y listas: números alineados a la derecha */
+.table-view {
+    -fx-background-color: -okzo-superficie;
+    -fx-border-color: -okzo-linea;
+    -fx-background-radius: 0.8em;
+    -fx-border-radius: 0.8em;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: -okzo-superficie-2;
+    -fx-background-radius: 0.8em 0.8em 0 0;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: -okzo-texto-suave;
+    -fx-font-weight: bold;
+}
+
+.table-row-cell {
+    -fx-cell-size: 2.4em;
+}
+
+/* El renglón elegido se ve igual con o sin foco en la tabla (el foco vive en el escaneo) */
+.table-row-cell:selected,
+.table-view:focused .table-row-cell:selected {
+    -fx-background-color: -okzo-superficie-2;
+    -fx-table-cell-border-color: -okzo-contorno;
+}
+
+.table-row-cell:selected .text,
+.table-row-cell:selected .label {
+    -fx-fill: -okzo-texto;
+    -fx-text-fill: -okzo-texto;
+}
+
+.numero {
+    -fx-alignment: center-right;
+}
+
+/* Diálogos: capa que oscurece la pantalla y tarjeta al centro */
+.capa-oscura {
+    -fx-background-color: -okzo-texto;
+    -fx-opacity: 0.45;
+}
+
+.dialogo {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 1.2em;
+    -fx-border-color: -okzo-linea;
+    -fx-border-radius: 1.2em;
+    -fx-padding: 1.4em 1.6em;
+    -fx-spacing: 0.9em;
+    -fx-max-width: 34em;
+}
+
+.dialogo-ancho {
+    -fx-max-width: 52em;
+}
+
+.dialogo-titulo {
+    -fx-font-size: 1.45em;
+    -fx-font-weight: bold;
+}
+
+.dialogo-botones {
+    -fx-spacing: 0.6em;
+    -fx-alignment: center-right;
+}
+
+.cifra {
+    -fx-font-size: 1.15em;
+    -fx-font-weight: bold;
+}
+
+.cifra-grande {
+    -fx-font-size: 2em;
+    -fx-font-weight: 900;
+}
+
+.cambio {
+    -fx-text-fill: -okzo-exito;
+}

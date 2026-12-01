@@ -22,6 +22,13 @@ public final class Navegador {
     private static Scene escena;
     /** Panel que quedó atrás al abrir "Apariencia"; se restaura al salir del asistente. */
     private static Parent panelEnEspera;
+    /** Lo que el panel actual necesita hacer antes de cerrar sesión (p. ej. Caja pausa la venta en curso). */
+    private static Runnable antesDeSalir;
+
+    /** Registra la acción a ejecutar antes de cerrar sesión desde el panel actual. */
+    public static void alSalir(Runnable accion) {
+        antesDeSalir = accion;
+    }
 
     private Navegador() {
     }
@@ -57,10 +64,16 @@ public final class Navegador {
     public static void entrarAlPanel() {
         Usuario usuario = Sesion.usuario();
         GestorTema.aplicarPantalla(ventana, Sesion.apariencia().pantalla());
+        antesDeSalir = null; // el panel nuevo registra la suya al cargarse
         mostrar(usuario.esJefe() ? Vista.PANEL_ADMINISTRADOR : Vista.PANEL_TRABAJADOR);
     }
 
     public static void cerrarSesion() {
+        if (antesDeSalir != null) {
+            Runnable accion = antesDeSalir;
+            antesDeSalir = null;
+            accion.run(); // con la sesión aún abierta (p. ej. pausar la venta exige usuario)
+        }
         Sesion.cerrar();
         panelEnEspera = null;
         ventana.setFullScreen(false); // el login nunca queda atrapado en pantalla completa

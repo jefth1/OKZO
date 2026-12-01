@@ -1,0 +1,52 @@
+package com.pos.modulos.trabajador.dialogos;
+
+import com.pos.app.Contenedor;
+import com.pos.core.model.Caja.ResumenVenta;
+import com.pos.core.util.Dinero;
+import com.pos.modulos.comun.Dialogo;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+
+/** Ventas cobradas del turno: folio, hora, artículos, total y formas de pago. */
+public class VentasDelDiaDialogo extends Dialogo<Void> {
+
+    private final TableView<ResumenVenta> tabla = new TableView<>();
+
+    public VentasDelDiaDialogo() {
+        super("Ventas del turno");
+        tarjeta.getStyleClass().add("dialogo-ancho");
+        tabla.setPlaceholder(new Label("Todavía no hay ventas en este turno."));
+        tabla.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        tabla.getColumns().add(columna("Folio", v -> Long.toString(v.folio()), true));
+        tabla.getColumns().add(columna("Hora", v -> v.cobradaEn().substring(11, 16), false));
+        tabla.getColumns().add(columna("Artículos", ResumenVenta::articulos, false));
+        tabla.getColumns().add(columna("Total", v -> Dinero.formato(v.totalCentavos()), true));
+        tabla.getColumns().add(columna("Pago", ResumenVenta::metodos, false));
+        cuerpo.getChildren().add(tabla);
+        boton("Cerrar  Esc", true, this::cerrar);
+    }
+
+    private static TableColumn<ResumenVenta, String> columna(String titulo,
+            java.util.function.Function<ResumenVenta, String> valor, boolean numero) {
+        TableColumn<ResumenVenta, String> c = new TableColumn<>(titulo);
+        c.setCellValueFactory(d -> new SimpleStringProperty(valor.apply(d.getValue())));
+        c.setSortable(false);
+        if (numero) {
+            c.getStyleClass().add("numero");
+        }
+        return c;
+    }
+
+    @Override
+    protected void alAbrir() {
+        intentar(() -> tabla.getItems().setAll(Contenedor.ventas().ventasDelTurno()));
+    }
+
+    @Override
+    protected Node enfoqueInicial() {
+        return tabla;
+    }
+}

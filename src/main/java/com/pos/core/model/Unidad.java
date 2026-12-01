@@ -35,6 +35,21 @@ public enum Unidad {
                 : Dinero.importePorPeso(precioCentavos, cantidadMilesimas);
     }
 
+    /**
+     * Convierte lo que escribe el cajero a milésimas: pieza = entero ("3" → 3000);
+     * kg = hasta 3 decimales ("0.35" → 350, "1" → 1000).
+     *
+     * @throws IllegalArgumentException si el texto no es una cantidad válida para la unidad
+     */
+    public long leer(String texto) {
+        String limpio = texto == null ? "" : texto.trim();
+        String patron = this == PIEZA ? "\\d{1,6}" : "\\d{1,6}(\\.\\d{1,3})?|\\.\\d{1,3}";
+        if (!limpio.matches(patron)) {
+            throw new IllegalArgumentException("Cantidad inválida: " + texto);
+        }
+        return new BigDecimal(limpio).movePointRight(3).longValueExact();
+    }
+
     /** Texto para pantalla: "3" (piezas) o "0.350 kg". */
     public String formato(long cantidadMilesimas) {
         if (this == PIEZA) {

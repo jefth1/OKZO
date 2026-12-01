@@ -1,20 +1,80 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<!-- Panel de Caja. Por ahora solo confirma el acceso; se construye en el Módulo 2. -->
+<!--
+  Caja (Módulo 2). Teclado primero: el campo de escaneo siempre recupera el foco.
+  Los diálogos se muestran como capas sobre "capas" (ver modulos/comun/Dialogo).
+-->
 
+<?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
-<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1">
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.pos.modulos.trabajador.CajaController" fx:id="raiz">
     <top>
         <fx:include source="../comun/barra-superior.fxml"/>
     </top>
     <center>
-        <VBox styleClass="grupo" alignment="CENTER">
-            <Label text="Caja" styleClass="titulo"/>
-            <Label text="Aquí llega el Módulo 2: venta con lector, granel, pausas, cobro combinado y corte de caja."
-                   styleClass="texto-suave" wrapText="true"/>
-        </VBox>
+        <StackPane fx:id="capas">
+            <BorderPane>
+                <center>
+                    <VBox styleClass="caja-contenido">
+                        <HBox styleClass="fila">
+                            <TextField fx:id="campoCodigo" styleClass="campo-escaneo" HBox.hgrow="ALWAYS"
+                                       promptText="Escanea o escribe el código del producto"/>
+                            <Button text="Buscar  F2" onAction="#buscar" focusTraversable="false"/>
+                        </HBox>
+                        <Label fx:id="mensaje" styleClass="mensaje-error" wrapText="true"
+                               managed="false" visible="false"/>
+                        <TableView fx:id="tabla" VBox.vgrow="ALWAYS"/>
+                    </VBox>
+                </center>
+                <right>
+                    <VBox styleClass="caja-contenido, lateral-caja">
+                        <VBox styleClass="tarjeta">
+                            <Label text="Total" styleClass="texto-suave"/>
+                            <Label fx:id="total" styleClass="total-grande"/>
+                            <Label fx:id="articulos" styleClass="texto-suave"/>
+                        </VBox>
+                        <Button fx:id="botonCobrar" text="Cobrar  F12" styleClass="primario, boton-grande"
+                                maxWidth="Infinity" onAction="#cobrar" focusTraversable="false"/>
+                        <GridPane styleClass="teclado">
+                            <Button text="Cantidad  F3" maxWidth="Infinity" onAction="#cantidad" focusTraversable="false"
+                                    GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+                            <Button text="Pausar  F6" maxWidth="Infinity" onAction="#pausar" focusTraversable="false"
+                                    GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+                            <Button fx:id="botonReanudar" text="Reanudar  F7" maxWidth="Infinity" onAction="#reanudar"
+                                    focusTraversable="false" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+                            <Button text="Cancelar  F8" maxWidth="Infinity" onAction="#cancelar" focusTraversable="false"
+                                    GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                            <Button text="Devolución  F9" maxWidth="Infinity" onAction="#devolucion" focusTraversable="false"
+                                    GridPane.columnIndex="0" GridPane.rowIndex="2"/>
+                            <Button text="Ventas del día" maxWidth="Infinity" onAction="#ventasDelDia" focusTraversable="false"
+                                    GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                        </GridPane>
+                        <Button text="Corte de caja" maxWidth="Infinity" onAction="#corte" focusTraversable="false"/>
+                        <Label fx:id="aviso" styleClass="texto-suave" wrapText="true"/>
+                    </VBox>
+                </right>
+                <bottom>
+                    <HBox styleClass="teclas-caja">
+                        <Label text="F2 Buscar"/>
+                        <Label text="F3 Cantidad"/>
+                        <Label text="Supr Quitar"/>
+                        <Label text="F6 Pausar"/>
+                        <Label text="F7 Reanudar"/>
+                        <Label text="F8 Cancelar"/>
+                        <Label text="F9 Devolución"/>
+                        <Label text="F12 Cobrar"/>
+                    </HBox>
+                </bottom>
+            </BorderPane>
+        </StackPane>
     </center>
 </BorderPane>

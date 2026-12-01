@@ -174,6 +174,38 @@ class VistasTest {
                 .findFirst().orElseThrow();
     }
 
+    /** Caja con una venta en curso, el cobro y el corte (datos de ejemplo en la base de pruebas). */
+    @Test
+    void cajaConVentaCobroYCorte() throws Exception {
+        bdConfigurada.usar(c -> {
+            var st = c.createStatement();
+            st.executeUpdate("INSERT OR IGNORE INTO productos (codigo_barras, nombre, unidad, precio_centavos) VALUES "
+                    + "('7501', 'Leche entera 1 L', 'PIEZA', 2950), ('7502', 'Refresco de cola 600 ml', 'PIEZA', 2100), "
+                    + "('7503', 'Cerveza lata 355 ml', 'PIEZA', 2200)");
+            st.executeUpdate("UPDATE productos SET es_alcohol = 1 WHERE codigo_barras = '7503'");
+            // Solo en esta base de pruebas: la captura no depende de la hora en que corre
+            st.executeUpdate("UPDATE regla_alcohol SET hora_inicio = '00:00', hora_fin = '23:59'");
+            return null;
+        });
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        Consumer<Parent> venta = raiz -> {
+            TextField codigo = (TextField) raiz.lookup("#campoCodigo");
+            for (String c : new String[]{"7501", "7501", "7502", "7503"}) {
+                codigo.setText(c);
+                codigo.fireEvent(new javafx.event.ActionEvent());
+            }
+        };
+        capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "7-caja-venta", venta);
+        capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "7b-caja-cobro",
+                venta.andThen(raiz -> ((Button) raiz.lookup("#botonCobrar")).fire()));
+        capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA.conEstacion(Estacion.VERANO), "7c-caja-corte-verano",
+                raiz -> raiz.lookupAll(".button").stream().map(n -> (Button) n)
+                        .filter(b -> "Corte de caja".equals(b.getText())).findFirst().orElseThrow().fire());
+    }
+
     @Test
     void asistenteEnPantallaChicaConLetraMuyGrandeYTactil() throws Exception {
         // Peor caso de espacio: 1000 × 640 (mínimo de la ventana), letra de 20 px, densidad táctil

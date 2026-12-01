@@ -49,6 +49,9 @@ src/main/resources/
    servicios con el `Clock` inyectado (o `datetime('now','localtime')` en SQL). Así los reportes por día
    coinciden con el día de la tienda. (Las columnas `creado_en` de V1 quedaron en UTC y son informativas.)
 9. **Vistas en FXML y estilo en CSS** con medidas en `em`. Nada de colores fijos fuera de `Estacion`.
+   Excepción acordada: los **diálogos modales** de un módulo (`modulos/<módulo>/dialogos/`) se construyen en Java
+   heredando de `modulos/comun/Dialogo`, se muestran como capa dentro de la misma ventana (heredan tema, letra y
+   densidad) y solo usan clases CSS (`dialogo`, `dialogo-titulo`, …).
 10. Un controlador por vista: `XxxController` ↔ `xxx.fxml`.
 11. **Comentarios en español** donde aportan (el porqué, reglas de negocio) + Javadoc en clases y métodos públicos.
 12. **Pruebas:** cada servicio con pruebas JUnit sobre SQLite temporal (`BaseDatosPrueba`);
