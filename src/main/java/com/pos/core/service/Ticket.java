@@ -94,7 +94,9 @@ public final class Ticket {
         if (p.unidad() == Unidad.PIEZA) {
             for (int i = 0; i < renglones.size(); i++) {
                 Renglon r = renglones.get(i);
-                if (r.productoId() == p.id() && r.precioUnitarioCentavos() == p.precioCentavos()) {
+                // Solo se combina con un renglón igual: mismo producto, precio y unidad
+                if (r.productoId() == p.id() && r.precioUnitarioCentavos() == p.precioCentavos()
+                        && r.unidad() == p.unidad()) {
                     long nueva = r.cantidad() + cantidad;
                     validarCantidad(r.unidad(), nueva);
                     int indice = i;

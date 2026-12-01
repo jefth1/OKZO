@@ -60,10 +60,20 @@ public interface ProductoDAO {
     /** ¿Tiene algún movimiento de inventario? (Después del primero ya no se cambia su unidad.) */
     boolean tieneMovimientos(long id);
 
-    /** Historial del más reciente al más antiguo; de un producto o de todos ({@code productoId} null). */
-    List<Movimiento> movimientos(Long productoId, int limite);
+    /** ¿Está en alguna venta pausada o reanudada? (Tampoco se le cambia la unidad.) */
+    boolean enVentasAbiertas(long id);
 
-    /** Activos con mínimo definido y existencia en el mínimo o por debajo, primero los más urgentes. */
+    /**
+     * Historial del más reciente al más antiguo; de un producto o de todos ({@code productoId} null).
+     *
+     * @param anteriorA último movimiento de la página previa (para cargar los anteriores), o null
+     */
+    List<Movimiento> movimientos(Long productoId, int limite, Movimiento anteriorA);
+
+    /**
+     * Activos que hay que resurtir (existencia negativa, o en su mínimo o por debajo), primero los más
+     * urgentes. Misma regla que {@link Producto#requiereResurtir()}.
+     */
     List<Producto> stockBajo();
 
     enum TipoMovimiento { VENTA, DEVOLUCION, ENTRADA, AJUSTE }

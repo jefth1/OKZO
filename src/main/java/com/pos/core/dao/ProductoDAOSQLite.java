@@ -6,6 +6,7 @@ import com.pos.core.model.Inventario.FiltroProductos;
 import com.pos.core.model.Inventario.Movimiento;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Unidad;
+import com.pos.core.util.Textos;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -21,8 +22,12 @@ public class ProductoDAOSQLite implements ProductoDAO {
     private static final String COLUMNAS = "id, codigo_barras, nombre, categoria_id, proveedor_id, unidad, "
             + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo";
 
-    /** Nombre o código contienen el texto (dos parámetros: el mismo patrón de {@link #patronLike}). */
-    private static final String COINCIDE_TEXTO = "(nombre LIKE ? ESCAPE '\\' OR codigo_barras LIKE ? ESCAPE '\\')";
+    /**
+     * Hay que resurtir: existencia negativa, o en su mínimo o por debajo. Misma regla que
+     * {@link Producto#requiereResurtir()}.
+     */
+    private static final String REQUIERE_RESURTIR =
+            "(existencia < 0 OR (stock_minimo > 0 AND existencia <= stock_minimo))";
 
     private final ConexionBD bd;
 
@@ -57,23 +62,25 @@ public class ProductoDAOSQLite implements ProductoDAO {
 
     @Override
     public List<Producto> buscarPorTexto(String texto, int limite) {
+        // El texto se compara en Java, sin mayúsculas ni acentos ("cafe" encuentra "Café"): el LIKE de
+        // SQLite solo ignora mayúsculas en ASCII. El catálogo de una tienda cabe de sobra en memoria.
         return bd.usar(c -> {
-            String patron = patronLike(texto);
-            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND " + COINCIDE_TEXTO
-                    + " ORDER BY nombre COLLATE NOCASE LIMIT ?";
+            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 ORDER BY nombre COLLATE NOCASE";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
-                ps.setString(1, patron);
-                ps.setString(2, patron);
-                ps.setInt(3, limite);
-                try (ResultSet rs = ps.executeQuery()) {
-                    List<Producto> lista = new ArrayList<>();
-                    while (rs.next()) {
-                        lista.add(mapear(rs));
-                    }
-                    return lista;
-                }
+                return filtrarPorTexto(lista(ps), texto).stream().limit(limite).toList();
             }
         });
+    }
+
+    /** Productos cuyo nombre o código contiene el texto, sin distinguir mayúsculas ni acentos. */
+    private static List<Producto> filtrarPorTexto(List<Producto> productos, String texto) {
+        String buscado = Textos.normalizar(texto);
+        if (buscado.isEmpty()) {
+            return productos;
+        }
+        return productos.stream()
+                .filter(p -> Textos.contiene(p.nombre(), buscado) || Textos.contiene(p.codigoBarras(), buscado))
+                .toList();
     }
 
     @Override
@@ -158,29 +165,22 @@ public class ProductoDAOSQLite implements ProductoDAO {
     public List<Producto> listar(FiltroProductos filtro) {
         return bd.usar(c -> {
             StringBuilder sql = new StringBuilder("SELECT " + COLUMNAS + " FROM productos WHERE 1 = 1");
-            List<Object> parametros = new ArrayList<>();
-            String texto = filtro.texto() == null ? "" : filtro.texto().trim();
-            if (!texto.isEmpty()) {
-                sql.append(" AND ").append(COINCIDE_TEXTO);
-                parametros.add(patronLike(texto));
-                parametros.add(patronLike(texto));
-            }
             if (filtro.categoriaId() != null) {
                 sql.append(" AND categoria_id = ?");
-                parametros.add(filtro.categoriaId());
             }
             if (!filtro.incluirInactivos()) {
                 sql.append(" AND activo = 1");
             }
             if (filtro.soloStockBajo()) {
-                sql.append(" AND stock_minimo > 0 AND existencia <= stock_minimo");
+                sql.append(" AND ").append(REQUIERE_RESURTIR);
             }
             sql.append(" ORDER BY nombre COLLATE NOCASE");
             try (PreparedStatement ps = c.prepareStatement(sql.toString())) {
-                for (int i = 0; i < parametros.size(); i++) {
-                    ps.setObject(i + 1, parametros.get(i));
+                if (filtro.categoriaId() != null) {
+                    ps.setLong(1, filtro.categoriaId());
                 }
-                return lista(ps);
+                // El texto se filtra en Java: sin mayúsculas ni acentos
+                return filtrarPorTexto(lista(ps), filtro.texto());
             }
         });
     }
@@ -234,20 +234,41 @@ public class ProductoDAOSQLite implements ProductoDAO {
     }
 
     @Override
-    public List<Movimiento> movimientos(Long productoId, int limite) {
+    public boolean enVentasAbiertas(long id) {
         return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT EXISTS (SELECT 1 FROM venta_lineas l "
+                    + "JOIN ventas v ON v.id = l.venta_id WHERE l.producto_id = ? AND v.estado IN ('PAUSADA', 'REANUDADA'))")) {
+                ps.setLong(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1) == 1;
+                }
+            }
+        });
+    }
+
+    @Override
+    public List<Movimiento> movimientos(Long productoId, int limite, Movimiento anteriorA) {
+        return bd.usar(c -> {
+            // Páginas por cursor (fecha, id): "cargar anteriores" sigue donde terminó la página previa
             String sql = "SELECT m.id, m.producto_id, p.nombre AS producto, p.unidad, m.tipo, m.cantidad, m.referencia, "
                     + "u.nombre AS usuario, m.fecha, m.costo_unitario_centavos, pr.nombre AS proveedor "
                     + "FROM movimientos_inventario m "
                     + "JOIN productos p ON p.id = m.producto_id "
                     + "JOIN usuarios u ON u.id = m.usuario_id "
-                    + "LEFT JOIN proveedores pr ON pr.id = m.proveedor_id "
-                    + (productoId == null ? "" : "WHERE m.producto_id = ? ")
+                    + "LEFT JOIN proveedores pr ON pr.id = m.proveedor_id WHERE 1 = 1 "
+                    + (productoId == null ? "" : "AND m.producto_id = ? ")
+                    + (anteriorA == null ? "" : "AND (m.fecha < ? OR (m.fecha = ? AND m.id < ?)) ")
                     + "ORDER BY m.fecha DESC, m.id DESC LIMIT ?";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 int i = 1;
                 if (productoId != null) {
                     ps.setLong(i++, productoId);
+                }
+                if (anteriorA != null) {
+                    ps.setString(i++, anteriorA.fecha());
+                    ps.setString(i++, anteriorA.fecha());
+                    ps.setLong(i++, anteriorA.id());
                 }
                 ps.setInt(i, limite);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -268,10 +289,10 @@ public class ProductoDAOSQLite implements ProductoDAO {
     @Override
     public List<Producto> stockBajo() {
         return bd.usar(c -> {
-            // Lo más urgente primero: la menor proporción de existencia contra el mínimo
-            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND stock_minimo > 0 "
-                    + "AND existencia <= stock_minimo "
-                    + "ORDER BY CAST(existencia AS REAL) / stock_minimo, nombre COLLATE NOCASE";
+            // Lo más urgente primero: los negativos y luego la menor proporción de existencia contra el mínimo
+            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND " + REQUIERE_RESURTIR
+                    + " ORDER BY CASE WHEN existencia < 0 THEN 0 ELSE 1 END, "
+                    + "CAST(existencia AS REAL) / NULLIF(stock_minimo, 0), nombre COLLATE NOCASE";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 return lista(ps);
             }
@@ -299,11 +320,6 @@ public class ProductoDAOSQLite implements ProductoDAO {
             }
             return lista;
         }
-    }
-
-    /** "%texto%" con % y _ escapados: el texto del usuario se busca literal. */
-    private static String patronLike(String texto) {
-        return "%" + texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
     private static void ponerLargoONulo(PreparedStatement ps, int indice, Long valor) throws SQLException {

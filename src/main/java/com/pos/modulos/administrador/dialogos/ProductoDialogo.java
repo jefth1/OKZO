@@ -6,6 +6,7 @@ import com.pos.core.model.Inventario.DatosProducto;
 import com.pos.core.model.Inventario.Proveedor;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Unidad;
+import com.pos.core.service.ProductoService;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
@@ -33,6 +34,11 @@ import javafx.scene.layout.Priority;
 public class ProductoDialogo extends Dialogo<Producto> {
 
     private final Producto actual;
+    /**
+     * Datos del producto como estaban al abrir (o al último aviso de cambio). El servicio los compara con
+     * lo guardado: si otra ventana lo cambió, no se pisa su cambio.
+     */
+    private DatosProducto original;
     private final TextField codigo = new TextField();
     private final TextField nombre = new TextField();
     private final ComboBox<Elegible> categoria = new ComboBox<>();
@@ -54,6 +60,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
     public ProductoDialogo(Producto actual, List<Categoria> categorias, List<Proveedor> proveedores, boolean unidadFija) {
         super(actual == null ? "Nuevo producto" : "Editar producto");
         this.actual = actual;
+        this.original = actual == null ? null : DatosProducto.de(actual);
         tarjeta.getStyleClass().add("dialogo-ancho");
 
         codigo.setPromptText("Escanéalo o escríbelo; vacío si no tiene");
@@ -193,11 +200,19 @@ public class ProductoDialogo extends Dialogo<Producto> {
                     minimoMilesimas, alcohol.isSelected());
             aceptar(actual == null
                     ? Contenedor.productos().crear(datos, inicialMilesimas)
-                    : Contenedor.productos().editar(actual.id(), datos));
+                    : Contenedor.productos().editar(actual.id(), original, datos));
         } catch (CampoInvalido e) {
             error(e.getMessage());
             e.campo.requestFocus();
             e.campo.selectAll();
+        } catch (ProductoService.ProductoDesactualizadoException e) {
+            // Se conserva lo capturado; el siguiente "Guardar" compara contra la versión que ya se avisó
+            error(e.getMessage());
+            try {
+                original = DatosProducto.de(Contenedor.productos().buscar(actual.id()));
+            } catch (ValidacionException noExiste) {
+                error(noExiste.getMessage());
+            }
         } catch (ValidacionException e) {
             error(e.getMessage());
         }

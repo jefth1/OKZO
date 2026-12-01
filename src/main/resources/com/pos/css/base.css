@@ -377,6 +377,19 @@
     -fx-padding: 0.9em 1em;
 }
 
+/* Táctil: listas desplegables y casillas también crecen (toda la casilla con su rótulo se puede tocar) */
+.densidad-tactil .combo-box-base {
+    -fx-padding: 0.55em 0.4em;
+}
+
+.densidad-tactil .check-box {
+    -fx-padding: 0.55em 0.5em 0.55em 0;
+}
+
+.densidad-tactil .check-box > .box {
+    -fx-padding: 0.45em;
+}
+
 .densidad-tactil .tecla-pin {
     -fx-min-width: 6em;
     -fx-pref-width: 6em;
@@ -577,14 +590,26 @@
     -fx-background-color: -okzo-superficie;
 }
 
+/* El ancho va en el desplazable (no en el contenido): así el borde del elemento elegido nunca queda
+   cortado, ni siquiera cuando aparece la barra vertical con letra grande */
 .scroll-pane.nav-desplazable {
     -fx-border-color: -okzo-linea;
+    -fx-border-width: 0 1 0 0;
+    -fx-padding: 0;
+}
+
+.scroll-pane.nav-desplazable.nav-desplazable-lateral {
+    -fx-min-width: 13.5em;
+    -fx-pref-width: 13.5em;
+}
+
+.scroll-pane.nav-desplazable.nav-desplazable-pestanas {
+    -fx-border-width: 0 0 1 0;
 }
 
 .nav-lateral {
-    -fx-padding: 0.9em 0.6em;
+    -fx-padding: 0.9em 0.8em 0.9em 0.6em;
     -fx-spacing: 0.2em;
-    -fx-min-width: 12.5em;
 }
 
 .nav-pestanas {
@@ -606,6 +631,16 @@
 
 .mensaje-aviso {
     -fx-font-weight: bold;
+}
+
+/* Las listas del jefe nunca se aplastan a un renglón: si no caben, la sección se desplaza */
+.contenido-jefe .table-view {
+    -fx-min-height: 11em;
+}
+
+.scroll-pane.seccion-desplazable,
+.seccion-desplazable > .viewport {
+    -fx-background-color: transparent;
 }
 
 /* Tarjetas de Inicio (navegación por tarjetas) */

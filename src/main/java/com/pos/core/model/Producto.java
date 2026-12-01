@@ -24,4 +24,12 @@ public record Producto(
     public boolean esGranel() {
         return unidad == Unidad.KG;
     }
+
+    /**
+     * ¿Hay que resurtirlo? Si la existencia es negativa (se vendió sin existencia registrada) o está en su
+     * mínimo o por debajo. La misma regla usa la consulta {@code stockBajo} del DAO.
+     */
+    public boolean requiereResurtir() {
+        return existencia < 0 || (stockMinimo > 0 && existencia <= stockMinimo);
+    }
 }

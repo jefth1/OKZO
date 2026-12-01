@@ -79,6 +79,11 @@ public class CategoriasSeccion extends VistaSeccion {
     }
 
     @Override
+    public Node enfoqueTrasDialogo() {
+        return seleccionada() != null ? tabla : nueva;
+    }
+
+    @Override
     public boolean atajo(KeyEvent e) {
         if (e.isShortcutDown() && e.getCode() == KeyCode.N) {
             nueva();
@@ -87,15 +92,19 @@ public class CategoriasSeccion extends VistaSeccion {
         return false;
     }
 
-    private void recargar() {
+    /** @return true si la lista quedó al día */
+    private boolean recargar() {
         Categoria elegida = seleccionada();
-        intentar(() -> {
+        boolean bien = intentar(() -> {
             var lista = Contenedor.categorias().listar(desactivadas.isSelected());
             productos.clear();
             for (Categoria c : lista) {
                 productos.put(c.id(), Contenedor.categorias().productosActivos(c.id()));
             }
             tabla.getItems().setAll(lista);
+            Tablas.mensajeVacio(tabla, desactivadas.isSelected()
+                    ? "Aún no hay categorías. Crea la primera con «Nueva categoría» (por ejemplo: Lácteos, Botanas)."
+                    : "No hay categorías activas. Crea una con «Nueva categoría» o marca «Ver desactivadas».");
             if (elegida != null) {
                 seleccionar(elegida.id());
             } else if (!lista.isEmpty()) {
@@ -103,6 +112,7 @@ public class CategoriasSeccion extends VistaSeccion {
             }
         });
         actualizarBotones();
+        return bien;
     }
 
     private void seleccionar(long id) {
@@ -123,9 +133,9 @@ public class CategoriasSeccion extends VistaSeccion {
 
     private void nueva() {
         panel.mostrar(new CategoriaDialogo(null), c -> {
-            aviso("Se creó la categoría «" + c.nombre() + "».");
-            recargar();
+            boolean alDia = recargar();
             seleccionar(c.id());
+            confirmar(alDia, "Se creó la categoría «" + c.nombre() + "».");
         });
     }
 
@@ -135,8 +145,7 @@ public class CategoriasSeccion extends VistaSeccion {
             return;
         }
         panel.mostrar(new CategoriaDialogo(c), nuevaVersion -> {
-            aviso("La categoría ahora se llama «" + nuevaVersion.nombre() + "».");
-            recargar();
+            confirmar(recargar(), "La categoría ahora se llama «" + nuevaVersion.nombre() + "».");
         });
     }
 
@@ -147,9 +156,8 @@ public class CategoriasSeccion extends VistaSeccion {
         }
         if (!c.activa()) {
             if (intentar(() -> Contenedor.categorias().cambiarActiva(c.id(), true))) {
-                aviso("«" + c.nombre() + "» está activa otra vez.");
+                confirmar(recargar(), "«" + c.nombre() + "» está activa otra vez.");
             }
-            recargar();
             return;
         }
         int conProductos = productos.getOrDefault(c.id(), 0);
@@ -158,9 +166,8 @@ public class CategoriasSeccion extends VistaSeccion {
                         + (conProductos == 0 ? "" : " Sus " + conProductos + " productos la conservan y se siguen vendiendo."),
                 "Desactivar"), ok -> {
             if (intentar(() -> Contenedor.categorias().cambiarActiva(c.id(), false))) {
-                aviso("«" + c.nombre() + "» quedó desactivada.");
+                confirmar(recargar(), "«" + c.nombre() + "» quedó desactivada.");
             }
-            recargar();
         });
     }
 }

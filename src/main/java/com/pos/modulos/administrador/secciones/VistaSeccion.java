@@ -67,6 +67,18 @@ public abstract class VistaSeccion extends VBox {
         Controles.mostrarMensaje(mensaje, texto);
     }
 
+    /**
+     * Confirma lo que se guardó DESPUÉS de recargar la lista (si no, la recarga borraría el aviso). Si la
+     * lista no se pudo actualizar, se dice que el cambio sí quedó guardado.
+     */
+    protected void confirmar(boolean listaAlDia, String texto) {
+        if (listaAlDia) {
+            aviso(texto);
+        } else {
+            error(texto + " Se guardó, pero no se pudo actualizar la lista: vuelve a abrir la sección.");
+        }
+    }
+
     protected void limpiarMensaje() {
         Controles.mostrarMensaje(mensaje, null);
     }

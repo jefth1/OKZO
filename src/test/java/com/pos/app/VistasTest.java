@@ -626,6 +626,8 @@ class VistasTest {
         capturar(Vista.PANEL_ADMINISTRADOR, tarjetas, "9g-jefe-categorias", raiz -> {
             raiz.lookupAll(".tarjeta-seccion").stream().map(n -> (Button) n)
                     .filter(b -> "Categorías".equals(b.getAccessibleText())).findFirst().orElseThrow().fire();
+            raiz.applyCss(); // la sección nueva va en un desplazable: sus nodos existen al aplicar las pieles
+            raiz.layout();
             assertNotNull(boton((Parent) raiz, "← Inicio"), "Botón para volver a Inicio");
         });
 

@@ -48,4 +48,28 @@ class MigracionesTest {
         assertEquals(2, entero(bd, "SELECT COUNT(*) FROM usuarios WHERE bloqueado_hasta IS NULL"));
         assertEquals(1, entero(bd, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'bitacora'"));
     }
+
+    @Test
+    void unaBaseEnV3ConMovimientosPasaAV4SinPerderNada() {
+        // Quien ya probó Caja (esquema V3) conserva productos y movimientos; los nuevos campos quedan vacíos
+        ConexionBD bd = new ConexionBD(carpeta.resolve("v3.db"));
+        Migraciones.aplicarHasta(bd, 3);
+        bd.usar(c -> {
+            var s = c.createStatement();
+            s.executeUpdate("INSERT INTO usuarios (nombre, rol, hash_secreto) VALUES ('Emiliano', 'ADMINISTRADOR', 'x')");
+            s.executeUpdate("INSERT INTO productos (codigo_barras, nombre, unidad, precio_centavos, existencia) "
+                    + "VALUES ('7501', 'Leche', 'PIEZA', 2950, 12000)");
+            s.executeUpdate("INSERT INTO movimientos_inventario (producto_id, tipo, cantidad, referencia, usuario_id, fecha) "
+                    + "VALUES (1, 'ENTRADA', 12000, 'Inventario inicial', 1, '2026-11-30 08:00:00')");
+            return null;
+        });
+
+        Migraciones.aplicar(bd);
+
+        assertEquals(4, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(12000, entero(bd, "SELECT existencia FROM productos WHERE codigo_barras = '7501'"));
+        assertEquals(1, entero(bd, "SELECT COUNT(*) FROM movimientos_inventario "
+                + "WHERE costo_unitario_centavos IS NULL AND proveedor_id IS NULL"));
+        assertEquals(1, entero(bd, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_movimientos_fecha'"));
+    }
 }

@@ -72,7 +72,8 @@ public class PanelAdministradorController implements PanelJefe {
         Controles.evitarDeseleccion(grupo);
         // Desplazable: con letra grande en un monitor chico, ninguna sección queda fuera de alcance
         ScrollPane desplazable = new ScrollPane(contenedor);
-        desplazable.getStyleClass().add("nav-desplazable");
+        desplazable.getStyleClass().addAll("nav-desplazable", navegacion == Navegacion.MENU_LATERAL
+                ? "nav-desplazable-lateral" : "nav-desplazable-pestanas");
         if (navegacion == Navegacion.MENU_LATERAL) {
             desplazable.setFitToWidth(true);
             desplazable.setFitToHeight(true);
@@ -89,7 +90,14 @@ public class PanelAdministradorController implements PanelJefe {
     public void irA(Seccion seccion) {
         VistaSeccion vista = vistas.computeIfAbsent(seccion, this::crear);
         actual = vista;
-        base.setCenter(vista);
+        // Desplazable: con letra grande en un monitor chico la sección se desplaza en vez de aplastar sus
+        // listas (fitToHeight deja que las tablas crezcan cuando sí hay espacio)
+        ScrollPane desplazable = new ScrollPane(vista);
+        desplazable.setFitToWidth(true);
+        desplazable.setFitToHeight(true);
+        desplazable.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        desplazable.getStyleClass().add("seccion-desplazable");
+        base.setCenter(desplazable);
         ToggleButton boton = botones.get(seccion);
         if (boton != null) {
             boton.setSelected(true);

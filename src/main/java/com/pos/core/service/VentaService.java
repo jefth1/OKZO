@@ -15,6 +15,7 @@ import com.pos.core.model.Caja.VentaCobrada;
 import com.pos.core.model.Caja.VentaPausada;
 import com.pos.core.model.Evento;
 import com.pos.core.model.Producto;
+import com.pos.core.model.Unidad;
 import com.pos.core.model.Usuario;
 import com.pos.core.service.AuthService.Autorizacion;
 import com.pos.core.service.AuthService.Autorizacion.Operacion;
@@ -78,6 +79,8 @@ public class VentaService {
             exigirTomaVigente(ticket);
             Turno turno = turnos.exigirAbierto();
             Producto vigente = productoALaVenta(producto.id(), producto.nombre());
+            // La cantidad se capturó con la unidad que tenía el producto al escanearlo o buscarlo
+            exigirMismaUnidad(vigente, producto.unidad(), producto.nombre(), "vuelve a escanearlo");
             alcohol.validar(vigente.esAlcohol(), vigente.nombre());
             return new Listo(turno, vigente);
         }));
@@ -101,6 +104,7 @@ public class VentaService {
             vincularAlTurno(ticket, turnos.exigirAbierto());
             if (cantidad > antes.cantidad()) {
                 Producto vigente = productoALaVenta(antes.productoId(), antes.nombre());
+                exigirMismaUnidad(vigente, antes.unidad(), antes.nombre(), "quítalo del ticket y vuelve a agregarlo");
                 alcohol.validar(vigente.esAlcohol() || antes.esAlcohol(), antes.nombre());
             }
             if (reduce) {
@@ -290,6 +294,8 @@ public class VentaService {
                 if (!vigente.activo()) {
                     throw new ValidacionException(r.nombre() + " ya no está a la venta: quítalo del ticket.");
                 }
+                // Si el jefe le cambió la unidad, la cantidad del renglón se descontaría en otra unidad
+                exigirMismaUnidad(vigente, r.unidad(), r.nombre(), "quítalo del ticket y vuelve a agregarlo");
                 alcohol.validar(vigente.esAlcohol() || r.esAlcohol(), r.nombre(), ahora);
             }
             String fecha = Fechas.marca(ahora);
@@ -397,6 +403,14 @@ public class VentaService {
             }
         }
         return List.copyOf(pagos);
+    }
+
+    /** La cantidad está en {@code unidad}: el producto vigente debe venderse igual (pieza o kilo). */
+    private static void exigirMismaUnidad(Producto vigente, Unidad unidad, String nombre, String queHacer) {
+        if (vigente.unidad() != unidad) {
+            throw new ValidacionException(nombre + " ahora se vende por "
+                    + (vigente.unidad() == Unidad.PIEZA ? "pieza" : "kilo") + ": " + queHacer + ".");
+        }
     }
 
     /** Producto vigente y activo del catálogo. */

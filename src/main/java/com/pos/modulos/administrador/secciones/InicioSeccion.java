@@ -94,7 +94,7 @@ public class InicioSeccion extends VistaSeccion {
             List<Producto> bajos = Contenedor.inventario().stockBajo();
             listaStock.getChildren().clear();
             if (bajos.isEmpty()) {
-                Label ok = new Label("Todo en orden: ningún producto está en su mínimo.");
+                Label ok = new Label("Todo en orden: ningún producto está en su mínimo ni en negativo.");
                 ok.setWrapText(true);
                 listaStock.getChildren().add(ok);
                 return;
@@ -104,7 +104,8 @@ public class InicioSeccion extends VistaSeccion {
                 nombre.setWrapText(true);
                 Region espacio = new Region();
                 HBox.setHgrow(espacio, Priority.ALWAYS);
-                Label cifras = new Label(p.unidad().formato(p.existencia()) + " / mín " + p.unidad().formato(p.stockMinimo()));
+                Label cifras = new Label(p.unidad().formato(p.existencia())
+                        + (p.stockMinimo() > 0 ? " / mín " + p.unidad().formato(p.stockMinimo()) : " (negativo)"));
                 cifras.getStyleClass().add("etiqueta-stock-bajo");
                 HBox renglon = new HBox(nombre, espacio, cifras);
                 renglon.getStyleClass().addAll("fila", "renglon-stock");

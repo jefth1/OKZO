@@ -5,49 +5,54 @@ import com.pos.core.model.Inventario.CambioExistencia;
 import com.pos.core.model.Inventario.Proveedor;
 import com.pos.core.model.Producto;
 import com.pos.core.service.InventarioService;
+import com.pos.core.service.InventarioService.InventarioDesactualizadoException;
 import com.pos.core.service.ValidacionException;
+import com.pos.core.util.Dinero;
 import com.pos.modulos.administrador.dialogos.Campos.CampoInvalido;
 import com.pos.modulos.comun.Elegible;
 import com.pos.modulos.comun.Dialogo;
 import java.util.List;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 
-/** Llegó mercancía de un producto: cantidad, costo por unidad (actualiza el costo), proveedor y nota. */
+/**
+ * Llegó mercancía de un producto: cantidad, costo por unidad (si viene, pasa a ser el costo del
+ * producto), proveedor y nota. Costo y proveedor empiezan vacíos: son datos de ESTA compra; los del
+ * catálogo se muestran como referencia y se adoptan con un botón.
+ */
 public class EntradaDialogo extends Dialogo<CambioExistencia> {
 
-    private final Producto producto;
+    private Producto producto;
+    private final Label que = new Label();
     private final TextField cantidad = new TextField();
     private final TextField costo = new TextField();
     private final ComboBox<Elegible> proveedor = new ComboBox<>();
     private final TextField nota = new TextField();
     private final Label queda = new Label();
+    private final Label referencia = new Label();
+    private final Button usarCatalogo = new Button("Usar último costo y proveedor");
 
     public EntradaDialogo(Producto producto, List<Proveedor> proveedores) {
         super("Entrada de mercancía");
-        this.producto = producto;
-        Label que = new Label(producto.nombre() + " · existencia actual: " + producto.unidad().formato(producto.existencia()));
         que.getStyleClass().add("subtitulo");
         que.setWrapText(true);
-
-        cantidad.setPromptText(Campos.ejemploCantidad(producto.unidad()));
-        costo.setPromptText("Opcional");
-        if (producto.costoCentavos() > 0) {
-            costo.setText(Campos.montoParaEditar(producto.costoCentavos()));
-        }
+        costo.setPromptText("Opcional: a cuánto lo compraste");
         nota.setPromptText("Por ejemplo: factura 1234 (opcional)");
         nota.setTextFormatter(new javafx.scene.control.TextFormatter<String>(c ->
                 c.getControlNewText().length() <= InventarioService.MAX_NOTA ? c : null));
         proveedor.getItems().add(new Elegible(null, "Sin proveedor"));
         proveedores.forEach(p -> proveedor.getItems().add(new Elegible(p.id(), p.nombre())));
         proveedor.setMaxWidth(Double.MAX_VALUE);
-        proveedor.getSelectionModel().select(proveedor.getItems().stream()
-                .filter(e -> e.id() != null && e.id().equals(producto.proveedorId())).findFirst().orElse(proveedor.getItems().get(0)));
+        proveedor.getSelectionModel().select(0);
         queda.getStyleClass().add("texto-suave");
+        referencia.getStyleClass().add("texto-suave");
+        referencia.setWrapText(true);
+        usarCatalogo.setOnAction(e -> usarDatosDelCatalogo());
         cantidad.textProperty().addListener((o, a, n) -> actualizarQueda());
-        actualizarQueda();
+        mostrarProducto(producto);
 
         for (TextField campo : List.of(cantidad, costo, nota)) {
             campo.setOnAction(e -> guardar());
@@ -55,11 +60,38 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
         cuerpo.getChildren().addAll(que,
                 Campos.campo("Cantidad que llegó", cantidad, queda),
                 Campos.campo("Costo por " + (producto.esGranel() ? "kilo" : "pieza"), costo,
-                        new Label("Si cambia, pasa a ser el costo del producto.")),
+                        new Label("Si lo escribes, pasa a ser el costo del producto.")),
                 Campos.campo("Proveedor", proveedor),
+                referencia, usarCatalogo,
                 Campos.campo("Nota", nota));
         botonCancelar();
         boton("Registrar entrada  Enter", true, this::guardar);
+    }
+
+    /** Pone en pantalla el producto (al abrir o al refrescarlo porque cambió). */
+    private void mostrarProducto(Producto p) {
+        this.producto = p;
+        que.setText(p.nombre() + " · existencia actual: " + p.unidad().formato(p.existencia()));
+        cantidad.setPromptText(Campos.ejemploCantidad(p.unidad()));
+        String proveedorHabitual = proveedor.getItems().stream()
+                .filter(e -> e.id() != null && e.id().equals(p.proveedorId())).map(Elegible::nombre).findFirst().orElse(null);
+        boolean hayReferencia = p.costoCentavos() > 0 || proveedorHabitual != null;
+        referencia.setText("En el catálogo: " + (p.costoCentavos() > 0 ? "último costo " + Dinero.formato(p.costoCentavos()) : "sin costo")
+                + (proveedorHabitual == null ? "" : " · proveedor " + proveedorHabitual) + ".");
+        referencia.setVisible(hayReferencia);
+        referencia.setManaged(hayReferencia);
+        usarCatalogo.setVisible(hayReferencia);
+        usarCatalogo.setManaged(hayReferencia);
+        actualizarQueda();
+    }
+
+    private void usarDatosDelCatalogo() {
+        if (producto.costoCentavos() > 0) {
+            costo.setText(Campos.montoParaEditar(producto.costoCentavos()));
+        }
+        proveedor.getItems().stream().filter(e -> e.id() != null && e.id().equals(producto.proveedorId())).findFirst()
+                .ifPresent(e -> proveedor.getSelectionModel().select(e));
+        cantidad.requestFocus();
     }
 
     private void actualizarQueda() {
@@ -74,14 +106,22 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
     private void guardar() {
         try {
             limpiarError();
+            if (cantidad.getText().isBlank()) {
+                throw new CampoInvalido(cantidad, "Escribe cuánto llegó.");
+            }
             long c = Campos.leerCantidad(cantidad, producto.unidad(), "la cantidad que llegó");
             Long costoCentavos = costo.getText().isBlank() ? null : Campos.leerMonto(costo, "el costo", null);
-            aceptar(Contenedor.inventario().entrada(producto.id(), c, costoCentavos, proveedor.getValue().id(),
-                    nota.getText()));
+            aceptar(Contenedor.inventario().entrada(producto.id(), producto.unidad(), c, costoCentavos,
+                    proveedor.getValue().id(), nota.getText()));
         } catch (CampoInvalido e) {
             error(e.getMessage());
             e.campo.requestFocus();
             e.campo.selectAll();
+        } catch (InventarioDesactualizadoException e) {
+            // El producto cambió (p. ej. de unidad): se muestra al día y se conserva lo capturado
+            intentar(() -> mostrarProducto(Contenedor.productos().buscar(producto.id())));
+            error(e.getMessage());
+            cantidad.requestFocus();
         } catch (ValidacionException e) {
             error(e.getMessage());
         }

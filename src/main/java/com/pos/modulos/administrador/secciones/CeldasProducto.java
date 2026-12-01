@@ -15,11 +15,6 @@ final class CeldasProducto {
     private CeldasProducto() {
     }
 
-    /** ¿Está en su mínimo o por debajo? (Solo si tiene mínimo.) */
-    static boolean stockBajo(Producto p) {
-        return p.stockMinimo() > 0 && p.existencia() <= p.stockMinimo();
-    }
-
     /** Nombre con las marcas "Alcohol" y "Desactivado". */
     static TableColumn<Producto, Producto> nombre() {
         TableColumn<Producto, Producto> c = new TableColumn<>("Producto");
@@ -50,7 +45,7 @@ final class CeldasProducto {
         return c;
     }
 
-    /** Existencia alineada a la derecha, con la marca "Bajo" si está en su mínimo. */
+    /** Existencia alineada a la derecha, con la marca "Negativo" o "Bajo" si hay que resurtir. */
     static TableColumn<Producto, Producto> existencia() {
         TableColumn<Producto, Producto> c = new TableColumn<>("Existencia");
         c.setCellValueFactory(d -> new SimpleObjectProperty<>(d.getValue()));
@@ -68,8 +63,8 @@ final class CeldasProducto {
                 HBox caja = new HBox();
                 caja.getStyleClass().add("fila");
                 caja.setAlignment(Pos.CENTER_RIGHT);
-                if (stockBajo(p)) {
-                    caja.getChildren().add(marca("Bajo", "etiqueta-stock-bajo"));
+                if (p.requiereResurtir()) {
+                    caja.getChildren().add(marca(p.existencia() < 0 ? "Negativo" : "Bajo", "etiqueta-stock-bajo"));
                 }
                 caja.getChildren().add(new Label(p.unidad().formato(p.existencia())));
                 setGraphic(caja);

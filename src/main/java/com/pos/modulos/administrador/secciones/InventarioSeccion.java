@@ -14,6 +14,7 @@ import com.pos.modulos.administrador.dialogos.EntradaDialogo;
 import com.pos.modulos.comun.Tablas;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -29,23 +30,29 @@ import javafx.scene.layout.VBox;
 
 /**
  * Inventario: existencias de los productos activos, entradas de mercancía (Ctrl+E), ajustes por
- * merma o conteo (Ctrl+J) y el historial de movimientos del producto elegido (o de todos).
+ * merma o conteo (Ctrl+J) y el historial de movimientos del producto elegido (o de todos), por
+ * páginas: "Cargar anteriores" sigue donde terminó la página.
  */
 public class InventarioSeccion extends VistaSeccion {
 
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yy HH:mm");
-    private static final int RENGLONES_HISTORIAL = 200;
+    /** Movimientos por página del historial. */
+    static final int PAGINA_HISTORIAL = 200;
 
     private final TextField buscar = new TextField();
-    private final CheckBox soloBajo = new CheckBox("Solo stock bajo");
+    private final CheckBox soloBajo = new CheckBox("Solo por resurtir");
     private final TableView<Producto> productos = Tablas.nueva("No hay productos activos. Dalos de alta en Productos.");
     private final TableView<Movimiento> historial = Tablas.nueva("Sin movimientos todavía.");
     private final Label tituloHistorial = new Label();
+    private final Label alcanceHistorial = new Label();
     private final Button entrada = new Button("Registrar entrada  Ctrl+E");
     private final Button ajuste = new Button("Ajustar existencia  Ctrl+J");
     private final Button todos = new Button("Ver movimientos de todos");
+    private final Button anteriores = new Button("Cargar anteriores");
     /** Mostrar el historial de todos los productos aunque haya uno elegido. */
     private boolean historialGeneral;
+    /** ¿La última página vino llena? (Entonces puede haber movimientos anteriores.) */
+    private boolean hayMas;
 
     public InventarioSeccion(PanelJefe panel) {
         super(panel, Seccion.INVENTARIO);
@@ -67,9 +74,10 @@ public class InventarioSeccion extends VistaSeccion {
             historialGeneral = !historialGeneral;
             recargarHistorial();
         });
+        anteriores.setOnAction(e -> cargarAnteriores());
 
         productos.getColumns().add(Tablas.anchoMinimo(CeldasProducto.nombre(), 16));
-        productos.getColumns().add(Tablas.anchoMinimo(CeldasProducto.existencia(), 9));
+        productos.getColumns().add(Tablas.anchoMinimo(CeldasProducto.existencia(), 9.5));
         productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Mínimo",
                 p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 7));
         productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
@@ -96,12 +104,16 @@ public class InventarioSeccion extends VistaSeccion {
         HBox acciones = new HBox(entrada, ajuste);
         acciones.getStyleClass().add("fila");
         tituloHistorial.getStyleClass().add("subtitulo");
+        alcanceHistorial.getStyleClass().add("texto-suave");
         HBox cabeceraHistorial = new HBox(tituloHistorial, todos);
         cabeceraHistorial.getStyleClass().add("fila");
         cabeceraHistorial.setAlignment(Pos.CENTER_LEFT);
+        HBox pieHistorial = new HBox(alcanceHistorial, anteriores);
+        pieHistorial.getStyleClass().add("fila");
+        pieHistorial.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(productos, Priority.ALWAYS);
         VBox.setVgrow(historial, Priority.ALWAYS);
-        getChildren().addAll(busqueda, productos, acciones, cabeceraHistorial, historial);
+        getChildren().addAll(busqueda, productos, acciones, cabeceraHistorial, historial, pieHistorial);
         actualizarBotones();
     }
 
@@ -113,6 +125,12 @@ public class InventarioSeccion extends VistaSeccion {
     @Override
     public Node enfoqueInicial() {
         return buscar;
+    }
+
+    /** Tras un diálogo, a la lista si el producto sigue elegido (para seguir con el teclado). */
+    @Override
+    public Node enfoqueTrasDialogo() {
+        return seleccionado() != null ? productos : buscar;
     }
 
     @Override
@@ -128,24 +146,29 @@ public class InventarioSeccion extends VistaSeccion {
         return false;
     }
 
-    private void recargarProductos() {
+    /** @return true si la lista quedó al día */
+    private boolean recargarProductos() {
         Producto elegido = seleccionado();
-        intentar(() -> {
+        boolean bien = intentar(() -> {
             productos.getItems().setAll(Contenedor.productos().listar(
                     new FiltroProductos(buscar.getText(), null, false, soloBajo.isSelected())));
             boolean filtrando = !buscar.getText().isBlank() || soloBajo.isSelected();
             Tablas.mensajeVacio(productos, filtrando
                     ? (soloBajo.isSelected() && buscar.getText().isBlank()
-                            ? "Ningún producto está en su mínimo. Todo en orden."
+                            ? "Ningún producto está en su mínimo ni en negativo. Todo en orden."
                             : "Ningún producto coincide. Prueba con otra búsqueda.")
                     : "No hay productos activos. Dalos de alta en Productos.");
             if (elegido != null) {
-                productos.getItems().stream().filter(p -> p.id() == elegido.id()).findFirst()
-                        .ifPresent(p -> productos.getSelectionModel().select(p));
+                // Se vuelve a elegir y se lleva a la vista: el jefe sigue viendo el producto que movió
+                productos.getItems().stream().filter(p -> p.id() == elegido.id()).findFirst().ifPresent(p -> {
+                    productos.getSelectionModel().select(p);
+                    productos.scrollTo(p);
+                });
             }
         });
         actualizarBotones();
         recargarHistorial();
+        return bien;
     }
 
     private void recargarHistorial() {
@@ -154,8 +177,38 @@ public class InventarioSeccion extends VistaSeccion {
                 : "Movimientos de «" + p.nombre() + "»");
         todos.setText(p == null && seleccionado() != null ? "Ver solo el elegido" : "Ver movimientos de todos");
         todos.setDisable(seleccionado() == null);
-        intentar(() -> historial.getItems().setAll(Contenedor.inventario().historial(
-                p == null ? null : p.id(), RENGLONES_HISTORIAL)));
+        intentar(() -> {
+            List<Movimiento> pagina = Contenedor.inventario().historial(p == null ? null : p.id(), PAGINA_HISTORIAL, null);
+            historial.getItems().setAll(pagina);
+            hayMas = pagina.size() == PAGINA_HISTORIAL;
+        });
+        actualizarAlcance();
+    }
+
+    private void cargarAnteriores() {
+        if (historial.getItems().isEmpty()) {
+            return;
+        }
+        Producto p = historialGeneral ? null : seleccionado();
+        Movimiento ultimo = historial.getItems().get(historial.getItems().size() - 1);
+        intentar(() -> {
+            List<Movimiento> pagina = Contenedor.inventario().historial(p == null ? null : p.id(), PAGINA_HISTORIAL, ultimo);
+            historial.getItems().addAll(pagina);
+            hayMas = pagina.size() == PAGINA_HISTORIAL;
+            if (!pagina.isEmpty()) {
+                historial.scrollTo(pagina.get(0));
+            }
+        });
+        actualizarAlcance();
+    }
+
+    private void actualizarAlcance() {
+        int n = historial.getItems().size();
+        alcanceHistorial.setText(n == 0 ? "" : hayMas
+                ? "Mostrando los " + n + " más recientes."
+                : (n == 1 ? "Es el único movimiento." : "Son todos: " + n + " movimientos."));
+        anteriores.setVisible(hayMas);
+        anteriores.setManaged(hayMas);
     }
 
     private Producto seleccionado() {
@@ -196,8 +249,7 @@ public class InventarioSeccion extends VistaSeccion {
     }
 
     private void terminar(String que, Producto p, CambioExistencia cambio) {
-        recargarProductos();
-        aviso(que + ": «" + p.nombre() + "» pasó de " + p.unidad().formato(cambio.antes())
+        confirmar(recargarProductos(), que + ": «" + p.nombre() + "» pasó de " + p.unidad().formato(cambio.antes())
                 + " a " + p.unidad().formato(cambio.despues()) + ".");
     }
 

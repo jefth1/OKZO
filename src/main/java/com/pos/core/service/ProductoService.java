@@ -17,7 +17,9 @@ import com.pos.core.model.Usuario;
 import com.pos.core.util.Dinero;
 import com.pos.core.util.Fechas;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -25,7 +27,7 @@ import java.util.regex.Pattern;
  *
  * <p>La existencia nunca se edita aquí: la inicial entra como movimiento ENTRADA y después solo
  * cambia con entradas, ajustes, ventas y devoluciones ({@link InventarioService}). Los cambios de
- * precio quedan en la bitácora.
+ * precio y de costo quedan en la bitácora.
  */
 public class ProductoService {
 
@@ -63,16 +65,22 @@ public class ProductoService {
         return productos.listar(filtro == null ? FiltroProductos.TODOS : filtro);
     }
 
+    /** El producto tal como está guardado ahora (p. ej. para refrescar un diálogo). */
+    public Producto buscar(long id) {
+        permisos.exigirJefe();
+        return exigir(id);
+    }
+
     /** Proveedores activos para elegir en el producto (su directorio llega en la sección D). */
     public List<Proveedor> proveedores() {
         permisos.exigirJefe();
         return proveedores.listar(false);
     }
 
-    /** ¿Ya no se le puede cambiar la unidad? (Tiene movimientos de inventario.) */
+    /** ¿Ya no se le puede cambiar la unidad? (Tiene movimientos o está en una venta pausada o reanudada.) */
     public boolean unidadFija(long id) {
         permisos.exigirJefe();
-        return productos.tieneMovimientos(id);
+        return productos.tieneMovimientos(id) || productos.enVentasAbiertas(id);
     }
 
     /**
@@ -90,6 +98,7 @@ public class ProductoService {
                     d.proveedorId(), d.unidad(), d.precioCentavos(), d.costoCentavos(), 0, d.stockMinimo(),
                     d.esAlcohol(), true));
             if (existenciaInicial > 0) {
+                // Costo 0 = no se sabe (mismo criterio que las entradas)
                 productos.moverExistencia(id, existenciaInicial, TipoMovimiento.ENTRADA, "Alta del producto",
                         jefe.id(), Fechas.marca(reloj), d.costoCentavos() > 0 ? d.costoCentavos() : null,
                         d.proveedorId());
@@ -100,23 +109,40 @@ public class ProductoService {
         });
     }
 
-    /** Cambia los datos del producto (no su existencia ni si está activo). */
-    public Producto editar(long id, DatosProducto datos) {
+    /**
+     * Cambia los datos del producto (no su existencia ni si está activo).
+     *
+     * @param original los datos con los que se abrió el formulario ({@link DatosProducto#de}). Si otra
+     *                 ventana los cambió mientras tanto, no se guarda nada: se avisa qué cambió para que
+     *                 el jefe lo revise (si no, su copia vieja deshacería el otro cambio, p. ej. la marca
+     *                 de alcohol).
+     * @throws ProductoDesactualizadoException si el producto cambió desde que se abrió el formulario
+     */
+    public Producto editar(long id, DatosProducto original, DatosProducto datos) {
         DatosProducto d = normalizar(datos);
+        Objects.requireNonNull(original, "original");
         return bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             Producto actual = exigir(id);
-            if (actual.unidad() != d.unidad() && productos.tieneMovimientos(id)) {
-                // Las cantidades guardadas (ventas, entradas) se leerían en otra unidad: 5 piezas pasarían a 5 kg
-                throw new ValidacionException("«" + actual.nombre() + "» ya tiene movimientos de inventario: no se puede "
-                        + "cambiar de " + nombreUnidad(actual.unidad()) + " a " + nombreUnidad(d.unidad())
-                        + ". Desactívalo y da de alta uno nuevo con otro código.");
+            List<String> cambios = diferencias(original, DatosProducto.de(actual));
+            if (!cambios.isEmpty()) {
+                throw new ProductoDesactualizadoException(actual.nombre(), cambios);
+            }
+            if (actual.unidad() != d.unidad() && (productos.tieneMovimientos(id) || productos.enVentasAbiertas(id))) {
+                // Las cantidades guardadas (ventas, entradas, tickets en pausa) se leerían en otra unidad
+                throw new ValidacionException("«" + actual.nombre() + "» ya tiene movimientos o está en una venta en "
+                        + "pausa: no se puede cambiar de " + nombreUnidad(actual.unidad()) + " a "
+                        + nombreUnidad(d.unidad()) + ". Desactívalo y da de alta uno nuevo con otro código.");
             }
             validarReferencias(d, actual);
             productos.actualizar(id, d);
             if (actual.precioCentavos() != d.precioCentavos()) {
                 bitacora.registrar(jefe.id(), Evento.CAMBIO_PRECIO, d.nombre() + ": "
                         + Dinero.formato(actual.precioCentavos()) + " → " + Dinero.formato(d.precioCentavos()));
+            }
+            if (actual.costoCentavos() != d.costoCentavos()) {
+                bitacora.registrar(jefe.id(), Evento.CAMBIO_COSTO, d.nombre() + ": "
+                        + Dinero.formato(actual.costoCentavos()) + " → " + Dinero.formato(d.costoCentavos()));
             }
             return exigir(id);
         });
@@ -137,9 +163,51 @@ public class ProductoService {
         });
     }
 
+    /** El producto cambió en otra ventana desde que se abrió el formulario. */
+    public static class ProductoDesactualizadoException extends ValidacionException {
+
+        public ProductoDesactualizadoException(String nombre, List<String> cambios) {
+            super("Mientras editabas, alguien más cambió «" + nombre + "»: " + String.join(", ", cambios)
+                    + ". Tus datos siguen en el formulario: revísalos y guarda otra vez.");
+        }
+    }
+
     private Producto exigir(long id) {
         return productos.buscarPorId(id)
                 .orElseThrow(() -> new ValidacionException("Ese producto ya no existe. Vuelve a abrir la lista."));
+    }
+
+    /** Qué datos cambiaron entre dos versiones, en palabras del jefe ("precio $29.50 → $31.00"). */
+    private static List<String> diferencias(DatosProducto antes, DatosProducto ahora) {
+        List<String> cambios = new ArrayList<>();
+        if (!Objects.equals(antes.codigoBarras(), ahora.codigoBarras())) {
+            cambios.add("código");
+        }
+        if (!Objects.equals(antes.nombre(), ahora.nombre())) {
+            cambios.add("nombre (ahora «" + ahora.nombre() + "»)");
+        }
+        if (!Objects.equals(antes.categoriaId(), ahora.categoriaId())) {
+            cambios.add("categoría");
+        }
+        if (!Objects.equals(antes.proveedorId(), ahora.proveedorId())) {
+            cambios.add("proveedor");
+        }
+        if (antes.unidad() != ahora.unidad()) {
+            cambios.add("unidad (ahora por " + nombreUnidad(ahora.unidad()) + ")");
+        }
+        if (antes.precioCentavos() != ahora.precioCentavos()) {
+            cambios.add("precio " + Dinero.formato(antes.precioCentavos()) + " → " + Dinero.formato(ahora.precioCentavos()));
+        }
+        if (antes.costoCentavos() != ahora.costoCentavos()) {
+            cambios.add("costo " + Dinero.formato(antes.costoCentavos()) + " → " + Dinero.formato(ahora.costoCentavos()));
+        }
+        if (antes.stockMinimo() != ahora.stockMinimo()) {
+            cambios.add("stock mínimo");
+        }
+        if (antes.esAlcohol() != ahora.esAlcohol()) {
+            cambios.add(ahora.esAlcohol() ? "ahora es bebida alcohólica" : "ya no es bebida alcohólica");
+        }
+        return cambios;
     }
 
     /**

@@ -38,7 +38,7 @@ public class ProductosSeccion extends VistaSeccion {
     private final TextField buscar = new TextField();
     private final ComboBox<Elegible> categoria = new ComboBox<>();
     private final CheckBox desactivados = new CheckBox("Ver desactivados");
-    private final CheckBox soloBajo = new CheckBox("Solo stock bajo");
+    private final CheckBox soloBajo = new CheckBox("Solo por resurtir");
     private final TableView<Producto> tabla = Tablas.nueva("Aún no hay productos. Da de alta el primero con «Nuevo producto».");
     private final Button editar = new Button("Editar  Enter");
     private final Button estado = new Button("Desactivar");
@@ -139,6 +139,12 @@ public class ProductosSeccion extends VistaSeccion {
         return buscar;
     }
 
+    /** Tras un diálogo, a la lista si el producto sigue a la vista (para editar varios seguidos). */
+    @Override
+    public Node enfoqueTrasDialogo() {
+        return seleccionado() != null ? tabla : buscar;
+    }
+
     @Override
     public boolean atajo(KeyEvent e) {
         if (e.isShortcutDown() && e.getCode() == KeyCode.N) {
@@ -148,9 +154,10 @@ public class ProductosSeccion extends VistaSeccion {
         return false;
     }
 
-    private void recargar() {
+    /** @return true si la lista quedó al día */
+    private boolean recargar() {
         Long elegido = seleccionado() == null ? null : seleccionado().id();
-        intentar(() -> {
+        boolean bien = intentar(() -> {
             FiltroProductos filtro = new FiltroProductos(buscar.getText(),
                     categoria.getValue() == null ? null : categoria.getValue().id(),
                     desactivados.isSelected(), soloBajo.isSelected());
@@ -158,10 +165,13 @@ public class ProductosSeccion extends VistaSeccion {
             boolean filtrando = !buscar.getText().isBlank() || filtro.categoriaId() != null || filtro.soloStockBajo();
             Tablas.mensajeVacio(tabla, filtrando
                     ? "Ningún producto coincide. Prueba con otra búsqueda o quita los filtros."
-                    : "Aún no hay productos. Da de alta el primero con «Nuevo producto».");
+                    : desactivados.isSelected()
+                            ? "Aún no hay productos. Da de alta el primero con «Nuevo producto»."
+                            : "No hay productos activos. Da de alta uno con «Nuevo producto» o marca «Ver desactivados».");
             seleccionar(elegido);
         });
         actualizarBotones();
+        return bien;
     }
 
     private void seleccionar(Long id) {
@@ -197,9 +207,9 @@ public class ProductosSeccion extends VistaSeccion {
     private void nuevo() {
         intentar(() -> panel.mostrar(new ProductoDialogo(null, Contenedor.categorias().listar(false),
                 Contenedor.productos().proveedores(), false), p -> {
-            aviso("Se dio de alta «" + p.nombre() + "».");
-            recargar();
+            boolean alDia = recargar();
             seleccionar(p.id());
+            confirmar(alDia, "Se dio de alta «" + p.nombre() + "».");
         }));
     }
 
@@ -211,9 +221,9 @@ public class ProductosSeccion extends VistaSeccion {
         }
         intentar(() -> panel.mostrar(new ProductoDialogo(p, Contenedor.categorias().listar(false),
                 Contenedor.productos().proveedores(), Contenedor.productos().unidadFija(p.id())), editado -> {
-            aviso("Se guardaron los cambios de «" + editado.nombre() + "».");
-            recargar();
+            boolean alDia = recargar();
             seleccionar(editado.id());
+            confirmar(alDia, "Se guardaron los cambios de «" + editado.nombre() + "».");
         }));
     }
 
@@ -224,18 +234,16 @@ public class ProductosSeccion extends VistaSeccion {
         }
         if (!p.activo()) {
             if (intentar(() -> Contenedor.productos().cambiarActivo(p.id(), true))) {
-                aviso("«" + p.nombre() + "» está activo otra vez y ya se puede vender.");
+                confirmar(recargar(), "«" + p.nombre() + "» está activo otra vez y ya se puede vender.");
             }
-            recargar();
             return;
         }
         panel.mostrar(new ConfirmacionDialogo("¿Desactivar «" + p.nombre() + "»?",
                 "Ya no aparecerá en Caja, ni por código ni en la búsqueda. Su historial se conserva "
                         + "y puedes reactivarlo cuando quieras.", "Desactivar"), ok -> {
             if (intentar(() -> Contenedor.productos().cambiarActivo(p.id(), false))) {
-                aviso("«" + p.nombre() + "» quedó desactivado.");
+                confirmar(recargar(), "«" + p.nombre() + "» quedó desactivado.");
             }
-            recargar();
         });
     }
 }

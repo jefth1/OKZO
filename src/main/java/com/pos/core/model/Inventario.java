@@ -33,6 +33,12 @@ public final class Inventario {
             long costoCentavos,
             long stockMinimo,
             boolean esAlcohol) {
+
+        /** Los datos capturables de un producto tal como está guardado. */
+        public static DatosProducto de(Producto p) {
+            return new DatosProducto(p.codigoBarras(), p.nombre(), p.categoriaId(), p.proveedorId(), p.unidad(),
+                    p.precioCentavos(), p.costoCentavos(), p.stockMinimo(), p.esAlcohol());
+        }
     }
 
     /** Filtros de la lista de productos del jefe. */

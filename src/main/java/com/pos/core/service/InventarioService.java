@@ -11,20 +11,26 @@ import com.pos.core.model.Inventario.MotivoAjuste;
 import com.pos.core.model.Inventario.Movimiento;
 import com.pos.core.model.Inventario.Proveedor;
 import com.pos.core.model.Producto;
+import com.pos.core.model.Unidad;
 import com.pos.core.model.Usuario;
 import com.pos.core.util.Dinero;
 import com.pos.core.util.Fechas;
 import java.time.Clock;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Inventario del jefe: entradas de mercancía, ajustes (merma o conteo físico), historial y stock
- * por acabarse. Cada cambio deja su movimiento; los ajustes, además, quedan en la bitácora.
+ * por acabarse. Cada cambio deja su movimiento; los ajustes y los cambios de costo, además, quedan
+ * en la bitácora.
+ *
+ * <p>Las pantallas mandan la unidad con la que se capturó la cantidad (y, en un conteo, la existencia
+ * que el jefe tenía a la vista): si el producto cambió mientras tanto, no se guarda nada y se avisa.
  */
 public class InventarioService {
 
     public static final int MAX_NOTA = 120;
-    /** Renglones máximos del historial en pantalla. */
+    /** Renglones máximos por página del historial. */
     public static final int MAX_HISTORIAL = 500;
 
     private final ConexionBD bd;
@@ -47,20 +53,25 @@ public class InventarioService {
     /**
      * Llegó mercancía.
      *
-     * @param cantidad       en milésimas, mayor a cero
-     * @param costoUnitario  a cuánto se compró cada unidad, o null si no se sabe; si viene, pasa a ser
-     *                       el costo del producto (último costo)
-     * @param proveedorId    de quién, o null
+     * @param unidadCapturada unidad con la que el jefe escribió la cantidad (la del producto al abrir)
+     * @param cantidad        en milésimas, mayor a cero
+     * @param costoUnitario   a cuánto se compró cada unidad; null o 0 = no se sabe. Si viene, pasa a ser
+     *                        el costo del producto (último costo) y el cambio queda en la bitácora
+     * @param proveedorId     de quién, o null
+     * @throws InventarioDesactualizadoException si la unidad del producto ya no es la capturada
      */
-    public CambioExistencia entrada(long productoId, long cantidad, Long costoUnitario, Long proveedorId, String nota) {
+    public CambioExistencia entrada(long productoId, Unidad unidadCapturada, long cantidad, Long costoUnitario,
+                                    Long proveedorId, String nota) {
         String limpia = normalizarNota(nota);
-        if (costoUnitario != null && (costoUnitario < 0 || costoUnitario > ProductoService.MAX_PRECIO_CENTAVOS)) {
-            throw new ValidacionException("El costo puede ser de $0.00 a "
-                    + Dinero.formato(ProductoService.MAX_PRECIO_CENTAVOS) + ".");
+        Long costo = costoUnitario == null || costoUnitario == 0 ? null : costoUnitario;
+        if (costo != null && (costo < 0 || costo > ProductoService.MAX_PRECIO_CENTAVOS)) {
+            throw new ValidacionException("El costo puede ser de $0.01 a "
+                    + Dinero.formato(ProductoService.MAX_PRECIO_CENTAVOS) + ". Si no lo sabes, déjalo vacío.");
         }
         return bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             Producto p = exigir(productoId);
+            exigirUnidad(p, unidadCapturada);
             if (!p.activo()) {
                 throw new ValidacionException("«" + p.nombre() + "» está desactivado: reactívalo antes de registrar mercancía.");
             }
@@ -75,9 +86,11 @@ public class InventarioService {
                 referencia += ": " + limpia;
             }
             productos.moverExistencia(p.id(), cantidad, TipoMovimiento.ENTRADA, referencia, jefe.id(),
-                    Fechas.marca(reloj), costoUnitario, proveedorId);
-            if (costoUnitario != null && costoUnitario != p.costoCentavos()) {
-                productos.cambiarCosto(p.id(), costoUnitario);
+                    Fechas.marca(reloj), costo, proveedorId);
+            if (costo != null && costo != p.costoCentavos()) {
+                productos.cambiarCosto(p.id(), costo);
+                bitacora.registrar(jefe.id(), Evento.CAMBIO_COSTO, p.nombre() + ": " + Dinero.formato(p.costoCentavos())
+                        + " → " + Dinero.formato(costo) + " (entrada de mercancía)");
             }
             return new CambioExistencia(p.existencia(), p.existencia() + cantidad);
         });
@@ -86,25 +99,42 @@ public class InventarioService {
     /**
      * Ajuste de existencia.
      *
-     * @param valor MERMA: cuánto se perdió (mayor a cero). CONTEO: cuánto hay realmente (puede ser cero).
-     *              En milésimas.
-     * @throws ValidacionException si el conteo coincide con la existencia (no hay nada que ajustar)
+     * @param unidadCapturada unidad con la que se escribió {@code valor}
+     * @param valor           MERMA: cuánto se perdió (mayor a cero). CONTEO: cuánto hay realmente (puede ser
+     *                        cero). En milésimas.
+     * @param existenciaVista CONTEO: la existencia que el jefe tenía a la vista al contar (obligatoria); si
+     *                        hubo movimientos desde entonces (p. ej. una venta), no se guarda y se avisa,
+     *                        porque el conteo podría ser de antes de esos movimientos. MERMA: se ignora.
+     * @throws InventarioDesactualizadoException si cambió la unidad o, en un conteo, la existencia
+     * @throws ValidacionException               si el conteo coincide con la existencia (nada que ajustar)
      */
-    public CambioExistencia ajustar(long productoId, MotivoAjuste motivo, long valor, String nota) {
+    public CambioExistencia ajustar(long productoId, Unidad unidadCapturada, MotivoAjuste motivo, long valor,
+                                    Long existenciaVista, String nota) {
         String limpia = normalizarNota(nota);
         if (motivo == null) {
             throw new ValidacionException("Elige el motivo del ajuste.");
+        }
+        if (motivo == MotivoAjuste.CONTEO) {
+            Objects.requireNonNull(existenciaVista, "existenciaVista");
         }
         return bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             // Se lee dentro de la transacción: el conteo se compara con la existencia de este momento
             Producto p = exigir(productoId);
+            exigirUnidad(p, unidadCapturada);
             long delta;
             if (motivo == MotivoAjuste.MERMA) {
+                // Puede dejar la existencia en negativo (la pantalla lo confirma antes): se registra lo que se perdió
                 ProductoService.validarCantidad(valor, p.unidad(), "La merma", false);
                 delta = -valor;
             } else {
                 ProductoService.validarCantidad(valor, p.unidad(), "La existencia contada", true);
+                if (existenciaVista != p.existencia()) {
+                    throw new InventarioDesactualizadoException("Mientras contabas hubo movimientos de «" + p.nombre()
+                            + "»: la existencia pasó de " + p.unidad().formato(existenciaVista) + " a "
+                            + p.unidad().formato(p.existencia()) + ". Si contaste después de esos movimientos, "
+                            + "guarda otra vez; si no, vuelve a contar.");
+                }
                 delta = valor - p.existencia();
                 if (delta == 0) {
                     throw new ValidacionException("La existencia de «" + p.nombre() + "» ya es "
@@ -121,13 +151,17 @@ public class InventarioService {
         });
     }
 
-    /** Movimientos del más reciente al más antiguo, de un producto o de todos ({@code productoId} null). */
-    public List<Movimiento> historial(Long productoId, int limite) {
+    /**
+     * Movimientos del más reciente al más antiguo, de un producto o de todos ({@code productoId} null).
+     *
+     * @param anteriorA último movimiento ya mostrado, para cargar los anteriores; null para empezar
+     */
+    public List<Movimiento> historial(Long productoId, int limite, Movimiento anteriorA) {
         permisos.exigirJefe();
-        return productos.movimientos(productoId, Math.max(1, Math.min(MAX_HISTORIAL, limite)));
+        return productos.movimientos(productoId, Math.max(1, Math.min(MAX_HISTORIAL, limite)), anteriorA);
     }
 
-    /** Productos activos en su mínimo o por debajo, primero los más urgentes. */
+    /** Productos activos que hay que resurtir (negativos o en su mínimo), primero los más urgentes. */
     public List<Producto> stockBajo() {
         permisos.exigirJefe();
         return productos.stockBajo();
@@ -139,9 +173,25 @@ public class InventarioService {
         return proveedores.listar(false);
     }
 
+    /** El producto cambió (unidad o existencia) desde que se abrió el diálogo: hay que revisar. */
+    public static class InventarioDesactualizadoException extends ValidacionException {
+
+        public InventarioDesactualizadoException(String mensaje) {
+            super(mensaje);
+        }
+    }
+
     private Producto exigir(long id) {
         return productos.buscarPorId(id)
                 .orElseThrow(() -> new ValidacionException("Ese producto ya no existe. Vuelve a abrir la lista."));
+    }
+
+    /** La cantidad se escribió en la unidad que tenía el producto al abrir el diálogo: debe seguir siendo esa. */
+    private static void exigirUnidad(Producto p, Unidad capturada) {
+        if (capturada == null || p.unidad() != capturada) {
+            throw new InventarioDesactualizadoException("«" + p.nombre() + "» ahora se vende por "
+                    + ProductoService.nombreUnidad(p.unidad()) + ": revisa la cantidad y guarda otra vez.");
+        }
     }
 
     private static String normalizarNota(String nota) {

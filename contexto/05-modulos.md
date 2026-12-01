@@ -126,20 +126,33 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - **Código de barras** opcional, único en todo el catálogo (también contra desactivados: el mensaje sugiere
   reactivar). Letras, números, guion y punto; hasta 32. En el formulario, el Enter del lector en "Código" pasa
   al nombre (no guarda a medias).
-- **Unidad** (pieza/kilo) fija después del primer movimiento de inventario: las cantidades guardadas se leerían en
-  otra unidad. El formulario lo avisa.
+- **Unidad** (pieza/kilo) fija después del primer movimiento de inventario **o si está en una venta pausada o
+  reanudada**: las cantidades guardadas se leerían en otra unidad. El formulario lo avisa. Además Caja comprueba
+  la unidad vigente al agregar, al subir una cantidad y al cobrar (si cambió: "quítalo y vuelve a agregarlo").
+- **Edición concurrente:** `editar(id, original, datos)` compara los datos con los que se abrió el formulario contra
+  lo guardado; si otra ventana cambió algo, no se guarda (`ProductoDesactualizadoException` dice qué cambió) y el
+  formulario conserva la captura.
 - **Precio** mayor a $0.00 y hasta $100,000.00; costo de $0.00 a $100,000.00; cantidades hasta 999,999 unidades;
   piezas completas. El formulario muestra la ganancia por unidad y avisa si se vende bajo el costo.
-- **Bitácora:** ALTA_PRODUCTO, CAMBIO_PRECIO (precio anterior → nuevo), PRODUCTO_DESACTIVADO/REACTIVADO,
-  AJUSTE_INVENTARIO (cantidad, motivo y existencia antes → después).
+- **Bitácora:** ALTA_PRODUCTO, CAMBIO_PRECIO y CAMBIO_COSTO (anterior → nuevo; también el costo que cambia una
+  entrada), PRODUCTO_DESACTIVADO/REACTIVADO, AJUSTE_INVENTARIO (cantidad, motivo y existencia antes → después).
+- **Búsqueda** del jefe y de Caja (F2) sin distinguir mayúsculas **ni acentos** ("cafe" encuentra "Café"): se
+  filtra en Java (`core/util/Textos`), porque el LIKE de SQLite solo cubre ASCII.
+- **Por resurtir** = existencia negativa **o** en su mínimo o por debajo (`Producto.requiereResurtir`, misma regla
+  en el SQL). Lo negativo va primero en Inicio y se marca "Negativo"; lo demás, "Bajo".
 - **Desactivar** un producto lo quita de Caja (código y búsqueda) y conserva su historial. Una **categoría**
   desactivada ya no se ofrece al dar de alta; los productos que la tienen la conservan. Sus nombres no se repiten
   sin distinguir mayúsculas, **también con acentos** (se compara en Java: el NOCASE de SQLite solo cubre ASCII;
   los usuarios y proveedores tienen el mismo caso pendiente para la sección D).
-- **Entrada:** cantidad > 0, costo por unidad opcional (si viene, pasa a ser el costo del producto: último costo),
-  proveedor activo opcional y nota (≤ 120). No se registra mercancía de un producto desactivado.
-- **Ajuste:** MERMA (cuánto se perdió) o CONTEO físico (cuánto hay; se compara con la existencia dentro de la
-  transacción; si coincide, no hay nada que ajustar). El diálogo muestra en cuánto quedará.
+- **Entrada:** cantidad > 0, costo por unidad opcional (**0 o vacío = no se sabe**; si viene, pasa a ser el costo
+  del producto: último costo), proveedor activo opcional y nota (≤ 120). Costo y proveedor empiezan vacíos (son de
+  ESA compra); los del catálogo se adoptan con un botón. No se registra mercancía de un producto desactivado. La
+  pantalla manda la unidad con que se capturó: si cambió, no se guarda (`InventarioDesactualizadoException`).
+- **Ajuste:** MERMA (cuánto se perdió; si deja la existencia en negativo, el diálogo pide un segundo Enter) o
+  CONTEO físico (cuánto hay). El conteo manda la existencia que el jefe tenía a la vista: si hubo movimientos desde
+  entonces (p. ej. una venta), no se guarda y se avisa; guardar otra vez confirma con la existencia nueva. Si el
+  conteo coincide, no hay nada que ajustar. El diálogo muestra en cuánto quedará.
+- **Historial** por páginas de 200 con cursor (fecha, id): "Cargar anteriores" sigue donde terminó.
 - **Migración V4:** `movimientos_inventario` guarda `costo_unitario_centavos` y `proveedor_id` (entradas).
 - **Proveedores:** en esta sección solo se leen (para elegirlos); su directorio llega en la sección D.
 
@@ -153,4 +166,6 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - Inventario: lista de existencias, **Ctrl+E** entrada, **Ctrl+J** ajuste, historial del producto elegido o
   de todos (fecha, tipo, cantidad con signo, detalle, costo, quién).
 - Tablas con anchos mínimos en em: si no caben (letra grande, monitor chico) la tabla se desplaza a lo ancho
-  en vez de cortar cifras.
+  en vez de cortar cifras; alto mínimo de 11em y la sección se desplaza si no cabe (nunca una lista de un renglón).
+- Tras guardar, el aviso se muestra **después** de recargar la lista; el renglón queda elegido y a la vista, y al
+  cerrar un diálogo el foco vuelve a la lista (para seguir con el teclado).

@@ -14,6 +14,7 @@ public enum Evento {
     // Jefe · catálogo e inventario (Módulo 3)
     ALTA_PRODUCTO,
     CAMBIO_PRECIO,
+    CAMBIO_COSTO,
     PRODUCTO_DESACTIVADO,
     PRODUCTO_REACTIVADO,
     AJUSTE_INVENTARIO
