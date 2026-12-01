@@ -1,4 +1,4 @@
-# Punto de Venta (POS) — JavaFX · Contexto principal
+# OKZO · Punto de Venta (POS) — JavaFX · Contexto principal
 
 > Este archivo es el **enfoque rector del proyecto**. Toda sesión de trabajo debe leerlo
 > y respetarlo antes de escribir código.
@@ -63,7 +63,7 @@ src/main/resources/
 
 ## Estado
 - [x] Proyecto creado y estructurado (sin código)
-- [ ] Diseño definido y aprobado (`docs/DISENO.md`)
+- [~] Diseño propuesto, esperando aprobación (`docs/DISENO.md`, prototipo en `docs/prototipo/okzo-diseno.html`)
 - [ ] Módulo 1: Login
 - [ ] Módulo 2: Panel de trabajador
 - [ ] Módulo 3: Panel de administrador
