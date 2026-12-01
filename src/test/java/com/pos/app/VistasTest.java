@@ -587,7 +587,7 @@ class VistasTest {
             inicial.setText("8");
             String alCorregir = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
             assertFalse(alCorregir.contains("existencia inicial"), alCorregir);
-            assertTrue(alCorregir.contains("precio $12.00"), alCorregir);
+            assertTrue(alCorregir.contains("Confirma el precio de $12.00 por kilo"), alCorregir);
             assertTrue(Contenedor.productos().listar(new com.pos.core.model.Inventario.FiltroProductos(
                     "Cacahuate japonés", null, true, false)).isEmpty());
         });
@@ -684,7 +684,7 @@ class VistasTest {
             // Primer Guardar: el precio sigue en duda; se muestra en la unidad que se guardará y no se guarda
             precio.fireEvent(new javafx.event.ActionEvent());
             String confirmacion = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
-            assertTrue(confirmacion.contains("por kilo: precio $16.00"), confirmacion);
+            assertTrue(confirmacion.contains("Confirma el precio de $16.00 por kilo"), confirmacion);
             assertEquals(2, capas.getChildren().size(), "Aún no guarda");
             // Segundo Guardar: el jefe confirmó; el servicio detecta el segundo conflicto (solo el nombre)
             precio.fireEvent(new javafx.event.ActionEvent());
@@ -697,7 +697,7 @@ class VistasTest {
             assertTrue(precio.getStyleClass().contains("campo-a-revisar"));
             precio.fireEvent(new javafx.event.ActionEvent());
             String porPieza = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
-            assertTrue(porPieza.contains("por pieza: precio $16.00"), porPieza);
+            assertTrue(porPieza.contains("Confirma el precio de $16.00 por pieza"), porPieza);
             assertEquals(2, capas.getChildren().size(), "No se guarda sin confirmar");
             assertEquals(com.pos.core.model.Unidad.KG, Contenedor.productos().buscar(sinMovimientos).unidad(),
                     "El catálogo sigue intacto");
@@ -735,7 +735,7 @@ class VistasTest {
                     abierto.codigoBarras(), abierto.nombre(), null, null, com.pos.core.model.Unidad.PIEZA, 1700, 0, 0, false));
             precio.fireEvent(new javafx.event.ActionEvent());
             String confirmacion = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
-            assertTrue(confirmacion.contains("por kilo: precio $15.00"), confirmacion);
+            assertTrue(confirmacion.contains("Confirma el precio de $15.00 por kilo"), confirmacion);
             assertEquals(2, capas.getChildren().size(), "No se guarda sin confirmar");
             // Confirma $15.00 por kilo… pero la otra ventana ya cambió el precio (a $17 por pieza): el precio
             // es del jefe (lo confirmó por kilo), así que se conserva y se le pide revisarlo
@@ -766,7 +766,8 @@ class VistasTest {
             javafx.scene.control.Label mensaje = (javafx.scene.control.Label) dialogo.lookup(".mensaje-error");
             assertTrue(mensaje.getText().contains("Revisa el nombre"), mensaje.getText());
             assertTrue(mensaje.getText().contains("el precio de $16.00"), mensaje.getText());
-            assertTrue(mensaje.getText().endsWith("Después guarda otra vez."), "Una sola instrucción, al final");
+            assertTrue(mensaje.getText().endsWith("Pulsa Guardar para ver la confirmación por kilo."),
+                    "Una sola instrucción, al final: " + mensaje.getText());
             elegirUnidad(dialogo, "Pieza");
             assertTrue(mensaje.getText().contains("Revisa el nombre y el precio"),
                     "Lo que cambió en ambas ventanas se conserva: " + mensaje.getText());

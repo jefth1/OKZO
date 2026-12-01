@@ -289,17 +289,23 @@ public class ProductoDialogo extends Dialogo<Producto> {
             String valores = String.join(", ", pendientes.stream().map(this::describir).toList());
             boolean uno = pendientes.size() == 1;
             unidadTexto = confirmacionMostradaEn == unidadElegida()
-                    ? "Confirma que estos valores son por " + nombreUnidad() + ": " + valores
-                            + ". Si están bien, presiona Guardar otra vez; si no, corrígelos."
+                    ? (uno
+                            ? "Confirma " + nombreDe(pendientes.get(0)) + " de " + cifra(pendientes.get(0)) + " por "
+                                    + nombreUnidad() + ". Si es correcto, presiona Guardar otra vez; si no, corrígelo."
+                            : "Confirma que estos valores son por " + nombreUnidad() + ": " + valores
+                                    + ". Si están bien, presiona Guardar otra vez; si no, corrígelos.")
                     : uno
                             ? "Revisa " + nombreDe(pendientes.get(0)) + " de " + cifra(pendientes.get(0))
                                     + ": se escribió en otra unidad y se guardará por " + nombreUnidad() + "."
                             : "Revisa " + valores + ": se escribieron en otra unidad y se guardarán por "
                                     + nombreUnidad() + ".";
         }
-        // Una sola instrucción de guardar, al final (la confirmación ya trae la suya)
+        // Una sola instrucción, al final (la confirmación ya trae la suya). Si hay valores por revisar, el
+        // siguiente Guardar muestra su confirmación: se dice así para que nadie espere que aplique el cambio.
         boolean confirmando = !pendientes.isEmpty() && confirmacionMostradaEn == unidadElegida();
-        String cierre = avisoConflicto != null && !confirmando ? "Después guarda otra vez." : null;
+        String cierre = confirmando ? null
+                : !pendientes.isEmpty() ? "Pulsa Guardar para ver la confirmación por " + nombreUnidad() + "."
+                : avisoConflicto != null ? "Después guarda otra vez." : null;
         String texto = java.util.stream.Stream.of(avisoConflicto, unidadTexto, cierre)
                 .filter(Objects::nonNull).collect(java.util.stream.Collectors.joining(" "));
         avisoCompuesto = !texto.isEmpty();
