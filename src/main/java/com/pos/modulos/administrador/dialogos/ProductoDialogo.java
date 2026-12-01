@@ -118,7 +118,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
         precio.textProperty().addListener((o, a, n) -> actualizarMargen());
         costo.textProperty().addListener((o, a, n) -> actualizarMargen());
         // Lo que el jefe escribe está pensado en la unidad elegida en ese momento
-        for (TextField campo : List.of(precio, costo, minimo)) {
+        for (TextField campo : numericos()) {
             unidadDe.put(campo, actual != null ? actual.unidad() : unidadElegida());
             campo.textProperty().addListener((o, a, n) -> {
                 if (!sincronizando) {
@@ -241,7 +241,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
 
     /** Campos con valor pensado en otra unidad distinta de la que se guardaría. */
     private List<TextField> pendientes() {
-        return List.of(precio, costo, minimo).stream()
+        return numericos().stream()
                 .filter(c -> !c.getText().isBlank() && unidadDe.get(c) != unidadElegida())
                 .toList();
     }
@@ -249,7 +249,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
     /** Marca en rojo lo que hay que revisar (y quita la marca de lo que ya no). */
     private void marcar() {
         List<TextField> pendientes = pendientes();
-        for (TextField c : List.of(precio, costo, minimo)) {
+        for (TextField c : numericos()) {
             c.getStyleClass().remove("campo-a-revisar");
             if (pendientes.contains(c)) {
                 c.getStyleClass().add("campo-a-revisar");
@@ -424,14 +424,19 @@ public class ProductoDialogo extends Dialogo<Producto> {
         return List.copyOf(ambos);
     }
 
+    /** Campos cuyo valor depende de la unidad: precio, costo, mínimo y, en un alta, la existencia inicial. */
+    private List<TextField> numericos() {
+        return actual == null ? List.of(precio, costo, minimo, inicial) : List.of(precio, costo, minimo);
+    }
+
     private String nombreDe(TextField c) {
-        return c == precio ? "el precio" : c == costo ? "el costo" : "el stock mínimo";
+        return c == precio ? "el precio" : c == costo ? "el costo" : c == inicial ? "la existencia inicial" : "el stock mínimo";
     }
 
     /** "precio $16.00" para la confirmación de valores en duda. */
     private String describir(TextField c) {
         String valor = c.getText().trim();
-        return (c == precio ? "precio $" : c == costo ? "costo $" : "stock mínimo ") + valor;
+        return (c == precio ? "precio $" : c == costo ? "costo $" : c == inicial ? "existencia inicial " : "stock mínimo ") + valor;
     }
 
     /**

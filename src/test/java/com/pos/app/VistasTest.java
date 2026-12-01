@@ -562,6 +562,31 @@ class VistasTest {
             assertFalse(tabla.getItems().stream().anyMatch(pr -> pr.id() == refresco), "Desactivado oculto");
         });
 
+        // 2b) Alta: escribir la existencia inicial en piezas y luego elegir Kilo pide confirmarla por kilo
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "9b2-alta-unidad", raiz -> {
+            navegar(raiz, "Productos");
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            raiz.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                    javafx.scene.input.KeyCode.N, false, true, false, false));
+            capas.applyCss();
+            Parent dialogo = (Parent) capas.getChildren().get(1);
+            campoConAyuda(dialogo, "Por ejemplo: Leche").setText("Cacahuate japonés");
+            campoConAyuda(dialogo, "Por ejemplo 29.50").setText("12.00");
+            // "Stock mínimo" y "Existencia inicial" tienen el mismo ejemplo: la existencia es el segundo
+            TextField inicial = dialogo.lookupAll(".text-field").stream().map(n -> (TextField) n)
+                    .filter(t -> t.getPromptText() != null && t.getPromptText().startsWith("Piezas"))
+                    .reduce((primero, segundo) -> segundo).orElseThrow();
+            inicial.setText("12");
+            elegirUnidad(dialogo, "Kilo");
+            assertTrue(inicial.getStyleClass().contains("campo-a-revisar"), "La existencia estaba pensada en piezas");
+            inicial.fireEvent(new javafx.event.ActionEvent());
+            String confirmacion = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
+            assertTrue(confirmacion.contains("existencia inicial 12"), confirmacion);
+            assertEquals(2, capas.getChildren().size(), "No se da de alta sin confirmar");
+            assertTrue(Contenedor.productos().listar(new com.pos.core.model.Inventario.FiltroProductos(
+                    "Cacahuate japonés", null, true, false)).isEmpty());
+        });
+
         // 3) Editar: la unidad ya no se puede cambiar (tiene movimientos)
         capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "9c-producto-editar", raiz -> {
             navegar(raiz, "Productos");
