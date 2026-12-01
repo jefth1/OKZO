@@ -25,7 +25,18 @@ public class VentasDelDiaDialogo extends Dialogo<Void> {
         tabla.getColumns().add(columna("Artículos", ResumenVenta::articulos, false));
         tabla.getColumns().add(columna("Total", v -> Dinero.formato(v.totalCentavos()), true));
         tabla.getColumns().add(columna("Pago", ResumenVenta::metodos, false));
+        tabla.setOnKeyPressed(e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ENTER) {
+                verDetalle();
+            }
+        });
+        tabla.setOnMouseClicked(e -> {
+            if (e.getClickCount() == 2) {
+                verDetalle();
+            }
+        });
         cuerpo.getChildren().add(tabla);
+        boton("Ver detalle  Enter", false, this::verDetalle);
         boton("Cerrar  Esc", true, this::cerrar);
     }
 
@@ -42,7 +53,20 @@ public class VentasDelDiaDialogo extends Dialogo<Void> {
 
     @Override
     protected void alAbrir() {
-        intentar(() -> tabla.getItems().setAll(Contenedor.ventas().ventasDelTurno()));
+        intentar(() -> {
+            tabla.getItems().setAll(Contenedor.ventas().ventasDelTurno());
+            tabla.getSelectionModel().selectFirst();
+        });
+    }
+
+    /** Detalle de solo lectura encima; al cerrarlo, el foco vuelve a la tabla con la misma venta elegida. */
+    private void verDetalle() {
+        ResumenVenta v = tabla.getSelectionModel().getSelectedItem();
+        if (v == null) {
+            error("Elige una venta de la lista.");
+            return;
+        }
+        intentar(() -> new DetalleVentaDialogo(Contenedor.devoluciones().buscar(v.folio())).mostrar(capas(), r -> { }));
     }
 
     @Override

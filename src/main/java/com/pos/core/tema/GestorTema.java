@@ -82,6 +82,7 @@ public final class GestorTema {
                 + variable("exito", estados.exito())
                 + variable("aviso", estados.aviso())
                 + variable("error", estados.error())
+                + variable("sombra", Estacion.SOMBRA)
                 + "    -fx-base: " + p.superficie() + ";\n"
                 + "    -fx-background: " + p.fondo() + ";\n"
                 + "    -fx-control-inner-background: " + p.superficie() + ";\n"

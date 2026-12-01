@@ -6,6 +6,7 @@ import com.pos.core.tema.Apariencia;
 import com.pos.core.tema.GestorTema;
 import java.io.IOException;
 import java.net.URL;
+import java.util.function.BooleanSupplier;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -22,11 +23,14 @@ public final class Navegador {
     private static Scene escena;
     /** Panel que quedó atrás al abrir "Apariencia"; se restaura al salir del asistente. */
     private static Parent panelEnEspera;
-    /** Lo que el panel actual necesita hacer antes de cerrar sesión (p. ej. Caja pausa la venta en curso). */
-    private static Runnable antesDeSalir;
+    /**
+     * Lo que el panel actual necesita hacer antes de cerrar sesión (p. ej. Caja pausa la venta en curso).
+     * Devuelve false si no se pudo y la sesión debe quedarse abierta.
+     */
+    private static BooleanSupplier antesDeSalir;
 
     /** Registra la acción a ejecutar antes de cerrar sesión desde el panel actual. */
-    public static void alSalir(Runnable accion) {
+    public static void alSalir(BooleanSupplier accion) {
         antesDeSalir = accion;
     }
 
@@ -69,11 +73,12 @@ public final class Navegador {
     }
 
     public static void cerrarSesion() {
-        if (antesDeSalir != null) {
-            Runnable accion = antesDeSalir;
-            antesDeSalir = null;
-            accion.run(); // con la sesión aún abierta (p. ej. pausar la venta exige usuario)
+        // Con la sesión aún abierta (pausar la venta exige usuario). La acción se conserva hasta que salga
+        // bien: si falla (o lanza un error), la sesión sigue abierta y un nuevo intento la repite.
+        if (antesDeSalir != null && !antesDeSalir.getAsBoolean()) {
+            return;
         }
+        antesDeSalir = null;
         Sesion.cerrar();
         panelEnEspera = null;
         ventana.setFullScreen(false); // el login nunca queda atrapado en pantalla completa

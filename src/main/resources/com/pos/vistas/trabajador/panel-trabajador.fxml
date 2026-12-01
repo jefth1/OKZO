@@ -7,6 +7,7 @@
 
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.TableView?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.BorderPane?>
@@ -22,7 +23,7 @@
     </top>
     <center>
         <StackPane fx:id="capas">
-            <BorderPane>
+            <BorderPane styleClass="capa-base">
                 <center>
                     <VBox styleClass="caja-contenido">
                         <HBox styleClass="fila">
@@ -36,6 +37,8 @@
                     </VBox>
                 </center>
                 <right>
+                    <!-- Desplazable: con letra grande y densidad táctil en un monitor chico, nada queda fuera -->
+                    <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="lateral-desplazable">
                     <VBox styleClass="caja-contenido, lateral-caja">
                         <VBox styleClass="tarjeta">
                             <Label text="Total" styleClass="texto-suave"/>
@@ -55,22 +58,29 @@
                                     GridPane.columnIndex="1" GridPane.rowIndex="1"/>
                             <Button text="Devolución  F9" maxWidth="Infinity" onAction="#devolucion" focusTraversable="false"
                                     GridPane.columnIndex="0" GridPane.rowIndex="2"/>
-                            <Button text="Ventas del día" maxWidth="Infinity" onAction="#ventasDelDia" focusTraversable="false"
+                            <Button text="Ventas  F4" maxWidth="Infinity" onAction="#ventasDelDia" focusTraversable="false"
                                     GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                            <Button text="Quitar  Supr" maxWidth="Infinity" onAction="#quitar" focusTraversable="false"
+                                    GridPane.columnIndex="0" GridPane.rowIndex="3"/>
+                            <Button text="Corte  F10" maxWidth="Infinity" onAction="#corte" focusTraversable="false"
+                                    GridPane.columnIndex="1" GridPane.rowIndex="3"/>
                         </GridPane>
-                        <Button text="Corte de caja" maxWidth="Infinity" onAction="#corte" focusTraversable="false"/>
                         <Label fx:id="aviso" styleClass="texto-suave" wrapText="true"/>
                     </VBox>
+                    </ScrollPane>
                 </right>
                 <bottom>
                     <HBox styleClass="teclas-caja">
+                        <Label text="↑↓ Elegir renglón"/>
                         <Label text="F2 Buscar"/>
                         <Label text="F3 Cantidad"/>
+                        <Label text="F4 Ventas"/>
                         <Label text="Supr Quitar"/>
                         <Label text="F6 Pausar"/>
                         <Label text="F7 Reanudar"/>
                         <Label text="F8 Cancelar"/>
                         <Label text="F9 Devolución"/>
+                        <Label text="F10 Corte"/>
                         <Label text="F12 Cobrar"/>
                     </HBox>
                 </bottom>

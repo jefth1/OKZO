@@ -61,6 +61,9 @@ public enum Estacion implements Opcion {
                 : new ColoresEstado("#23774A", "#9A6512", "#B3261E");
     }
 
+    /** Sombra de las capas modales: oscurece el fondo en claro y en oscuro (se usa con opacidad). */
+    public static final String SOMBRA = "#07080D";
+
     /** Colores de estado en hexadecimal. */
     public record ColoresEstado(String exito, String aviso, String error) {
     }

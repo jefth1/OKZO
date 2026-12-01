@@ -21,7 +21,12 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.geometry.HPos;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.GridPane;
 
 /**
@@ -42,6 +47,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
     private final Label restante = new Label();
     private final Label cambio = new Label();
     private final Button finalizar;
+    private final Button quitar;
 
     public CobroDialogo(Ticket ticket) {
         super("Cobrar");
@@ -58,8 +64,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
             ToggleButton b = new ToggleButton(m.etiqueta());
             b.getStyleClass().add("chip");
             b.setUserData(m);
-            b.setToggleGroup(metodos);
-            b.setFocusTraversable(false);
+            b.setToggleGroup(metodos); // enfocables: con Tab y flechas se elige el método
             fila.getChildren().add(b);
         }
         Controles.evitarDeseleccion(metodos);
@@ -69,21 +74,39 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         monto.setPromptText("Monto (vacío = lo que falta)");
         monto.setOnAction(e -> agregarPago());
         referencia.setOnAction(e -> agregarPago());
+        Button agregar = new Button("Agregar pago");
+        agregar.setOnAction(e -> agregarPago());
+        HBox filaMonto = new HBox(monto, agregar);
+        filaMonto.getStyleClass().add("fila");
+        HBox.setHgrow(monto, Priority.ALWAYS);
         prepararReferencia();
 
         lista.getStyleClass().add("lista-corta");
         lista.setPlaceholder(new Label("Sin pagos todavía"));
+        // Método a la izquierda y monto alineado a la derecha, como una columna de cifras
         lista.setCellFactory(l -> new ListCell<>() {
             @Override
             protected void updateItem(Pago p, boolean vacio) {
                 super.updateItem(p, vacio);
-                setText(vacio || p == null ? null : p.metodo().etiqueta() + "   " + Dinero.formato(p.montoCentavos())
-                        + (p.referencia().isEmpty() ? "" : "   (" + p.referencia() + ")"));
+                setText(null);
+                if (vacio || p == null) {
+                    setGraphic(null);
+                    return;
+                }
+                Label que = new Label(p.metodo().etiqueta() + (p.referencia().isEmpty() ? "" : "  (" + p.referencia() + ")"));
+                Label cuanto = new Label(Dinero.formato(p.montoCentavos()));
+                cuanto.getStyleClass().add("cifra");
+                Region espacio = new Region();
+                HBox.setHgrow(espacio, Priority.ALWAYS);
+                setGraphic(new HBox(que, espacio, cuanto));
             }
         });
 
         GridPane cifras = new GridPane();
         cifras.getStyleClass().add("rejilla-opciones");
+        ColumnConstraints derecha = new ColumnConstraints();
+        derecha.setHalignment(HPos.RIGHT);
+        cifras.getColumnConstraints().addAll(new ColumnConstraints(), derecha);
         cifras.addRow(0, new Label("Falta"), restante);
         cifras.addRow(1, new Label("Cambio"), cambio);
         restante.getStyleClass().add("cifra");
@@ -92,9 +115,9 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         Label imprimir = new Label("Imprimir ticket: disponible cuando se conecte una impresora.");
         imprimir.getStyleClass().add("texto-suave");
 
-        cuerpo.getChildren().addAll(new Label("Total a cobrar"), totalEtiqueta, fila, monto, referencia, lista,
+        cuerpo.getChildren().addAll(new Label("Total a cobrar"), totalEtiqueta, fila, filaMonto, referencia, lista,
                 cifras, imprimir);
-        boton("Quitar último pago", false, this::quitarUltimo);
+        quitar = boton("Quitar último pago", false, this::quitarUltimo);
         botonCancelar();
         finalizar = boton("Finalizar venta", true, this::finalizar);
         actualizar();
@@ -120,6 +143,13 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
             limpiarError();
             EstadoCobro actual = VentaService.calcularCobro(total, pagos);
             if (actual.completo()) {
+                finalizar();
+                return;
+            }
+            // El cobro más común: efectivo exacto con un solo Enter (monto vacío, sin pagos previos)
+            if (pagos.isEmpty() && monto.getText().isBlank() && metodo() == MetodoPago.EFECTIVO) {
+                pagos.add(new Pago(MetodoPago.EFECTIVO, actual.restanteCentavos(), ""));
+                actualizar();
                 finalizar();
                 return;
             }
@@ -155,11 +185,24 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         restante.setText(Dinero.formato(estado.restanteCentavos()));
         cambio.setText(Dinero.formato(estado.cambioCentavos()));
         finalizar.setDisable(!estado.completo());
+        quitar.setDisable(pagos.isEmpty());
         finalizar.setText(estado.completo() ? "Finalizar venta  Enter" : "Finalizar venta");
     }
 
     private void finalizar() {
-        intentar(() -> aceptar(Contenedor.ventas().cobrar(ticket, List.copyOf(pagos))));
+        try {
+            limpiarError();
+            if (ticket.totalCentavos() != total) {
+                // Defensa: el ticket no debería cambiar con el cobro abierto (la pantalla de abajo está bloqueada)
+                error("El ticket cambió mientras cobrabas. Cierra y vuelve a abrir el cobro.");
+                return;
+            }
+            aceptar(Contenedor.ventas().cobrar(ticket, List.copyOf(pagos)));
+        } catch (VentaService.TomaPerdidaException e) {
+            cerrarConAviso(e.getMessage()); // el ticket ya se descartó: nada que cobrar aquí
+        } catch (ValidacionException e) {
+            error(e.getMessage());
+        }
     }
 
     @Override

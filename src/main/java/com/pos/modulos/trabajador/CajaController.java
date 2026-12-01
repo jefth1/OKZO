@@ -161,18 +161,26 @@ public class CajaController {
         intentar(() -> {
             Producto p = Contenedor.catalogo().porCodigo(codigo);
             campoCodigo.clear();
-            if (p.esGranel()) {
-                mostrar(new CantidadDialogo(p.nombre(), Unidad.KG, p.precioCentavos(), 0), gramos -> agregar(p, gramos));
-            } else {
-                agregar(p, Unidad.MIL);
-            }
+            agregarOPedirPeso(p);
         });
         campoCodigo.selectAll(); // si hubo error, el código queda seleccionado para reintentar
     }
 
-    private void agregar(Producto p, long cantidad) {
-        intentar(() -> seleccionar(Contenedor.ventas().agregar(ticket, p, cantidad)));
-        refrescar();
+    /** Pieza: se agrega 1. Granel: se pide el peso y se aplica con el diálogo abierto. */
+    private void agregarOPedirPeso(Producto p) {
+        if (p.esGranel()) {
+            mostrar(new CantidadDialogo(p.nombre(), Unidad.KG, p.precioCentavos(), 0, gramos -> agregarDirecto(p, gramos)),
+                    gramos -> { });
+        } else {
+            intentar(() -> agregarDirecto(p, Unidad.MIL));
+        }
+    }
+
+    /** Agrega (puede lanzar ValidacionException), vuelve a pintar y resalta el renglón afectado. */
+    private void agregarDirecto(Producto p, long cantidad) {
+        int indice = Contenedor.ventas().agregar(ticket, p, cantidad);
+        refrescar(); // primero la tabla con el renglón nuevo, después la selección (si no, JavaFX la ignora)
+        seleccionar(indice);
     }
 
     // ---------- Acciones (botones y atajos) ----------
@@ -185,6 +193,11 @@ public class CajaController {
         switch (e.getCode()) {
             case F2 -> buscar();
             case F3 -> cantidad();
+            case F4 -> ventasDelDia();
+            case F10 -> corte();
+            // Flechas desde el escaneo: elegir el renglón para F3 o Supr sin soltar el teclado
+            case UP -> moverSeleccion(-1);
+            case DOWN -> moverSeleccion(1);
             case F6 -> pausar();
             case F7 -> reanudar();
             case F8 -> cancelar();
@@ -207,13 +220,16 @@ public class CajaController {
 
     @FXML
     private void buscar() {
-        mostrar(new BusquedaDialogo(), p -> {
-            if (p.esGranel()) {
-                mostrar(new CantidadDialogo(p.nombre(), Unidad.KG, p.precioCentavos(), 0), g -> agregar(p, g));
-            } else {
-                agregar(p, Unidad.MIL);
-            }
-        });
+        mostrar(new BusquedaDialogo(), this::agregarOPedirPeso);
+    }
+
+    private void moverSeleccion(int paso) {
+        if (ticket.vacio()) {
+            return;
+        }
+        int actual = tabla.getSelectionModel().getSelectedIndex();
+        int nuevo = actual < 0 ? ticket.renglones().size() - 1 : actual + paso;
+        seleccionar(Math.max(0, Math.min(ticket.renglones().size() - 1, nuevo)));
     }
 
     @FXML
@@ -223,10 +239,11 @@ public class CajaController {
             return;
         }
         Renglon r = ticket.renglones().get(i);
-        mostrar(new CantidadDialogo(r.nombre(), r.unidad(), r.precioUnitarioCentavos(), r.cantidad()),
-                nueva -> intentar(() -> Contenedor.ventas().cambiarCantidad(ticket, i, nueva)));
+        mostrar(new CantidadDialogo(r.nombre(), r.unidad(), r.precioUnitarioCentavos(), r.cantidad(),
+                nueva -> Contenedor.ventas().cambiarCantidad(ticket, i, nueva)), nueva -> { });
     }
 
+    @FXML
     private void quitar() {
         int i = renglonElegido();
         if (i >= 0) {
@@ -252,10 +269,19 @@ public class CajaController {
     private void reanudar() {
         mostrar(new PausadasDialogo(), id -> intentar(() -> {
             // Si hay una venta en curso, primero se pausa (con su nota, si tenía)
+            boolean pausoLaActual = false;
             if (!ticket.vacio()) {
                 Contenedor.ventas().pausar(ticket, ticket.nota().isBlank() ? "En espera" : ticket.nota());
+                pausoLaActual = true;
             }
-            Contenedor.ventas().reanudar(ticket, id);
+            try {
+                Contenedor.ventas().reanudar(ticket, id);
+            } catch (ValidacionException e) {
+                if (pausoLaActual) {
+                    aviso.setText("Tu venta anterior quedó en pausa (F7).");
+                }
+                throw e;
+            }
             aviso.setText(ticket.nota().isBlank() ? "Venta reanudada." : "Venta reanudada: " + ticket.nota());
         }));
     }
@@ -326,10 +352,16 @@ public class CajaController {
     /** Muestra un diálogo; al cerrarse, la pantalla se actualiza y el foco vuelve al escaneo. */
     private <T> void mostrar(Dialogo<T> dialogo, java.util.function.Consumer<T> alAceptar) {
         limpiarError();
+        // Con un diálogo abierto, la barra superior tampoco recibe foco ni clics. Excepción: la apertura de
+        // caja, cuya única salida (además de abrir) es "Cerrar sesión".
+        raiz.getTop().setDisable(!(dialogo instanceof AperturaDialogo));
         dialogo.alCerrar(() -> {
+            if (capas.getChildren().size() == 1) {
+                raiz.getTop().setDisable(false);
+            }
             refrescar();
             enfocarEscaneo();
-        }).mostrar(capas, alAceptar);
+        }).alAviso(this::error).mostrar(capas, alAceptar);
     }
 
     private void intentar(Runnable accion) {
@@ -355,12 +387,22 @@ public class CajaController {
         Platform.runLater(campoCodigo::requestFocus);
     }
 
-    /** Antes de cerrar sesión: la venta en curso queda pausada para el siguiente cajero. */
-    private void alSalir() {
+    /**
+     * Antes de cerrar sesión: la venta en curso queda pausada para el siguiente cajero.
+     *
+     * @return false si no se pudo pausar: la sesión se queda abierta y se explica qué hacer
+     */
+    private boolean alSalir() {
         try {
             Contenedor.ventas().pausarAlSalir(ticket);
+            return true;
+        } catch (com.pos.core.service.VentaService.TomaPerdidaException e) {
+            return true; // la venta ya está guardada (otra ventana la tiene o la regresó a pausa)
         } catch (ValidacionException e) {
-            // Sin turno o sin toma: no hay nada que conservar; la sesión se cierra igual
+            error("No se pudo pausar la venta antes de salir: " + e.getMessage()
+                    + " Cóbrala, páusala o cancélala y vuelve a cerrar sesión.");
+            refrescar();
+            return false;
         }
     }
 }

@@ -1,0 +1,19 @@
+VEREDICTO: APROBADO
+
+## Hallazgos
+
+1. [BAJA] [CajaReglasTest.java:318](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/test/java/com/pos/core/service/CajaReglasTest.java:318) — Las pruebas de toma perdida cubren escaneo, Supr, pausa, cancelación y cobro. Falta el caso de F3 con una cantidad inválida después de que otra ventana recupera la venta.  
+   Por qué importa: Si en el futuro se invierte el orden de las validaciones, el cajero volvería a recibir un aviso de cantidad inválida y conservaría en pantalla una copia desactualizada.  
+   Sugerencia: Usar la segunda conexión que ya prepara la prueba, llamar a `cambiarCantidad` con una cantidad inválida y comprobar que lanza `TomaPerdidaException`, vacía el ticket y conserva la venta pausada.
+
+## Choques con el resto del proyecto
+
+Ninguno.
+
+## Lo que está bien
+
+- Las dos correcciones de la ronda 9 están verificadas. El escaneo comprueba la toma y el turno, relee el catálogo y valida el alcohol dentro de una sola transacción `IMMEDIATE`. F3 comprueba la toma antes de validar la captura y vuelve a comprobarla en la transacción que registra la reducción. [VentaService.java:77](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:77), [VentaService.java:89](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:89), [ConexionBD.java:115](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/db/ConexionBD.java:115)
+- Si otra ventana recupera una venta después de confirmar una operación, la siguiente operación que comprueba la toma descarta la copia local y muestra el aviso. Pausa, cobro y cancelación comprueban la toma dentro de sus transacciones antes de resolver el registro guardado. [VentaService.java:150](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:150), [VentaService.java:229](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:229), [VentaService.java:281](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:281), [VentaService.java:466](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:466)
+- El cobro aplica los pagos en orden, usa la misma hora para validar el alcohol y fechar la venta, y guarda folio, pagos y movimientos de inventario juntos. La devolución acumula el redondeo a granel y el corte vuelve a comprobar el efectivo esperado antes de guardar la diferencia. La autorización del jefe está ligada a la operación y al inicio de sesión, vence a los dos minutos y se consume una sola vez. [VentaService.java:285](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:285), [VentaService.java:322](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:322), [DevolucionService.java:117](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/DevolucionService.java:117), [TurnoService.java:98](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/TurnoService.java:98), [AuthService.java:193](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/AuthService.java:193)
+
+Revisión estática del código y las pruebas fuente. La suite de Maven quedó sin ejecutar.

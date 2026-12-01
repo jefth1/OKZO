@@ -69,7 +69,14 @@
 - Requiere contraseña del jefe. Reintegra stock, reembolso en efectivo del turno actual, bitácora.
 
 ### Ventas del día
-- Lista de ventas del turno: folio, hora, artículos, total, métodos. Ver detalle.
+- Lista de ventas del turno (F4): folio, hora, artículos, total, métodos. "Ver detalle" (Enter): productos, lo
+  devuelto, cada pago y el cambio.
+
+### Comportamiento de la pantalla (sección B)
+- Cantidad y peso se aplican con el diálogo abierto: un error corregible lo deja abierto con lo capturado.
+- Cobro: métodos alcanzables con Tab, botón "Agregar pago", efectivo exacto con **un solo Enter** (monto vacío).
+- Devolución: las cantidades se validan contra lo disponible **antes** de pedir la contraseña del jefe.
+- Al cerrar sesión, la venta en curso se pausa; si no se puede, la sesión no se cierra y se explica qué hacer.
 
 ## Módulo 3 · Jefe (administrador)
 Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:

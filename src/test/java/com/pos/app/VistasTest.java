@@ -26,6 +26,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 import javax.imageio.ImageIO;
 import javafx.application.Platform;
@@ -64,6 +66,8 @@ class VistasTest {
             listo.complete(null);
         }
         listo.get(10, TimeUnit.SECONDS);
+        // Si una prueba abre y cierra una ventana real, JavaFX no debe terminar al cerrarla
+        Platform.setImplicitExit(false);
 
         bdConfigurada = new ConexionBD(carpeta.resolve("vistas.db"));
         Contenedor.inicializar(bdConfigurada);
@@ -203,7 +207,170 @@ class VistasTest {
                 venta.andThen(raiz -> ((Button) raiz.lookup("#botonCobrar")).fire()));
         capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA.conEstacion(Estacion.VERANO), "7c-caja-corte-verano",
                 raiz -> raiz.lookupAll(".button").stream().map(n -> (Button) n)
-                        .filter(b -> "Corte de caja".equals(b.getText())).findFirst().orElseThrow().fire());
+                        .filter(b -> "Corte  F10".equals(b.getText())).findFirst().orElseThrow().fire());
+    }
+
+    /** Comportamientos de teclado de Caja: selección tras escanear, Enter único, peso inválido, ticket largo. */
+    @Test
+    void cajaFlujosDeTeclado() throws Exception {
+        bdConfigurada.usar(c -> {
+            var st = c.createStatement();
+            st.executeUpdate("INSERT OR IGNORE INTO productos (codigo_barras, nombre, unidad, precio_centavos) VALUES "
+                    + "('7501', 'Leche entera 1 L', 'PIEZA', 2950), ('7502', 'Refresco de cola 600 ml', 'PIEZA', 2100), "
+                    + "('7509', 'Queso fresco', 'KG', 18000)");
+            for (int i = 10; i < 26; i++) {
+                st.executeUpdate("INSERT OR IGNORE INTO productos (codigo_barras, nombre, unidad, precio_centavos) "
+                        + "VALUES ('80" + i + "', 'Producto de ejemplo " + i + "', 'PIEZA', " + (1000 + i * 37) + ")");
+            }
+            return null;
+        });
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        // 1) El renglón recién escaneado queda seleccionado (F3 y Supr actúan sobre él)
+        capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8-caja-seleccion", raiz -> {
+            escanear(raiz, "7501");
+            escanear(raiz, "7502");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<Object> tabla = (javafx.scene.control.TableView<Object>) raiz.lookup("#tabla");
+            assertEquals(1, tabla.getSelectionModel().getSelectedIndex(), "Debe quedar elegido el refresco");
+        });
+        // 2) Efectivo exacto con un solo Enter
+        capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8b-caja-enter-unico", raiz -> {
+            escanear(raiz, "7501");
+            ((Button) raiz.lookup("#botonCobrar")).fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            TextField monto = (TextField) capas.getChildren().get(1).lookupAll(".text-field").iterator().next();
+            monto.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(1, capas.getChildren().size(), "Un Enter cobró y cerró el diálogo");
+            assertTrue(((javafx.scene.control.Label) raiz.lookup("#aviso")).getText().startsWith("Folio"));
+        });
+        // 3) Peso 0: el diálogo de peso se queda abierto con el error
+        capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8c-caja-peso-invalido", raiz -> {
+            escanear(raiz, "7509");
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            TextField peso = (TextField) capas.getChildren().get(1).lookupAll(".text-field").iterator().next();
+            peso.setText("0");
+            peso.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(2, capas.getChildren().size(), "Sigue abierto para corregir");
+        });
+        // 4) Devolución de un ticket largo en el peor espacio: 1000 × 640, letra 20, táctil
+        com.pos.core.service.Ticket t = new com.pos.core.service.Ticket();
+        for (int i = 10; i < 26; i++) {
+            Contenedor.ventas().agregar(t, Contenedor.catalogo().porCodigo("80" + i), 1000);
+        }
+        long folio = Contenedor.ventas().cobrar(t, List.of(new com.pos.core.model.Caja.Pago(
+                com.pos.core.model.Caja.MetodoPago.EFECTIVO, t.totalCentavos(), ""))).folio();
+        Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
+        Sesion.iniciar(ana, grande);
+        capturar(Vista.PANEL_TRABAJADOR, grande, "8d-devolucion-larga-1000x640", raiz -> {
+            raiz.lookupAll(".button").stream().map(n -> (Button) n)
+                    .filter(b -> "Devolución  F9".equals(b.getText())).findFirst().orElseThrow().fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            TextField campoFolio = (TextField) capas.getChildren().get(1).lookupAll(".text-field").iterator().next();
+            campoFolio.setText(Long.toString(folio));
+            campoFolio.fireEvent(new javafx.event.ActionEvent());
+        }, 1000, 640);
+    }
+
+    private static void escanear(Parent raiz, String codigo) {
+        TextField campo = (TextField) raiz.lookup("#campoCodigo");
+        campo.setText(codigo);
+        campo.fireEvent(new javafx.event.ActionEvent());
+    }
+
+    /** Diálogo mínimo para probar la base: un campo y nada más. */
+    private static final class DialogoDePrueba extends com.pos.modulos.comun.Dialogo<String> {
+        final TextField campo = new TextField();
+        private final boolean cerrable;
+
+        DialogoDePrueba(String titulo, boolean cerrable) {
+            super(titulo);
+            this.cerrable = cerrable;
+            cuerpo.getChildren().add(campo);
+        }
+
+        @Override
+        protected javafx.scene.Node enfoqueInicial() {
+            return campo;
+        }
+
+        @Override
+        protected boolean cerrablePorEsc() {
+            return cerrable;
+        }
+    }
+
+    @Test
+    void alCerrarUnDialogoAnidadoElFocoVuelveAlDeAbajoYLaAperturaNoSeCierraConEsc() throws Exception {
+        CompletableFuture<Void> listo = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                javafx.scene.layout.StackPane capas = new javafx.scene.layout.StackPane(new Button("Apariencia"));
+                Stage ventana = new Stage();
+                ventana.setScene(new Scene(capas, 800, 600));
+                ventana.show();
+                DialogoDePrueba abajo = new DialogoDePrueba("Abajo", true);
+                abajo.mostrar(capas, r -> { });
+                DialogoDePrueba arriba = new DialogoDePrueba("Arriba", true);
+                arriba.mostrar(capas, r -> { });
+                capas.applyCss(); // crea las pieles (el cuerpo va en un ScrollPane) para que el evento suba por la capa
+                capas.layout();
+                // Esc en el de arriba (como la autorización del jefe)
+                arriba.campo.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
+                        false, false, false, false));
+                Platform.runLater(() -> {
+                    try {
+                        assertEquals(2, capas.getChildren().size(), "Solo se cerró el de arriba");
+                        assertTrue(abajo.campo.isFocused(), "El foco volvió al diálogo de abajo");
+                        // Un diálogo obligatorio (abrir caja) no se cierra con Esc
+                        DialogoDePrueba obligatorio = new DialogoDePrueba("Abrir caja", false);
+                        obligatorio.mostrar(capas, r -> { });
+                        capas.applyCss();
+                        obligatorio.campo.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
+                                false, false, false, false));
+                        assertEquals(3, capas.getChildren().size(), "La apertura sigue abierta");
+                        ventana.close();
+                        listo.complete(null);
+                    } catch (Throwable t) {
+                        ventana.close();
+                        listo.completeExceptionally(t);
+                    }
+                });
+            } catch (Throwable t) {
+                listo.completeExceptionally(t);
+            }
+        });
+        listo.get(15, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void unaBusquedaDeFolioFallidaNoDejaLaVentaAnterior() throws Exception {
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        CompletableFuture<Void> listo = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                var dialogo = new com.pos.modulos.trabajador.dialogos.DevolucionDialogo();
+                javafx.scene.layout.StackPane capas = new javafx.scene.layout.StackPane();
+                new Scene(capas, 800, 600);
+                dialogo.mostrar(capas, r -> { });
+                capas.applyCss();
+                TextField folio = (TextField) capas.lookupAll(".text-field").iterator().next();
+                folio.setText("999999");
+                folio.fireEvent(new javafx.event.ActionEvent());
+                // No hay venta con ese folio: no debe quedar ninguna fila de productos para devolver
+                long camposCantidad = capas.lookupAll(".text-field").stream().count();
+                assertEquals(1, camposCantidad, "Solo el campo de folio");
+                listo.complete(null);
+            } catch (Throwable t) {
+                listo.completeExceptionally(t);
+            }
+        });
+        listo.get(15, TimeUnit.SECONDS);
     }
 
     @Test

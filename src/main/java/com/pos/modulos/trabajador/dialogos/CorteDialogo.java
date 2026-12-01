@@ -7,7 +7,10 @@ import com.pos.core.service.TurnoService;
 import com.pos.core.service.TurnoService.CorteDesactualizadoException;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Dinero;
+import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Dialogo;
+import javafx.geometry.HPos;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -28,13 +31,16 @@ public class CorteDialogo extends Dialogo<Turno> {
         super("Corte de caja");
         tarjeta.getStyleClass().add("dialogo-ancho");
         cifras.getStyleClass().add("rejilla-opciones");
+        ColumnConstraints derecha = new ColumnConstraints();
+        derecha.setHalignment(HPos.RIGHT); // los importes en columna, alineados a la derecha
+        cifras.getColumnConstraints().addAll(new ColumnConstraints(), derecha);
         contado.setPromptText("Efectivo contado en caja");
         contado.textProperty().addListener((o, a, n) -> mostrarDiferencia());
         contado.setOnAction(e -> cerrarTurno());
         diferencia.getStyleClass().add("cifra");
         cuerpo.getChildren().addAll(cifras, new Label("¿Cuánto efectivo hay en la caja?"), contado, diferencia);
         botonCancelar();
-        boton("Cerrar turno  Enter", true, this::cerrarTurno);
+        boton("Revisar y cerrar turno  Enter", true, this::cerrarTurno);
     }
 
     @Override
@@ -43,6 +49,7 @@ public class CorteDialogo extends Dialogo<Turno> {
     }
 
     private void cargar() {
+        resumen = null;
         intentar(() -> {
             resumen = Contenedor.turnos().resumen();
             cifras.getChildren().clear();
@@ -80,14 +87,29 @@ public class CorteDialogo extends Dialogo<Turno> {
     }
 
     private void cerrarTurno() {
+        if (resumen == null) {
+            cargar(); // las cifras no cargaron: se reintenta y se muestra el motivo si vuelve a fallar
+            return;
+        }
         Long c = leerContado();
         if (c == null) {
             error("Escribe el efectivo contado en pesos, por ejemplo 1520.50.");
             return;
         }
+        // Confirmación explícita con las cifras: un Enter al terminar de capturar no cierra el turno solo
+        ResumenCorte visto = resumen;
+        String explicacion = "Vas a cerrar el turno con " + Dinero.formato(c) + " contados. Efectivo esperado: "
+                + Dinero.formato(visto.esperadoCentavos()) + ". Diferencia: "
+                + TurnoService.textoDiferencia(c - visto.esperadoCentavos())
+                + ". Después de cerrar ya no se pueden registrar ventas en este turno.";
+        new ConfirmacionDialogo("¿Cerrar el turno?", explicacion, "Cerrar turno")
+                .mostrar(capas(), ok -> confirmado(visto, c));
+    }
+
+    private void confirmado(ResumenCorte visto, long c) {
         try {
             limpiarError();
-            aceptar(Contenedor.turnos().cerrar(resumen.turnoId(), c, resumen.esperadoCentavos()));
+            aceptar(Contenedor.turnos().cerrar(visto.turnoId(), c, visto.esperadoCentavos()));
         } catch (CorteDesactualizadoException e) {
             cargar(); // cifras al día; el cajero revisa y confirma otra vez
             error(e.getMessage());

@@ -32,6 +32,8 @@ public class DevolucionDialogo extends Dialogo<Long> {
         tarjeta.getStyleClass().add("dialogo-ancho");
         folio.setPromptText("Folio de la venta");
         folio.setOnAction(e -> buscar());
+        // Cambiar el folio invalida la venta mostrada: nunca se devuelve de una venta distinta a la escrita
+        folio.textProperty().addListener((o, a, n) -> olvidarVenta());
         HBox fila = new HBox(folio);
         fila.getStyleClass().add("fila");
         HBox.setHgrow(folio, Priority.ALWAYS);
@@ -48,7 +50,14 @@ public class DevolucionDialogo extends Dialogo<Long> {
         return b;
     }
 
+    private void olvidarVenta() {
+        venta = null;
+        lineas.getChildren().clear();
+        cantidades.clear();
+    }
+
     private void buscar() {
+        olvidarVenta();
         intentar(() -> {
             long numero;
             try {
@@ -91,14 +100,23 @@ public class DevolucionDialogo extends Dialogo<Long> {
             if (texto.isEmpty() || e.getValue().isDisabled()) {
                 continue;
             }
+            LineaVendida linea = e.getKey();
+            long cantidad;
             try {
-                long cantidad = e.getKey().unidad().leer(texto);
-                if (cantidad > 0) {
-                    elegidas.put(e.getKey().lineaId(), cantidad);
-                }
+                cantidad = linea.unidad().leer(texto);
             } catch (IllegalArgumentException ex) {
-                error("Revisa la cantidad de " + e.getKey().nombre() + ": piezas enteras o kilos con punto (0.350).");
+                senalar(e.getValue(), "Revisa la cantidad de " + linea.nombre()
+                        + ": piezas enteras o kilos con punto (0.350).");
                 return;
+            }
+            // Se detecta aquí (no después de molestar al jefe): no se devuelve más de lo disponible
+            if (cantidad > linea.cantidadDisponible()) {
+                senalar(e.getValue(), "De " + linea.nombre() + " solo se pueden devolver "
+                        + linea.unidad().formato(linea.cantidadDisponible()) + ".");
+                return;
+            }
+            if (cantidad > 0) {
+                elegidas.put(linea.lineaId(), cantidad);
             }
         }
         if (elegidas.isEmpty()) {
@@ -111,9 +129,17 @@ public class DevolucionDialogo extends Dialogo<Long> {
                         aceptar(Contenedor.devoluciones().devolver(folioVenta, elegidas, autorizacion))));
     }
 
+    private void senalar(TextField campo, String texto) {
+        error(texto);
+        campo.requestFocus();
+        campo.selectAll();
+    }
+
+    /** Sin venta, el folio; con venta cargada, la primera cantidad editable (p. ej. tras cerrar la autorización). */
     @Override
     protected Node enfoqueInicial() {
-        return folio;
+        return cantidades.values().stream().filter(c -> !c.isDisabled()).findFirst()
+                .<Node>map(c -> c).orElse(folio);
     }
 
     /** Texto para avisar al cajero cuánto entregar. */

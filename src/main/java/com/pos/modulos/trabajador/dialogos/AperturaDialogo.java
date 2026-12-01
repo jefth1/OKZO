@@ -37,6 +37,12 @@ public class AperturaDialogo extends Dialogo<Turno> {
         });
     }
 
+    /** Sin turno no se puede vender: este diálogo no se descarta con Esc (para salir: Cerrar sesión). */
+    @Override
+    protected boolean cerrablePorEsc() {
+        return false;
+    }
+
     @Override
     protected Node enfoqueInicial() {
         return fondo;

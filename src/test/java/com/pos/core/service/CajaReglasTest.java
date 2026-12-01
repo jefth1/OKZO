@@ -386,6 +386,18 @@ class CajaReglasTest {
     }
 
     @Test
+    void f3ConCantidadInvalidaYTomaPerdidaAvisaDeLaToma() {
+        caja.ventas.agregar(ticket, caja.leche, 2 * PIEZA);
+        long id = caja.ventas.pausar(ticket, "");
+        caja.ventas.reanudar(ticket, id);
+        caja.otraEjecucion().recuperarReanudadas(new Ticket());
+        // La toma se revisa antes que la captura: aviso de toma perdida, no de cantidad inválida
+        assertThrows(VentaService.TomaPerdidaException.class, () -> caja.ventas.cambiarCantidad(ticket, 0, 1500));
+        assertTrue(ticket.vacio());
+        assertEquals(1, caja.ventas.pausadas().size(), "La venta sigue guardada en pausa");
+    }
+
+    @Test
     void elUltimoProductoDeUnaReanudadaNoSeQuitaSeCancela() {
         caja.ventas.agregar(ticket, caja.leche, PIEZA);
         long id = caja.ventas.pausar(ticket, "");

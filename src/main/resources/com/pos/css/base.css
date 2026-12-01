@@ -433,6 +433,10 @@
     -fx-font-size: 1.1em;
 }
 
+.lateral-desplazable {
+    -fx-min-height: 0;
+}
+
 .teclas-caja {
     -fx-spacing: 1.2em;
     -fx-padding: 0.5em 0.9em;
@@ -487,8 +491,17 @@
 
 /* Diálogos: capa que oscurece la pantalla y tarjeta al centro */
 .capa-oscura {
-    -fx-background-color: -okzo-texto;
-    -fx-opacity: 0.45;
+    -fx-background-color: -okzo-sombra;
+    -fx-opacity: 0.5;
+}
+
+/* Lo que queda debajo de un diálogo se deshabilita (foco confinado) sin desvanecerse: la sombra ya lo oscurece */
+.capa-base:disabled {
+    -fx-opacity: 1;
+}
+
+.columna-cifras {
+    -fx-alignment: center-right;
 }
 
 .dialogo {
