@@ -182,7 +182,7 @@ public class ProductosSeccion extends VistaSeccion {
             tabla.getSelectionModel().select(p);
             // Después del acomodo y con un renglón de margen arriba: el aviso que aparece después empuja la tabla, y
                     // sin margen el encabezado taparía parte del renglón
-            javafx.application.Platform.runLater(() -> tabla.scrollTo(Math.max(0, tabla.getItems().indexOf(p) - 1)));
+            javafx.application.Platform.runLater(() -> InventarioSeccion.desplazarA(tabla, p));
         });
     }
 

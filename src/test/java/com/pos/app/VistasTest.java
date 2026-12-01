@@ -696,6 +696,16 @@ class VistasTest {
             String confirmacion = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
             assertTrue(confirmacion.contains("por kilo: precio $17.00"), confirmacion);
             assertEquals(2, capas.getChildren().size(), "No se guarda sin confirmar");
+            // Si después del aviso vuelve a "Pieza", la confirmación se pide otra vez en la unidad nueva
+            ((javafx.scene.control.ToggleButton) dialogo.lookupAll(".chip").stream()
+                    .filter(n -> ((javafx.scene.control.ToggleButton) n).getText().startsWith("Pieza")).findFirst()
+                    .orElseThrow()).fire();
+            precio.fireEvent(new javafx.event.ActionEvent());
+            String otraVez = ((javafx.scene.control.Label) dialogo.lookup(".mensaje-error")).getText();
+            assertTrue(otraVez.contains("por pieza: precio $17.00"), otraVez);
+            assertEquals(2, capas.getChildren().size(), "Tampoco se guarda");
+            assertEquals(1700, Contenedor.productos().buscar(avena).precioCentavos(), "El catálogo sigue intacto");
+            assertEquals(com.pos.core.model.Unidad.PIEZA, Contenedor.productos().buscar(avena).unidad());
         });
 
         // 4) Pestañas (Verano): Inventario, ajuste por merma con la cifra en que quedará

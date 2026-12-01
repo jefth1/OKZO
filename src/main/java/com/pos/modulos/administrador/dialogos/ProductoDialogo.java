@@ -96,7 +96,14 @@ public class ProductoDialogo extends Dialogo<Producto> {
         Controles.evitarDeseleccion(unidad);
         unidad.selectToggle(actual != null && actual.unidad() == Unidad.KG ? kilo : pieza);
         fijarUnidad(unidadFija);
-        unidad.selectedToggleProperty().addListener((o, a, n) -> actualizarEjemplos());
+        unidad.selectedToggleProperty().addListener((o, a, n) -> {
+            actualizarEjemplos();
+            // La confirmación de valores en duda es para UNA unidad: al cambiarla, se vuelve a pedir en la nueva
+            if (!sincronizando && !porRevisar.isEmpty() && revisionMostrada) {
+                revisionMostrada = false;
+                limpiarError();
+            }
+        });
 
         if (actual != null) {
             codigo.setText(Objects.requireNonNullElse(actual.codigoBarras(), ""));
