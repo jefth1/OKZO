@@ -34,6 +34,9 @@ public class ReportesSeccion extends VistaSeccion {
 
     private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("EEE d 'de' MMM uuuu", Fechas.ES_MX);
 
+    private static final String SIN_PRODUCTOS = "No hay productos con movimientos netos en este periodo.";
+    private static final String NO_CARGO = "No se pudo cargar el reporte. Vuelve a elegir el periodo para reintentar.";
+
     private final SelectorPeriodo selector = new SelectorPeriodo(SelectorPeriodo.Rapido.HOY, this::cargar);
     private final Indicador vendido = new Indicador("Vendido");
     private final Indicador tickets = new Indicador("Tickets");
@@ -45,7 +48,7 @@ public class ReportesSeccion extends VistaSeccion {
     private final TableView<TotalDia> porDia = Tablas.nueva("No hay días en este periodo.");
     private final TableView<TotalTrabajador> porTrabajador = Tablas.nueva("Nadie cobró ni devolvió en este periodo.");
     private final TableView<TotalMetodo> porMetodo = Tablas.nueva("Sin pagos en este periodo.");
-    private final TableView<ProductoVendido> masVendidos = Tablas.nueva("No se vendió nada en este periodo.");
+    private final TableView<ProductoVendido> masVendidos = Tablas.nueva(SIN_PRODUCTOS);
     private final ToggleGroup vistas = new ToggleGroup();
     private final StackPane listas = new StackPane();
 
@@ -128,9 +131,20 @@ public class ReportesSeccion extends VistaSeccion {
 
     /** Si falla, no quedan a la vista las cifras del periodo anterior bajo las fechas nuevas. */
     private void cargar(Periodo p) {
-        if (!intentar(() -> mostrar(Contenedor.reportes().generar(p)))) {
+        if (intentar(() -> mostrar(Contenedor.reportes().generar(p)))) {
+            mensajesDeLista(false);
+        } else {
             limpiar();
+            mensajesDeLista(true);
         }
+    }
+
+    /** Una lista vacía por error no debe decir "no hubo ventas": dice que falló y cómo reintentar. */
+    private void mensajesDeLista(boolean fallo) {
+        Tablas.mensajeVacio(porDia, fallo ? NO_CARGO : "No hay días en este periodo.");
+        Tablas.mensajeVacio(porTrabajador, fallo ? NO_CARGO : "Nadie cobró ni devolvió en este periodo.");
+        Tablas.mensajeVacio(porMetodo, fallo ? NO_CARGO : "Sin pagos en este periodo.");
+        Tablas.mensajeVacio(masVendidos, fallo ? NO_CARGO : SIN_PRODUCTOS);
     }
 
     private void limpiar() {

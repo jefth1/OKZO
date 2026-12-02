@@ -1029,7 +1029,9 @@ class VistasTest {
             java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
             fechas.get(0).getEditor().setText(java.time.LocalDate.now().minusDays(6).format(f));
             fechas.get(1).getEditor().setText(java.time.LocalDate.now().format(f));
-            boton((Parent) raiz, "Ver").fire();
+            // Enter en el último día aplica el rango (sin pulsar «Ver»)
+            fechas.get(1).fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                    javafx.scene.input.KeyCode.ENTER, false, false, false, false));
             assertTrue(raiz.lookupAll(".texto-suave").stream().map(n -> ((Label) n).getText())
                     .anyMatch(x -> x.contains("(7 días)")), "Dice qué días se ven");
         });

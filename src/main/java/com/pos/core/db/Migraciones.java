@@ -27,7 +27,8 @@ public final class Migraciones {
             "V4__inventario.sql",
             "V5__directorio.sql",
             "V6__reportes.sql",
-            "V7__ley_seca_revision.sql"
+            "V7__ley_seca_revision.sql",
+            "V8__ley_seca_disparadores.sql"
     );
 
     private Migraciones() {
@@ -68,6 +69,10 @@ public final class Migraciones {
         }
     }
 
+    /** "END;" como palabra completa al final (no "legend;"). */
+    private static final java.util.regex.Pattern FIN_TRIGGER =
+            java.util.regex.Pattern.compile("\\bEND\\s*;$", java.util.regex.Pattern.CASE_INSENSITIVE);
+
     private static void ejecutarScript(Connection c, String nombre) throws SQLException {
         String sql = leerRecurso("/db/migraciones/" + nombre);
         try (Statement s = c.createStatement()) {
@@ -77,8 +82,7 @@ public final class Migraciones {
             for (String pedazo : sql.split(";")) {
                 sentencia.append(pedazo).append(';');
                 String texto = sentencia.toString().strip();
-                boolean triggerAbierto = texto.toUpperCase().startsWith("CREATE TRIGGER")
-                        && !texto.toUpperCase().endsWith("END;");
+                boolean triggerAbierto = texto.toUpperCase().startsWith("CREATE TRIGGER") && !FIN_TRIGGER.matcher(texto).find();
                 if (triggerAbierto) {
                     continue;
                 }
@@ -86,6 +90,9 @@ public final class Migraciones {
                     s.execute(texto);
                 }
                 sentencia.setLength(0);
+            }
+            if (!sentencia.toString().isBlank()) {
+                throw new IllegalStateException("El script " + nombre + " tiene un CREATE TRIGGER sin su END;");
             }
         }
     }

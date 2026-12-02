@@ -27,7 +27,7 @@ class MigracionesTest {
         Migraciones.aplicar(bd);
         Migraciones.aplicar(bd); // segunda vez: no debe fallar (p. ej. "tabla ya existe")
 
-        assertEquals(7, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(8, entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(1, entero(bd, "SELECT COUNT(*) FROM version_esquema"));
     }
 
@@ -42,7 +42,7 @@ class MigracionesTest {
 
         Migraciones.aplicar(bd);
 
-        assertEquals(7, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(8, entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(2, entero(bd, "SELECT COUNT(*) FROM usuarios"));
         assertEquals(0, entero(bd, "SELECT SUM(intentos_fallidos) FROM usuarios"));
         assertEquals(2, entero(bd, "SELECT COUNT(*) FROM usuarios WHERE bloqueado_hasta IS NULL"));
@@ -66,10 +66,23 @@ class MigracionesTest {
 
         Migraciones.aplicar(bd);
 
-        assertEquals(7, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(8, entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(12000, entero(bd, "SELECT existencia FROM productos WHERE codigo_barras = '7501'"));
         assertEquals(1, entero(bd, "SELECT COUNT(*) FROM movimientos_inventario "
                 + "WHERE costo_unitario_centavos IS NULL AND proveedor_id IS NULL"));
         assertEquals(1, entero(bd, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_movimientos_fecha'"));
+    }
+
+    @Test
+    void unaBaseQueYaTeniaV7RecibeLosDisparadoresDeLeySeca() {
+        ConexionBD bd = new ConexionBD(carpeta.resolve("v7.db"));
+        Migraciones.aplicarHasta(bd, 7);
+        bd.usar(c -> c.createStatement().executeUpdate(
+                "INSERT INTO dias_ley_seca (fecha, motivo, revision) VALUES ('2026-12-20', 'Elecciones', 'vieja')"));
+        Migraciones.aplicar(bd);
+        assertEquals(2, entero(bd, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'ley_seca_revision_%'"));
+        // Como una copia vieja de la app: cambia el motivo sin tocar la revisión; la base la renueva
+        bd.usar(c -> c.createStatement().executeUpdate("UPDATE dias_ley_seca SET motivo = 'Otro' WHERE fecha = '2026-12-20'"));
+        assertEquals(0, entero(bd, "SELECT COUNT(*) FROM dias_ley_seca WHERE revision = 'vieja'"));
     }
 }

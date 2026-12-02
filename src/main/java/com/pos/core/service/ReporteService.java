@@ -212,9 +212,8 @@ public class ReporteService {
                 t[0] += signo * l.cantidad();
                 t[1] += signo * l.importeCentavos();
                 t[2] += signo * costo(l);
-                if (signo == 1) {
-                    t[l.costoUnitarioCentavos() == 0 ? 3 : 4] = 1;
-                }
+                // Ventas y devoluciones: si alguna tiene costo, se muestra el costo neto; si a alguna le falta, es parcial
+                t[l.costoUnitarioCentavos() == 0 ? 3 : 4] = 1;
             }
         }
         List<ProductoVendido> lista = new ArrayList<>();

@@ -27,9 +27,11 @@ import javafx.scene.layout.VBox;
 public class CortesSeccion extends VistaSeccion {
 
     // Un turno cuenta el día que se ABRIÓ (uno nocturno, del día en que empezó): la descripción lo dice
+    private static final String SIN_TURNOS = "No se abrió ningún turno de caja en estas fechas.";
+
     private final SelectorPeriodo selector = new SelectorPeriodo(SelectorPeriodo.Rapido.MES, "turnos abiertos", this::cargar);
     private final Label resumen = new Label();
-    private final TableView<CorteHistorial> tabla = Tablas.nueva("No se abrió ningún turno de caja en estas fechas.");
+    private final TableView<CorteHistorial> tabla = Tablas.nueva(SIN_TURNOS);
     private final Label tituloDetalle = new Label("Elige un corte para ver cómo se llegó al esperado.");
     private final GridPane cifras = new GridPane();
     private final VBox detalle;
@@ -54,6 +56,11 @@ public class CortesSeccion extends VistaSeccion {
         tituloDetalle.setWrapText(true);
         tituloDetalle.setMinHeight(Region.USE_PREF_SIZE);
         cifras.getStyleClass().add("rejilla-formulario");
+        // Importes alineados a la derecha (los centavos uno bajo otro), como en el historial
+        javafx.scene.layout.ColumnConstraints concepto = new javafx.scene.layout.ColumnConstraints();
+        javafx.scene.layout.ColumnConstraints importe = new javafx.scene.layout.ColumnConstraints();
+        importe.setHalignment(javafx.geometry.HPos.RIGHT);
+        cifras.getColumnConstraints().addAll(concepto, importe);
         detalle = new VBox(tituloDetalle, cifras);
         detalle.getStyleClass().addAll("tarjeta", "detalle-corte");
 
@@ -154,10 +161,17 @@ public class CortesSeccion extends VistaSeccion {
             detalle.setVisible(!cortes.isEmpty());
             detalle.setManaged(!cortes.isEmpty());
             if (!cortes.isEmpty()) {
-                tabla.getSelectionModel().select(cortes.stream().filter(c -> c.turno().id() == elegir).findFirst()
-                        .orElse(cortes.get(0)));
+                CorteHistorial elegido = cortes.stream().filter(c -> c.turno().id() == elegir).findFirst()
+                        .orElse(cortes.get(0));
+                CorteHistorial antes = tabla.getSelectionModel().getSelectedItem();
+                tabla.getSelectionModel().select(elegido);
+                if (antes == tabla.getSelectionModel().getSelectedItem()) {
+                    mostrarDetalle(elegido); // la selección no cambió: el detalle se carga igual
+                }
             }
         });
+        Tablas.mensajeVacio(tabla, bien ? SIN_TURNOS
+                : "No se pudieron cargar los cortes. Vuelve a elegir el periodo para reintentar.");
         if (!bien) {
             // No quedan a la vista los cortes del periodo anterior bajo las fechas nuevas
             tabla.getItems().clear();
@@ -173,17 +187,18 @@ public class CortesSeccion extends VistaSeccion {
             tituloDetalle.setText("Elige un corte para ver cómo se llegó al esperado.");
             return;
         }
-        intentar(() -> {
+        // El título cambia al elegir la fila (no se queda el del corte anterior mientras se lee)
+        tituloDetalle.setText("Turno del " + horario(c.turno()).replace(" · abierto", " (sigue abierto: cifras hasta ahora)")
+                + " · " + cajeros(c));
+        try {
             DetalleCorte d = Contenedor.turnos().detalle(c.turno().id());
-            if (!d.turno().equals(c.turno())) {
-                // Caja cerró (o cambió) el turno desde que se cargó la lista: se recarga con el estado vigente
+            ResumenCorte r = d.resumen();
+            if (!d.turno().equals(c.turno()) || r.numeroVentas() != c.ventas() || r.totalVendidoCentavos() != c.vendidoCentavos()) {
+                // Caja cerró el turno o vendió algo desde que se cargó la lista: se recarga para que fila y detalle cuadren
                 javafx.application.Platform.runLater(() -> cargar(selector.actualParaRecargar(), c.turno().id()));
                 return;
             }
             Turno t = d.turno();
-            ResumenCorte r = d.resumen();
-            tituloDetalle.setText("Turno del " + horario(t).replace(" · abierto", " (sigue abierto: cifras hasta ahora)")
-                    + " · " + cajeros(c));
             int fila = 0;
             fila = renglon(fila, "Fondo inicial", Dinero.formato(r.fondoCentavos()));
             fila = renglon(fila, "+ Ventas en efectivo (recibido − cambio)", Dinero.formato(r.efectivoNetoCentavos()));
@@ -195,7 +210,15 @@ public class CortesSeccion extends VistaSeccion {
             }
             fila = renglon(fila, "Tarjeta (no entra al cajón)", Dinero.formato(r.tarjetaCentavos()));
             renglon(fila, "Transferencia (no entra al cajón)", Dinero.formato(r.transferenciaCentavos()));
-        });
+        } catch (RuntimeException e) {
+            if (!(e instanceof com.pos.core.service.ValidacionException)) {
+                e.printStackTrace();
+            }
+            Label error = new Label("No se pudo cargar el detalle de este corte. Elige otra fila y vuelve a esta para reintentar.");
+            error.setWrapText(true);
+            error.getStyleClass().add("mensaje-error");
+            cifras.add(error, 0, 0, 2, 1);
+        }
     }
 
     private int renglon(int fila, String concepto, String valor) {

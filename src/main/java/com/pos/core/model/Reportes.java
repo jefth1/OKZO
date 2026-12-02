@@ -60,9 +60,8 @@ public final class Reportes {
     /**
      * Un producto en "Más vendidos": lo vendido menos lo devuelto en el periodo.
      *
-     * @param sinCosto true si alguna venta del periodo se cobró sin costo registrado (en esas, la ganancia
-     *                 aparece completa)
-     * @param conCosto true si alguna venta del periodo sí tenía costo: junto con {@code sinCosto}, costo parcial
+     * @param sinCosto true si algún movimiento del periodo (venta o devolución) no tenía costo registrado
+     * @param conCosto true si alguno sí lo tenía: junto con {@code sinCosto}, costo parcial
      */
     public record ProductoVendido(long productoId, String nombre, Unidad unidad, long cantidad, long importeCentavos,
                                   long costoCentavos, boolean sinCosto, boolean conCosto) {

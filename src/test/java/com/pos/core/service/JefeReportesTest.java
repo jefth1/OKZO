@@ -287,6 +287,22 @@ class JefeReportesTest {
     }
 
     @Test
+    void unaVentaSinCostoYLaDevolucionDeOtraConCostoMuestranElCostoNeto() {
+        caja.abrirCaja(50_000);
+        caja.reloj.poner(LocalDateTime.of(2026, 11, 30, 18, 0)); // lunes, con costo $14.75
+        long folio = vender(efectivo(2_950), caja.leche, PIEZA);
+        caja.reloj.poner(LocalDateTime.of(2026, 12, 1, 12, 30)); // martes, sin costo
+        costo(caja.leche, 0);
+        vender(efectivo(2_950), caja.leche, PIEZA);
+        caja.devoluciones.devolver(folio, Map.of(caja.devoluciones.buscar(folio).lineas().get(0).lineaId(), PIEZA),
+                caja.autorizar(Operacion.DEVOLUCION));
+        ProductoVendido leche = reporteComoJefe(caja.reportes.hoy()).masVendidos().get(0);
+        assertEquals(-1_475, leche.costoCentavos(), "Se ve el costo revertido por la devolución");
+        assertTrue(leche.conCosto() && leche.sinCosto(), "Costo parcial, no «Sin costo»");
+        assertEquals(1_475, leche.gananciaCentavos());
+    }
+
+    @Test
     void unPeriodoArmadoAManoTambienSeValida() {
         Sesion.iniciar(caja.jefe, null);
         assertThrows(ValidacionException.class, () -> caja.reportes.generar(

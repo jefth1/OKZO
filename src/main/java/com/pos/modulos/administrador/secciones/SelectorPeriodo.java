@@ -92,7 +92,19 @@ public class SelectorPeriodo extends VBox {
             desde.corregir();
         });
         ver.setOnAction(e -> aplicarRango());
-        hasta.getEditor().setOnAction(e -> aplicarRango());
+        // Enter aplica el rango con el calendario cerrado (el DatePicker procesa Enter a su manera: se intercepta)
+        hasta.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ENTER && !hasta.isShowing()) {
+                e.consume();
+                aplicarRango();
+            }
+        });
+        desde.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ENTER && !desde.isShowing()) {
+                e.consume();
+                hasta.corregir();
+            }
+        });
         desde.alRechazar(() -> Controles.mostrarMensaje(mensaje, "El primer día no existe o está mal escrito: escríbelo como 01/12/2026."));
         hasta.alRechazar(() -> Controles.mostrarMensaje(mensaje, "El último día no existe o está mal escrito: escríbelo como 31/12/2026."));
 

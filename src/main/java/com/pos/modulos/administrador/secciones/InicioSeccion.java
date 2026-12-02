@@ -131,7 +131,7 @@ public class InicioSeccion extends VistaSeccion {
             dias.getChildren().clear();
             Controles.mostrarMensaje(mensajeVentas, "No se pudieron cargar las ventas. Vuelve a entrar a Inicio en un momento.");
         }
-        intentar(() -> {
+        cargarStock(() -> {
             List<Producto> bajos = Contenedor.inventario().stockBajo();
             listaStock.getChildren().clear();
             if (bajos.isEmpty()) {
@@ -159,6 +159,22 @@ public class InicioSeccion extends VistaSeccion {
                 listaStock.getChildren().add(mas);
             }
         });
+    }
+
+    /** Si falla, la tarjeta no conserva un estado anterior ("Todo en orden"): dice que no se pudo consultar. */
+    private void cargarStock(Runnable carga) {
+        try {
+            carga.run();
+        } catch (RuntimeException e) {
+            if (!(e instanceof com.pos.core.service.ValidacionException)) {
+                e.printStackTrace();
+            }
+            listaStock.getChildren().clear();
+            Label error = new Label("No se pudo consultar el stock. Vuelve a entrar a Inicio para reintentar.");
+            error.setWrapText(true);
+            error.getStyleClass().add("mensaje-error");
+            listaStock.getChildren().add(error);
+        }
     }
 
     private void mostrarVentas() {
