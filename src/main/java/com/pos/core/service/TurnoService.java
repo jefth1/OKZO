@@ -94,6 +94,18 @@ public class TurnoService {
     }
 
     /**
+     * Cifras de cualquier turno (abierto o cerrado) para el historial de cortes del jefe: cómo se llegó
+     * al efectivo esperado y, si ya se cerró, a la diferencia.
+     */
+    public ResumenCorte detalle(long turnoId) {
+        return bd.enTransaccion(c -> {
+            permisos.exigirJefe();
+            Turno turno = turnos.buscar(turnoId).orElseThrow(() -> new ValidacionException("Ese corte ya no existe."));
+            return resumen(turno);
+        });
+    }
+
+    /**
      * Cierra el turno con el efectivo contado. La diferencia (sobrante o faltante) queda guardada
      * y en la bitácora. No se puede cerrar con ventas en pausa o reanudadas: se perderían de vista.
      *

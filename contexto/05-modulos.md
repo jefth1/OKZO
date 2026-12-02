@@ -220,3 +220,29 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   limpian los avisos anteriores; un fallo técnico al guardar el horario se explica en su tarjeta.
 - Cambiar el PIN o la contraseña de un usuario desactivado está permitido a propósito (también en pantalla): el
   jefe puede dejarlo listo antes de reactivarlo y la credencial anterior no vuelve a servir.
+
+
+### Decisiones técnicas (Sección E1: inicio, reportes y cortes)
+- La sección E se revisa en dos partes: **E1** (Inicio con ventas, Reportes, Cortes de caja) y **E2** (exportar a
+  Excel con Apache POI), para que cada revisión sea más chica.
+- **Fechas de los reportes:** una venta cuenta el día que se **cobró**; una devolución, el día que se **hizo**. El neto
+  de un día es lo que realmente entró y salió. Rangos por texto `yyyy-MM-dd HH:mm:ss` (hora local), del primer día a
+  la medianoche siguiente al último (excluida). Semana = lunes a hoy; mes = día 1 a hoy; rango de hasta tres años.
+- **Ganancia estimada:** V6 agrega `venta_lineas.costo_unitario_centavos`, congelado **al cobrar** (si el costo sube
+  después, las ventas viejas no cambian). Ventas anteriores a V6 usan el costo actual. El costo de una línea se
+  redondea igual que su importe (`Unidad.importe`). Un producto vendido con costo 0 se marca "Sin costo" y el
+  reporte avisa cuántos hay (su ganancia aparece completa).
+- **Por forma de pago:** efectivo = entregado − cambio; tarjeta y transferencia siempre visibles; las devoluciones
+  (en efectivo) en su propio renglón negativo. La suma da el neto.
+- **Más vendidos:** por producto **y unidad** (si cambió de pieza a kg no se suman piezas con kilos), vendido menos
+  devuelto en el periodo, del mayor importe al menor; nombre actual del producto.
+- `ReporteService` solo lee, exige jefe y lee cada reporte en una transacción (las cifras cuadran entre sí).
+  `TurnoService.detalle(turnoId)` da el desglose de cualquier corte al jefe.
+- **Pantallas:** `SelectorPeriodo` (Hoy / Esta semana / Este mes / Rango con `CampoFecha` estricto; errores junto a
+  las fechas; una línea dice qué días se ven). Reportes: seis cifras clave, una nota de cómo se calculan, aviso de
+  productos sin costo, y cuatro listas (por día, trabajador, forma de pago, más vendidos) con botones del mismo
+  estilo que el periodo (una lista a la vista, a todo lo ancho). Cortes: historial (turno, cajero, ventas, vendido,
+  esperado, contado y diferencia **en palabras**: "Faltante $5.00"; el color solo refuerza) con el total de
+  faltantes y sobrantes, y el desglose del corte elegido. Inicio: vendido hoy, la semana y la semana día por día.
+- `CampoFecha` (comun) reúne la lectura estricta de fechas y la conservación de una captura inválida; la usan
+  Configuración y Reportes/Cortes.

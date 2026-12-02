@@ -85,7 +85,8 @@ public class TurnoDAOSQLite implements TurnoDAO {
         return rs.wasNull() ? null : valor;
     }
 
-    private static Turno mapear(ResultSet rs) throws SQLException {
+    /** También lo usa {@link ReporteDAOSQLite} para el historial de cortes. */
+    static Turno mapear(ResultSet rs) throws SQLException {
         int cerradoPor = rs.getInt("cerrado_por");
         Integer cerradoPorONulo = rs.wasNull() ? null : cerradoPor;
         return new Turno(

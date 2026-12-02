@@ -2,6 +2,9 @@ package com.pos.modulos.administrador.secciones;
 
 import com.pos.app.Contenedor;
 import com.pos.core.model.Producto;
+import com.pos.core.model.Reportes.ResumenInicio;
+import com.pos.core.model.Reportes.TotalDia;
+import com.pos.core.util.Dinero;
 import com.pos.core.session.Sesion;
 import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.PanelJefe;
@@ -13,6 +16,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -21,17 +25,23 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * Inicio del jefe: saludo, accesos a las secciones (si navega con tarjetas) y el stock por
- * acabarse. Las ventas del día y de la semana llegan con la etapa de reportes.
+ * Inicio del jefe: saludo, accesos a las secciones (si navega con tarjetas), las ventas de hoy y de la
+ * semana (lunes a hoy) y el stock por acabarse.
  */
 public class InicioSeccion extends VistaSeccion {
 
     /** Renglones del aviso de stock en Inicio; el resto se ve en Inventario. */
     private static final int MAX_STOCK = 8;
+    private static final java.time.format.DateTimeFormatter DIA_CORTO =
+            java.time.format.DateTimeFormatter.ofPattern("EEE d", Fechas.ES_MX);
 
     private final VBox listaStock = new VBox();
     private final Button verInventario = new Button("Ver inventario");
     private final FlowPane tarjetas = new FlowPane();
+    private final Indicador hoy = new Indicador("Vendido hoy");
+    private final Indicador semana = new Indicador("Esta semana");
+    private final VBox dias = new VBox();
+    private final Button verReportes = new Button("Ver reportes");
 
     public InicioSeccion(PanelJefe panel) {
         super(panel, Seccion.INICIO);
@@ -58,10 +68,17 @@ public class InicioSeccion extends VistaSeccion {
         verInventario.setOnAction(e -> panel.irA(Seccion.INVENTARIO));
         VBox panelStock = new VBox(tituloStock, listaStock, verInventario);
         panelStock.getStyleClass().addAll("tarjeta", "panel-stock");
-        Label ventas = new Label("Las ventas de hoy y de la semana aparecerán aquí con la etapa de reportes.");
-        ventas.setWrapText(true);
-        ventas.getStyleClass().add("texto-suave");
-        contenido.getChildren().addAll(panelStock, ventas);
+        Label tituloVentas = new Label("Ventas");
+        tituloVentas.getStyleClass().add("subtitulo");
+        FlowPane indicadores = new FlowPane(hoy, semana);
+        indicadores.getStyleClass().add("rejilla-indicadores");
+        Label tituloDias = new Label("La semana día por día");
+        tituloDias.getStyleClass().add("subtitulo");
+        dias.getStyleClass().add("grupo");
+        verReportes.setOnAction(e -> panel.irA(Seccion.REPORTES));
+        VBox panelDias = new VBox(tituloDias, dias, verReportes);
+        panelDias.getStyleClass().addAll("tarjeta", "panel-stock");
+        contenido.getChildren().addAll(tituloVentas, indicadores, panelDias, panelStock);
 
         // Con letra grande o pantalla chica, Inicio se desplaza en lugar de cortarse
         ScrollPane desplazable = new ScrollPane(contenido);
@@ -90,6 +107,8 @@ public class InicioSeccion extends VistaSeccion {
 
     @Override
     public void alMostrar() {
+        // Ventas y stock por separado: si una lectura falla, la otra se sigue viendo
+        intentar(this::mostrarVentas);
         intentar(() -> {
             List<Producto> bajos = Contenedor.inventario().stockBajo();
             listaStock.getChildren().clear();
@@ -118,6 +137,32 @@ public class InicioSeccion extends VistaSeccion {
                 listaStock.getChildren().add(mas);
             }
         });
+    }
+
+    private void mostrarVentas() {
+        ResumenInicio r = Contenedor.reportes().inicio();
+        TotalDia d = r.hoy();
+        hoy.poner(Dinero.formato(d.vendidoCentavos()), d.tickets() + (d.tickets() == 1 ? " ticket" : " tickets")
+                + (d.tickets() > 0 ? " · promedio " + Dinero.formato(Math.round((double) d.vendidoCentavos() / d.tickets())) : "")
+                + (d.devueltoCentavos() > 0 ? " · devoluciones " + Dinero.formato(d.devueltoCentavos()) : ""));
+        semana.poner(Dinero.formato(r.vendidoSemanaCentavos()), "De lunes a hoy · " + r.ticketsSemana() + (r.ticketsSemana() == 1 ? " ticket" : " tickets")
+                + " · neto " + Dinero.formato(r.netoSemanaCentavos()));
+        long maximo = r.semana().stream().mapToLong(TotalDia::vendidoCentavos).max().orElse(0);
+        dias.getChildren().clear();
+        for (TotalDia dia : r.semana()) {
+            Label nombre = new Label(dia.dia().format(DIA_CORTO));
+            nombre.getStyleClass().add("dia-semana");
+            ProgressBar barra = new ProgressBar(maximo == 0 ? 0 : (double) dia.vendidoCentavos() / maximo);
+            barra.getStyleClass().add("barra-dia");
+            barra.setFocusTraversable(false);
+            Label monto = new Label(Dinero.formato(dia.vendidoCentavos()));
+            monto.getStyleClass().add("cifra");
+            HBox renglon = new HBox(nombre, barra, monto);
+            renglon.getStyleClass().add("fila");
+            renglon.setAlignment(Pos.CENTER_LEFT);
+            renglon.setAccessibleText(dia.dia().format(DIA_CORTO) + ": " + Dinero.formato(dia.vendidoCentavos()));
+            dias.getChildren().add(renglon);
+        }
     }
 
     @Override

@@ -25,7 +25,8 @@ public final class Migraciones {
             "V2__seguridad.sql",
             "V3__caja.sql",
             "V4__inventario.sql",
-            "V5__directorio.sql"
+            "V5__directorio.sql",
+            "V6__reportes.sql"
     );
 
     private Migraciones() {

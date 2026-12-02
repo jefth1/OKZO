@@ -701,3 +701,47 @@
     -fx-text-fill: -okzo-aviso;
     -fx-fill: -okzo-aviso;
 }
+
+/* ---------- Jefe · Inicio, Reportes y Cortes (sección E) ---------- */
+.rejilla-indicadores {
+    -fx-hgap: 0.7em;
+    -fx-vgap: 0.7em;
+}
+
+.indicador {
+    -fx-min-width: 9em;
+    -fx-pref-width: 10em;
+    -fx-spacing: 0.15em;
+}
+
+.indicador-valor {
+    -fx-font-size: 1.6em;
+    -fx-font-weight: bold;
+}
+
+.selector-periodo {
+    -fx-spacing: 0.4em;
+}
+
+.dia-semana {
+    -fx-min-width: 4.5em;
+}
+
+.barra-dia {
+    -fx-pref-width: 12em;
+}
+
+.detalle-corte {
+    -fx-max-width: 42em;
+}
+
+/* La diferencia se dice en palabras ("Faltante $5.00"); el color solo refuerza. En el renglón elegido
+   manda el texto normal (regla de selección), que ya tiene contraste verificado. */
+.table-cell.diferencia-faltante {
+    -fx-text-fill: -okzo-error;
+    -fx-font-weight: bold;
+}
+
+.table-cell.diferencia-sobrante {
+    -fx-font-weight: bold;
+}

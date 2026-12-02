@@ -966,6 +966,94 @@ class VistasTest {
         Contenedor.tienda().guardarHorarioAlcohol(Contenedor.tienda().horarioAlcohol(), java.time.LocalTime.of(10, 0), java.time.LocalTime.of(22, 0));
     }
 
+    @Test
+    void jefeInicioReportesYCortes() throws Exception {
+        // Ventas de Ana para que haya cifras (la base es compartida: se comprueba lo propio, no totales exactos)
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        productoJefe("9801", "Café molido 250 g", null, com.pos.core.model.Unidad.PIEZA, 6500, 4200, 0, 50_000, false);
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        com.pos.core.service.Ticket t = new com.pos.core.service.Ticket();
+        Contenedor.ventas().agregar(t, Contenedor.catalogo().porCodigo("9801"), 3000);
+        Contenedor.ventas().cobrar(t, List.of(new com.pos.core.model.Caja.Pago(com.pos.core.model.Caja.MetodoPago.EFECTIVO, 20_000, "")));
+        com.pos.core.service.Ticket t2 = new com.pos.core.service.Ticket();
+        Contenedor.ventas().agregar(t2, Contenedor.catalogo().porCodigo("9801"), 1000);
+        Contenedor.ventas().cobrar(t2, List.of(new com.pos.core.model.Caja.Pago(com.pos.core.model.Caja.MetodoPago.TARJETA, 6500, "4321")));
+        // Un corte con faltante de $5.00 para el historial (si otra prueba dejó ventas en pausa, no se puede cerrar)
+        boolean conFaltante;
+        try {
+            var resumen = Contenedor.turnos().resumen();
+            Contenedor.turnos().cerrar(resumen.turnoId(), resumen.esperadoCentavos() - 500, resumen.esperadoCentavos());
+            conFaltante = true;
+        } catch (com.pos.core.service.ValidacionException e) {
+            conFaltante = false;
+        }
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+
+        // 1) Inicio: ventas de hoy y de la semana, además del stock
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "11-jefe-inicio", raiz -> {
+            assertTrue(raiz.lookupAll(".indicador-valor").stream().map(n -> ((Label) n).getText())
+                    .anyMatch(v -> !v.equals("$0.00") && !v.equals("—")), "Hay ventas de hoy");
+            assertEquals(java.time.LocalDate.now().getDayOfWeek().getValue(),
+                    raiz.lookupAll(".barra-dia").size(), "Un renglón por día, de lunes a hoy");
+        });
+        // 2) Reportes de hoy: el café aparece en Más vendidos con lo que se vendió
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "11b-jefe-reportes-mas-vendidos", raiz -> {
+            navegar(raiz, "Reportes");
+            raiz.lookupAll(".toggle-button").stream().map(n -> (javafx.scene.control.ToggleButton) n)
+                    .filter(x -> "Más vendidos".equals(x.getText())).findFirst().orElseThrow().fire();
+            raiz.applyCss();
+            raiz.layout();
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Reportes.ProductoVendido> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Reportes.ProductoVendido>)
+                            raiz.lookupAll(".table-view").stream().filter(Node::isVisible)
+                                    .filter(n -> "Más vendidos".equals(((javafx.scene.control.TableView<?>) n).getAccessibleText()))
+                                    .findFirst().orElseThrow();
+            var cafe = tabla.getItems().stream().filter(p -> p.nombre().equals("Café molido 250 g")).findFirst().orElseThrow();
+            assertTrue(cafe.cantidad() >= 4000);
+            assertEquals(cafe.cantidad() / 1000 * 2300, cafe.gananciaCentavos(), "Precio $65 − costo $42 por pieza");
+        });
+        // 3) Rango: una fecha imposible se avisa junto a las fechas; un rango válido dice qué días se ven
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "11c-jefe-reportes-rango", raiz -> {
+            navegar(raiz, "Reportes");
+            raiz.lookupAll(".toggle-button").stream().map(n -> (javafx.scene.control.ToggleButton) n)
+                    .filter(b -> "Rango".equals(b.getText())).findFirst().orElseThrow().fire();
+            var fechas = raiz.lookupAll(".date-picker").stream().map(n -> (javafx.scene.control.DatePicker) n).toList();
+            fechas.get(0).getEditor().setText("31/02/2026");
+            boton((Parent) raiz, "Ver").fire();
+            assertTrue(raiz.lookupAll(".mensaje-error").stream().map(n -> ((Label) n).getText())
+                    .anyMatch(x -> x.contains("no existe")), "Aviso junto a las fechas");
+            java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            fechas.get(0).getEditor().setText(java.time.LocalDate.now().minusDays(6).format(f));
+            fechas.get(1).getEditor().setText(java.time.LocalDate.now().format(f));
+            boton((Parent) raiz, "Ver").fire();
+            assertTrue(raiz.lookupAll(".texto-suave").stream().map(n -> ((Label) n).getText())
+                    .anyMatch(x -> x.contains("(7 días)")), "Dice qué días se ven");
+        });
+        // 4) Cortes: historial con la diferencia en palabras y el desglose del elegido
+        boolean faltante = conFaltante;
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "11d-jefe-cortes", raiz -> {
+            navegar(raiz, "Cortes de caja");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Reportes.CorteHistorial> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Reportes.CorteHistorial>) raiz.lookup(".table-view");
+            assertFalse(tabla.getItems().isEmpty());
+            if (faltante) {
+                assertTrue(tabla.getItems().stream().anyMatch(c -> Long.valueOf(-500).equals(c.turno().diferenciaCentavos())));
+            }
+            assertTrue(raiz.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                    .anyMatch(x -> x.startsWith("= Efectivo esperado")), "Desglose del corte elegido");
+        });
+        // 5) Peor espacio: 1000 × 640, letra 20, táctil
+        Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
+        Sesion.iniciar(jefe, grande);
+        capturar(Vista.PANEL_ADMINISTRADOR, grande, "11e-jefe-reportes-1000x640", raiz -> navegar(raiz, "Reportes"), 1000, 640);
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+    }
+
     private static long categoria(String nombre) {
         return Contenedor.categorias().listar(true).stream().filter(c -> c.nombre().equals(nombre)).findFirst()
                 .map(com.pos.core.model.Inventario.Categoria::id)

@@ -1,0 +1,186 @@
+package com.pos.modulos.administrador.secciones;
+
+import com.pos.app.Contenedor;
+import com.pos.core.model.Caja.ResumenCorte;
+import com.pos.core.model.Caja.Turno;
+import com.pos.core.model.Reportes.CorteHistorial;
+import com.pos.core.model.Reportes.Periodo;
+import com.pos.core.util.Dinero;
+import com.pos.modulos.administrador.PanelJefe;
+import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.comun.Tablas;
+import java.util.List;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+/**
+ * Historial de cortes de caja: cada turno con quién lo abrió y cerró, lo vendido y la diferencia entre lo
+ * esperado y lo contado (en palabras, no solo en color). Abajo, cómo se llegó al esperado del corte elegido.
+ */
+public class CortesSeccion extends VistaSeccion {
+
+    private final SelectorPeriodo selector = new SelectorPeriodo(SelectorPeriodo.Rapido.MES, this::cargar);
+    private final Label resumen = new Label();
+    private final TableView<CorteHistorial> tabla = Tablas.nueva("No hubo turnos de caja en este periodo.");
+    private final Label tituloDetalle = new Label("Elige un corte para ver cómo se llegó al esperado.");
+    private final GridPane cifras = new GridPane();
+
+    public CortesSeccion(PanelJefe panel) {
+        super(panel, Seccion.CORTES);
+        resumen.setWrapText(true);
+        resumen.setMinHeight(Region.USE_PREF_SIZE);
+
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Turno", (CorteHistorial c) -> horario(c.turno()), false), 13));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Cajero", CortesSeccion::cajeros, false), 9));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Ventas", (CorteHistorial c) -> Integer.toString(c.ventas()), true), 5));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Vendido", (CorteHistorial c) -> Dinero.formato(c.vendidoCentavos()), true), 8));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Esperado",
+                (CorteHistorial c) -> c.turno().esperadoCentavos() == null ? "—" : Dinero.formato(c.turno().esperadoCentavos()), true), 8));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Contado",
+                (CorteHistorial c) -> c.turno().contadoCentavos() == null ? "—" : Dinero.formato(c.turno().contadoCentavos()), true), 8));
+        tabla.getColumns().add(Tablas.anchoMinimo(diferencia(), 11));
+        tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> mostrarDetalle(n));
+
+        tituloDetalle.getStyleClass().add("subtitulo");
+        tituloDetalle.setWrapText(true);
+        tituloDetalle.setMinHeight(Region.USE_PREF_SIZE);
+        cifras.getStyleClass().add("rejilla-formulario");
+        VBox detalle = new VBox(tituloDetalle, cifras);
+        detalle.getStyleClass().addAll("tarjeta", "detalle-corte");
+
+        getChildren().addAll(selector, resumen, tabla, detalle);
+    }
+
+    /** "Faltante $5.00", "Sobrante $2.00", "Exacto" o "—" si sigue abierto; el faltante va en rojo y en negritas. */
+    private static TableColumn<CorteHistorial, String> diferencia() {
+        TableColumn<CorteHistorial, String> col = Tablas.columna("Diferencia", (CorteHistorial c) -> textoDiferencia(c.turno()), true);
+        col.setCellFactory(x -> new TableCell<>() {
+            @Override
+            protected void updateItem(String texto, boolean vacio) {
+                super.updateItem(texto, vacio);
+                getStyleClass().removeAll("diferencia-faltante", "diferencia-sobrante");
+                setText(vacio ? null : texto);
+                CorteHistorial c = vacio || getTableRow() == null ? null : getTableRow().getItem();
+                if (c != null && c.turno().diferenciaCentavos() != null && c.turno().diferenciaCentavos() != 0) {
+                    getStyleClass().add(c.turno().diferenciaCentavos() < 0 ? "diferencia-faltante" : "diferencia-sobrante");
+                }
+            }
+        });
+        return col;
+    }
+
+    static String textoDiferencia(Turno t) {
+        Long d = t.diferenciaCentavos();
+        if (d == null) {
+            return "—";
+        }
+        if (d == 0) {
+            return "Exacto";
+        }
+        return (d < 0 ? "Faltante " : "Sobrante ") + Dinero.formato(Math.abs(d));
+    }
+
+    /** "01/12/2026 08:00 a 15:30", "01/12/2026 22:00 a 02/12/2026 06:00" o "01/12/2026 08:00 · abierto". */
+    static String horario(Turno t) {
+        String inicio = momento(t.abiertoEn());
+        if (t.abierto()) {
+            return inicio + " · abierto";
+        }
+        boolean mismoDia = t.abiertoEn().substring(0, 10).equals(t.cerradoEn().substring(0, 10));
+        return inicio + " a " + (mismoDia ? t.cerradoEn().substring(11, 16) : momento(t.cerradoEn()));
+    }
+
+    /** Quién abrió y, si fue otra persona, quién cerró ("Ana López → Pedro Sánchez"). */
+    private static String cajeros(CorteHistorial c) {
+        return c.cerro() == null || c.cerro().equals(c.abrio()) ? c.abrio() : c.abrio() + " → " + c.cerro();
+    }
+
+    /** "2026-12-01 18:30:05" → "01/12/2026 18:30". */
+    private static String momento(String marca) {
+        return marca.substring(8, 10) + "/" + marca.substring(5, 7) + "/" + marca.substring(0, 4) + " " + marca.substring(11, 16);
+    }
+
+    @Override
+    public void alMostrar() {
+        selector.recargar();
+    }
+
+    @Override
+    public Node enfoqueInicial() {
+        return selector.enfoque();
+    }
+
+    private void cargar(Periodo p) {
+        intentar(() -> {
+            List<CorteHistorial> cortes = Contenedor.reportes().cortes(p);
+            tabla.getItems().setAll(cortes);
+            long faltantes = 0;
+            long sobrantes = 0;
+            int conFaltante = 0;
+            int conSobrante = 0;
+            int cerrados = 0;
+            for (CorteHistorial c : cortes) {
+                Long d = c.turno().diferenciaCentavos();
+                if (d == null) {
+                    continue;
+                }
+                cerrados++;
+                if (d < 0) {
+                    faltantes -= d;
+                    conFaltante++;
+                } else if (d > 0) {
+                    sobrantes += d;
+                    conSobrante++;
+                }
+            }
+            resumen.setText(cortes.isEmpty() ? "" : cerrados + (cerrados == 1 ? " corte cerrado" : " cortes cerrados")
+                    + " · Faltantes: " + Dinero.formato(faltantes) + " (" + conFaltante + ")"
+                    + " · Sobrantes: " + Dinero.formato(sobrantes) + " (" + conSobrante + ")");
+            if (!cortes.isEmpty()) {
+                tabla.getSelectionModel().select(0);
+            } else {
+                mostrarDetalle(null);
+            }
+        });
+    }
+
+    private void mostrarDetalle(CorteHistorial c) {
+        cifras.getChildren().clear();
+        if (c == null) {
+            tituloDetalle.setText("Elige un corte para ver cómo se llegó al esperado.");
+            return;
+        }
+        Turno t = c.turno();
+        tituloDetalle.setText("Turno del " + horario(t).replace(" · abierto", " (sigue abierto: cifras hasta ahora)")
+                + " · " + cajeros(c));
+        intentar(() -> {
+            ResumenCorte r = Contenedor.turnos().detalle(t.id());
+            int fila = 0;
+            fila = renglon(fila, "Fondo inicial", Dinero.formato(r.fondoCentavos()));
+            fila = renglon(fila, "+ Ventas en efectivo (recibido − cambio)", Dinero.formato(r.efectivoNetoCentavos()));
+            fila = renglon(fila, "− Devoluciones en efectivo", Dinero.formato(r.devolucionesCentavos()));
+            fila = renglon(fila, "= Efectivo esperado", Dinero.formato(r.esperadoCentavos()));
+            if (!t.abierto()) {
+                fila = renglon(fila, "Efectivo contado", Dinero.formato(t.contadoCentavos()));
+                fila = renglon(fila, "Diferencia", textoDiferencia(t));
+            }
+            fila = renglon(fila, "Tarjeta (no entra al cajón)", Dinero.formato(r.tarjetaCentavos()));
+            renglon(fila, "Transferencia (no entra al cajón)", Dinero.formato(r.transferenciaCentavos()));
+        });
+    }
+
+    private int renglon(int fila, String concepto, String valor) {
+        Label c = new Label(concepto);
+        c.setWrapText(true);
+        Label v = new Label(valor);
+        v.getStyleClass().add("cifra");
+        cifras.addRow(fila, c, v);
+        return fila + 1;
+    }
+}

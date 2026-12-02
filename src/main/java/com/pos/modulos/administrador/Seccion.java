@@ -13,8 +13,8 @@ public enum Seccion {
     PROVEEDORES("Proveedores", "Directorio de proveedores", null),
     CLIENTES("Clientes", "Directorio de clientes", null),
     USUARIOS("Usuarios", "Cajeros y jefes", null),
-    REPORTES("Reportes", "Día, semana, mes y más vendidos", "la etapa de reportes"),
-    CORTES("Cortes de caja", "Historial con diferencias", "la etapa de reportes"),
+    REPORTES("Reportes", "Día, semana, mes y más vendidos", null),
+    CORTES("Cortes de caja", "Historial con diferencias", null),
     CONFIGURACION("Configuración", "Tienda y horario de alcohol", null);
 
     private final String titulo;

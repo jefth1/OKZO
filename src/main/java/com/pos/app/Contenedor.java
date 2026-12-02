@@ -8,6 +8,7 @@ import com.pos.core.dao.DirectorioDAOSQLite;
 import com.pos.core.dao.ProductoDAOSQLite;
 import com.pos.core.dao.ProveedorDAOSQLite;
 import com.pos.core.dao.ReglaAlcoholDAOSQLite;
+import com.pos.core.dao.ReporteDAOSQLite;
 import com.pos.core.dao.TurnoDAOSQLite;
 import com.pos.core.dao.VentaDAOSQLite;
 import com.pos.core.dao.TiendaDAOSQLite;
@@ -23,6 +24,7 @@ import com.pos.core.service.ProductoService;
 import com.pos.core.service.ConfiguracionService;
 import com.pos.core.service.DevolucionService;
 import com.pos.core.service.DirectorioService;
+import com.pos.core.service.ReporteService;
 import com.pos.core.service.TiendaService;
 import com.pos.core.service.ReglaAlcoholService;
 import com.pos.core.service.TurnoService;
@@ -52,6 +54,7 @@ public final class Contenedor {
     private static DirectorioService proveedores;
     private static DirectorioService clientes;
     private static TiendaService tienda;
+    private static ReporteService reportes;
     private static VentaService ventas;
     private static DevolucionService devoluciones;
     private static ReglaAlcoholService alcohol;
@@ -92,6 +95,11 @@ public final class Contenedor {
         proveedores = new DirectorioService(bd, DirectorioDAOSQLite.proveedores(bd), permisos, "proveedor");
         clientes = new DirectorioService(bd, DirectorioDAOSQLite.clientes(bd), permisos, "cliente");
         tienda = new TiendaService(bd, new TiendaDAOSQLite(bd), new ReglaAlcoholDAOSQLite(bd), permisos, bitacoraDAO, reloj);
+        reportes = new ReporteService(bd, new ReporteDAOSQLite(bd), permisos, reloj);
+    }
+
+    public static ReporteService reportes() {
+        return requerir(reportes);
     }
 
     public static DirectorioService proveedores() {

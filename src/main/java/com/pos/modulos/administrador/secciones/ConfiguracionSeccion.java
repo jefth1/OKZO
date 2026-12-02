@@ -11,24 +11,21 @@ import com.pos.core.util.Controles;
 import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.comun.CampoFecha;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Tablas;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.util.StringConverter;
 
 /**
  * Configuración de la tienda: nombre, horario permitido para vender alcohol y días de ley seca.
@@ -38,7 +35,7 @@ import javafx.util.StringConverter;
 public class ConfiguracionSeccion extends VistaSeccion {
 
     /** Estricta: "30/02/2027" no existe (no se convierte en el 28). */
-    private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter DIA = CampoFecha.FORMATO;
     private static final DateTimeFormatter DIA_LARGO = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM uuuu", Fechas.ES_MX);
 
     private final TextField nombre = new TextField();
@@ -49,12 +46,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private final Label mensajeHorario = mensaje();
     /** El horario que el jefe tiene en pantalla (el servicio lo compara con el vigente al guardar). */
     private Horario horarioVisto;
-    private final DatePicker fecha = new DatePicker();
-    /**
-     * Texto que no era una fecha real ("30/02/2027"). Al perder el foco el DatePicker borra lo que no puede
-     * convertir; se guarda aquí para devolverlo al campo y avisar, en vez de perder la captura.
-     */
-    private String fechaRechazada;
+    private final CampoFecha fecha = new CampoFecha();
     private final TextField motivo = new TextField();
     private final Label mensajeLeySeca = mensaje();
     private final TableView<DiaLeySeca> dias = Tablas.nueva("No hay días de ley seca próximos.");
@@ -89,33 +81,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
                         + "Confirma el horario con el reglamento de tu municipio.", true));
 
         // --- Ley seca ---
-        fecha.setPromptText("dd/mm/aaaa");
-        fecha.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(LocalDate d) {
-                return d == null ? "" : d.format(DIA);
-            }
-
-            @Override
-            public LocalDate fromString(String texto) {
-                LocalDate d = leerFecha(texto);
-                fechaRechazada = d == null && texto != null && !texto.isBlank() ? texto.trim() : null;
-                return d;
-            }
-        });
-        // Si el jefe vacía el campo a mano, ya no hay fecha rechazada que devolver. (Cuando lo vacía el DatePicker
-        // al perder el foco, el control ya no tiene el foco y se conserva.)
-        fecha.getEditor().textProperty().addListener((o, antes, ahora) -> {
-            if ((ahora == null || ahora.isBlank()) && fecha.isFocused()) {
-                fechaRechazada = null;
-            }
-        });
-        fecha.focusedProperty().addListener((o, antes, ahora) -> {
-            if (!ahora) {
-                // Después de que el DatePicker haya vaciado el campo
-                javafx.application.Platform.runLater(this::devolverFechaRechazada);
-            }
-        });
+        fecha.alRechazar(() -> decir(mensajeLeySeca, FECHA_INVALIDA, true));
         motivo.setPromptText("Motivo (opcional), p. ej. Elecciones");
         motivo.setTextFormatter(new javafx.scene.control.TextFormatter<String>(c ->
                 c.getControlNewText().length() <= TiendaService.MAX_MOTIVO ? c : null));
@@ -294,47 +260,23 @@ public class ConfiguracionSeccion extends VistaSeccion {
         return h < 24 && min < 60 ? LocalTime.of(h, min) : null;
     }
 
-    /** null si está vacía o no es una fecha real. */
-    private static LocalDate leerFecha(String texto) {
-        try {
-            return texto == null || texto.isBlank() ? null : LocalDate.parse(texto.trim(), DIA);
-        } catch (DateTimeParseException e) {
-            return null;
-        }
-    }
-
-    /** Si el DatePicker borró una fecha que no existe, la regresa al campo y avisa en la tarjeta. */
-    private void devolverFechaRechazada() {
-        if (fechaRechazada != null && fecha.getValue() == null && fecha.getEditor().getText().isBlank()) {
-            fecha.getEditor().setText(fechaRechazada);
-            decir(mensajeLeySeca, FECHA_INVALIDA, true);
-        }
-    }
-
     private static final String FECHA_INVALIDA =
             "Esa fecha no existe o está mal escrita: escríbela como 20/12/2026 o elígela en el calendario.";
 
     private void agregarDia() {
-        // Se lee el texto escrito (el calendario solo lo toma al confirmar) y se valida estricto. Si el
-        // DatePicker ya vació una fecha imposible al perder el foco, cuenta lo que el jefe escribió.
-        String escrito = fecha.getEditor().getText();
-        if (escrito.isBlank() && fecha.getValue() == null && fechaRechazada != null) {
-            escrito = fechaRechazada;
-            fecha.getEditor().setText(escrito);
-        }
-        LocalDate elegida = leerFecha(escrito);
+        // Se lee lo escrito (el calendario solo lo toma al confirmar), estricto; si el DatePicker vació una
+        // fecha imposible al perder el foco, cuenta lo que el jefe escribió
+        String escrito = fecha.escrito();
+        LocalDate elegida = CampoFecha.leer(escrito);
         if (elegida == null) {
             decir(mensajeLeySeca, escrito.isBlank() ? "Elige la fecha del día de ley seca." : FECHA_INVALIDA, true);
-            fecha.getEditor().requestFocus();
-            fecha.getEditor().selectAll();
+            fecha.corregir();
             return;
         }
-        fechaRechazada = null;
         intentarEn(mensajeLeySeca, () -> {
             Contenedor.tienda().agregarLeySeca(elegida, motivo.getText());
             dias.getItems().setAll(Contenedor.tienda().diasLeySeca());
-            fecha.setValue(null);
-            fecha.getEditor().clear();
+            fecha.limpiar();
             motivo.clear();
             decir(mensajeLeySeca, "Día de ley seca agregado: " + elegida.format(DIA_LARGO) + ".", false);
         });

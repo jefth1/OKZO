@@ -12,6 +12,8 @@ import com.pos.modulos.administrador.secciones.InicioSeccion;
 import com.pos.modulos.administrador.secciones.InventarioSeccion;
 import com.pos.modulos.administrador.secciones.ProductosSeccion;
 import com.pos.modulos.administrador.secciones.ProximamenteSeccion;
+import com.pos.modulos.administrador.secciones.ReportesSeccion;
+import com.pos.modulos.administrador.secciones.CortesSeccion;
 import com.pos.modulos.administrador.secciones.VistaSeccion;
 import com.pos.modulos.comun.Dialogo;
 import java.util.EnumMap;
@@ -120,6 +122,8 @@ public class PanelAdministradorController implements PanelJefe {
             case PROVEEDORES -> new DirectorioSeccion(this, seccion, Contenedor.proveedores(), "proveedor", "proveedores");
             case CLIENTES -> new DirectorioSeccion(this, seccion, Contenedor.clientes(), "cliente", "clientes");
             case CONFIGURACION -> new ConfiguracionSeccion(this);
+            case REPORTES -> new ReportesSeccion(this);
+            case CORTES -> new CortesSeccion(this);
             default -> new ProximamenteSeccion(this, seccion);
         };
     }

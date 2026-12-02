@@ -27,7 +27,7 @@ class MigracionesTest {
         Migraciones.aplicar(bd);
         Migraciones.aplicar(bd); // segunda vez: no debe fallar (p. ej. "tabla ya existe")
 
-        assertEquals(5, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(6, entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(1, entero(bd, "SELECT COUNT(*) FROM version_esquema"));
     }
 
@@ -42,7 +42,7 @@ class MigracionesTest {
 
         Migraciones.aplicar(bd);
 
-        assertEquals(5, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(6, entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(2, entero(bd, "SELECT COUNT(*) FROM usuarios"));
         assertEquals(0, entero(bd, "SELECT SUM(intentos_fallidos) FROM usuarios"));
         assertEquals(2, entero(bd, "SELECT COUNT(*) FROM usuarios WHERE bloqueado_hasta IS NULL"));
@@ -66,7 +66,7 @@ class MigracionesTest {
 
         Migraciones.aplicar(bd);
 
-        assertEquals(5, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(6, entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(12000, entero(bd, "SELECT existencia FROM productos WHERE codigo_barras = '7501'"));
         assertEquals(1, entero(bd, "SELECT COUNT(*) FROM movimientos_inventario "
                 + "WHERE costo_unitario_centavos IS NULL AND proveedor_id IS NULL"));

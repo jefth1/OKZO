@@ -8,6 +8,7 @@ import com.pos.core.dao.ProductoDAO;
 import com.pos.core.dao.ProductoDAOSQLite;
 import com.pos.core.dao.ProveedorDAOSQLite;
 import com.pos.core.dao.ReglaAlcoholDAOSQLite;
+import com.pos.core.dao.ReporteDAOSQLite;
 import com.pos.core.dao.TurnoDAOSQLite;
 import com.pos.core.dao.VentaDAOSQLite;
 import com.pos.core.model.Producto;
@@ -21,6 +22,7 @@ import com.pos.core.service.InventarioService;
 import com.pos.core.service.ProductoService;
 import com.pos.core.service.DevolucionService;
 import com.pos.core.service.DirectorioService;
+import com.pos.core.service.ReporteService;
 import com.pos.core.service.TiendaService;
 import com.pos.core.service.ReglaAlcoholService;
 import com.pos.core.service.TurnoService;
@@ -54,6 +56,7 @@ public final class CajaPrueba {
     public final DirectorioService proveedoresJefe;
     public final DirectorioService clientes;
     public final TiendaService tienda;
+    public final ReporteService reportes;
     public final Usuario ana;
     public final Usuario jefe;
     public final Producto leche;
@@ -84,6 +87,7 @@ public final class CajaPrueba {
         clientes = new DirectorioService(datos.bd, DirectorioDAOSQLite.clientes(datos.bd), datos.permisos, "cliente");
         tienda = new TiendaService(datos.bd, new TiendaDAOSQLite(datos.bd), new ReglaAlcoholDAOSQLite(datos.bd),
                 datos.permisos, datos.bitacora, reloj);
+        reportes = new ReporteService(datos.bd, new ReporteDAOSQLite(datos.bd), datos.permisos, reloj);
 
         ana = datos.cajero("Ana López", "4821");
         jefe = datos.jefe("Don Beto", CONTRASENA_JEFE);

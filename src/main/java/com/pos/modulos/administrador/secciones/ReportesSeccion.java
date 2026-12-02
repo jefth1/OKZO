@@ -1,0 +1,136 @@
+package com.pos.modulos.administrador.secciones;
+
+import com.pos.app.Contenedor;
+import com.pos.core.model.Reportes.Periodo;
+import com.pos.core.model.Reportes.ProductoVendido;
+import com.pos.core.model.Reportes.Reporte;
+import com.pos.core.model.Reportes.TotalDia;
+import com.pos.core.model.Reportes.TotalMetodo;
+import com.pos.core.model.Reportes.TotalTrabajador;
+import com.pos.core.util.Controles;
+import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
+import com.pos.modulos.administrador.PanelJefe;
+import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.comun.Tablas;
+import java.time.format.DateTimeFormatter;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableView;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.Region;
+
+/**
+ * Reportes de ventas por periodo: cifras clave arriba y, en pestañas, por día, por trabajador, por forma
+ * de pago y los más vendidos. Las ventas cuentan el día que se cobraron y las devoluciones el día que se
+ * hicieron, así el neto es lo que realmente entró.
+ */
+public class ReportesSeccion extends VistaSeccion {
+
+    private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("EEE d 'de' MMM uuuu", Fechas.ES_MX);
+
+    private final SelectorPeriodo selector = new SelectorPeriodo(SelectorPeriodo.Rapido.HOY, this::cargar);
+    private final Indicador vendido = new Indicador("Vendido");
+    private final Indicador tickets = new Indicador("Tickets");
+    private final Indicador promedio = new Indicador("Ticket promedio");
+    private final Indicador devoluciones = new Indicador("Devoluciones");
+    private final Indicador neto = new Indicador("Neto");
+    private final Indicador ganancia = new Indicador("Ganancia estimada");
+    private final Label notaCosto = new Label();
+    private final TableView<TotalDia> porDia = Tablas.nueva("No hay días en este periodo.");
+    private final TableView<TotalTrabajador> porTrabajador = Tablas.nueva("Nadie cobró ni devolvió en este periodo.");
+    private final TableView<TotalMetodo> porMetodo = Tablas.nueva("Sin pagos en este periodo.");
+    private final TableView<ProductoVendido> masVendidos = Tablas.nueva("No se vendió nada en este periodo.");
+    private final javafx.scene.control.ToggleGroup vistas = new javafx.scene.control.ToggleGroup();
+    private final javafx.scene.layout.StackPane listas = new javafx.scene.layout.StackPane();
+
+    public ReportesSeccion(PanelJefe panel) {
+        super(panel, Seccion.REPORTES);
+        FlowPane indicadores = new FlowPane(vendido, tickets, promedio, devoluciones, neto, ganancia);
+        indicadores.getStyleClass().add("rejilla-indicadores");
+        Label explicacion = new Label("Neto = vendido − devoluciones. Ganancia estimada = neto − costo de lo vendido "
+                + "(con el costo que tenía cada producto al cobrarse).");
+        explicacion.setWrapText(true);
+        explicacion.setMinHeight(Region.USE_PREF_SIZE);
+        explicacion.getStyleClass().add("texto-suave");
+        notaCosto.setWrapText(true);
+        notaCosto.setMinHeight(Region.USE_PREF_SIZE);
+        notaCosto.getStyleClass().add("etiqueta-stock-bajo");
+        Controles.mostrarMensaje(notaCosto, null);
+
+        porDia.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Día", (TotalDia d) -> d.dia().format(DIA), false), 10));
+        porDia.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Tickets", (TotalDia d) -> Integer.toString(d.tickets()), true), 6));
+        porDia.getColumns().add(dinero("Vendido", TotalDia::vendidoCentavos));
+        porDia.getColumns().add(dinero("Devoluciones", TotalDia::devueltoCentavos));
+        porDia.getColumns().add(dinero("Neto", TotalDia::netoCentavos));
+
+        porTrabajador.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Trabajador", TotalTrabajador::nombre, false), 12));
+        porTrabajador.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Tickets", (TotalTrabajador t) -> Integer.toString(t.tickets()), true), 6));
+        porTrabajador.getColumns().add(dinero("Vendido", TotalTrabajador::vendidoCentavos));
+        porTrabajador.getColumns().add(dinero("Devoluciones", TotalTrabajador::devueltoCentavos));
+        porTrabajador.getColumns().add(dinero("Neto", TotalTrabajador::netoCentavos));
+
+        porMetodo.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Forma de pago", TotalMetodo::metodo, false), 14));
+        porMetodo.getColumns().add(dinero("Monto", TotalMetodo::montoCentavos));
+
+        masVendidos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Producto", ProductoVendido::nombre, false), 14));
+        masVendidos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Cantidad",
+                (ProductoVendido p) -> p.unidad().formato(p.cantidad()), true), 7));
+        masVendidos.getColumns().add(dinero("Importe", ProductoVendido::importeCentavos));
+        masVendidos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
+                (ProductoVendido p) -> p.sinCosto() ? "Sin costo" : Dinero.formato(p.costoCentavos()), true), 8));
+        masVendidos.getColumns().add(dinero("Ganancia", ProductoVendido::gananciaCentavos));
+
+        FlowPane botonesVista = new FlowPane(vista("Por día", porDia), vista("Por trabajador", porTrabajador),
+                vista("Por forma de pago", porMetodo), vista("Más vendidos", masVendidos));
+        botonesVista.getStyleClass().add("opciones");
+        Controles.evitarDeseleccion(vistas);
+        vistas.getToggles().get(0).setSelected(true);
+
+        getChildren().addAll(selector, indicadores, explicacion, notaCosto, botonesVista, listas);
+    }
+
+    private static <T> javafx.scene.control.TableColumn<T, String> dinero(String titulo, java.util.function.ToLongFunction<T> valor) {
+        return Tablas.anchoMinimo(Tablas.columna(titulo, (T t) -> Dinero.formato(valor.applyAsLong(t)), true), 8);
+    }
+
+    /** Botón que muestra una de las cuatro listas (solo una a la vista: la tabla usa todo el ancho). */
+    private javafx.scene.control.ToggleButton vista(String titulo, TableView<?> tabla) {
+        javafx.scene.control.ToggleButton b = new javafx.scene.control.ToggleButton(titulo);
+        b.setToggleGroup(vistas);
+        tabla.setAccessibleText(titulo);
+        listas.getChildren().add(tabla);
+        tabla.visibleProperty().bind(b.selectedProperty());
+        return b;
+    }
+
+    @Override
+    public void alMostrar() {
+        selector.recargar();
+    }
+
+    @Override
+    public Node enfoqueInicial() {
+        return selector.enfoque();
+    }
+
+    private void cargar(Periodo p) {
+        intentar(() -> mostrar(Contenedor.reportes().generar(p)));
+    }
+
+    private void mostrar(Reporte r) {
+        vendido.poner(Dinero.formato(r.vendidoCentavos()), null);
+        tickets.poner(Integer.toString(r.tickets()), null);
+        promedio.poner(Dinero.formato(r.promedioCentavos()), null);
+        devoluciones.poner(Dinero.formato(r.devueltoCentavos()), null);
+        neto.poner(Dinero.formato(r.netoCentavos()), null);
+        ganancia.poner(Dinero.formato(r.gananciaCentavos()), null);
+        Controles.mostrarMensaje(notaCosto, r.productosSinCosto() == 0 ? null
+                : (r.productosSinCosto() == 1 ? "1 producto vendido no tiene" : r.productosSinCosto() + " productos vendidos no tienen")
+                + " costo registrado: su ganancia aparece completa. Regístralo en Productos para una ganancia más real.");
+        porDia.getItems().setAll(r.porDia());
+        porTrabajador.getItems().setAll(r.porTrabajador());
+        porMetodo.getItems().setAll(r.porMetodo());
+        masVendidos.getItems().setAll(r.masVendidos());
+    }
+}

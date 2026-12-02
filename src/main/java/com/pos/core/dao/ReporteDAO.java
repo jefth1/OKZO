@@ -1,0 +1,50 @@
+package com.pos.core.dao;
+
+import com.pos.core.model.Caja.Turno;
+import com.pos.core.model.Unidad;
+import java.util.List;
+
+/**
+ * Lecturas para los reportes del jefe. Solo consulta: nunca escribe. Los rangos son de texto
+ * {@code "yyyy-MM-dd HH:mm:ss"} (hora local, como se guardan las fechas) y van de {@code desde}
+ * incluido a {@code hasta} excluido.
+ */
+public interface ReporteDAO {
+
+    /** Venta cobrada en el rango (por fecha de cobro). */
+    record VentaFila(long id, int usuarioId, String usuario, String cobradaEn, long totalCentavos, long cambioCentavos) {
+    }
+
+    /** Devolución hecha en el rango (por fecha de la devolución). */
+    record DevolucionFila(int usuarioId, String usuario, String creadaEn, long totalCentavos) {
+    }
+
+    /** Suma de los pagos de un método en las ventas cobradas en el rango (efectivo: lo entregado). */
+    record PagoFila(String metodo, long montoCentavos) {
+    }
+
+    /**
+     * Línea vendida o devuelta. {@code costoUnitarioCentavos} es el congelado al cobrar o, en ventas
+     * anteriores a V6, el costo actual del producto.
+     */
+    record LineaFila(long productoId, String nombre, Unidad unidad, long cantidad, long importeCentavos,
+                     long costoUnitarioCentavos) {
+    }
+
+    /** Turno abierto en el rango, con nombres y lo vendido en él. */
+    record TurnoFila(Turno turno, String abrio, String cerro, int ventas, long vendidoCentavos) {
+    }
+
+    List<VentaFila> ventas(String desde, String hasta);
+
+    List<DevolucionFila> devoluciones(String desde, String hasta);
+
+    List<PagoFila> pagos(String desde, String hasta);
+
+    List<LineaFila> lineasVendidas(String desde, String hasta);
+
+    List<LineaFila> lineasDevueltas(String desde, String hasta);
+
+    /** Turnos abiertos en el rango, del más reciente al más antiguo. */
+    List<TurnoFila> turnos(String desde, String hasta);
+}

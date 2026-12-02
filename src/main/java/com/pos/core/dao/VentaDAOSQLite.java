@@ -187,6 +187,12 @@ public class VentaDAOSQLite implements VentaDAO {
                 id = llaveGenerada(ps);
             }
             insertarRenglones(c, id, renglones);
+            // El costo se congela al cobrar (ganancia estimada de Reportes): el que tiene el producto en este momento
+            try (PreparedStatement ps = c.prepareStatement("UPDATE venta_lineas SET costo_unitario_centavos = "
+                    + "(SELECT p.costo_centavos FROM productos p WHERE p.id = venta_lineas.producto_id) WHERE venta_id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
             String sqlPago = "INSERT INTO pagos (venta_id, metodo, monto_centavos, referencia) VALUES (?, ?, ?, ?)";
             try (PreparedStatement ps = c.prepareStatement(sqlPago)) {
                 for (Pago p : pagos) {
