@@ -214,7 +214,7 @@ public final class LibroExcel implements AutoCloseable {
             String base = nombre.toLowerCase().endsWith(".xlsx") ? nombre.substring(0, nombre.length() - 5) : nombre;
             for (int n = 2; ; n++) {
                 try {
-                    Files.move(temporal, ruta); // sin reemplazar: si ya existe, falla y se prueba el siguiente
+                    publicarSinReemplazar(temporal, ruta);
                     break;
                 } catch (java.nio.file.FileAlreadyExistsException ocupado) {
                     ruta = ruta.resolveSibling(base + " (" + n + ").xlsx");
@@ -228,6 +228,22 @@ public final class LibroExcel implements AutoCloseable {
             // Windows, memoria USB o carpeta de red: se quedan los permisos que dé ese disco
         }
         return ruta;
+    }
+
+    /**
+     * Crear un enlace falla <b>de un solo paso</b> si el nombre ya existe (otra exportación no puede colarse entre
+     * comprobar y renombrar); luego se suelta el temporal. Si el disco no admite enlaces (USB FAT, red), se mueve
+     * sin reemplazar (comprobar y renombrar por separado: la mejor opción que da ese disco).
+     */
+    private static void publicarSinReemplazar(Path temporal, Path ruta) throws IOException {
+        try {
+            Files.createLink(ruta, temporal);
+            Files.deleteIfExists(temporal);
+        } catch (java.nio.file.FileAlreadyExistsException ocupado) {
+            throw ocupado;
+        } catch (UnsupportedOperationException | IOException sinEnlaces) {
+            Files.move(temporal, ruta);
+        }
     }
 
     @Override

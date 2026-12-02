@@ -9,10 +9,10 @@ import java.util.UUID;
  * Usuario que está trabajando en la caja y su apariencia.
  * Hay una sola caja, así que basta con un estado global sencillo.
  *
- * <p><b>Solo se usa desde el hilo de JavaFX</b> (no está sincronizada). Si un módulo hace trabajo
- * en segundo plano (p. ej. exportar a Excel), debe tomar los datos de la sesión antes de lanzarlo.
+ * <p>La cambia el hilo de JavaFX (entrar y salir). Los trabajos en segundo plano (exportar, importar) la
+ * leen: por eso sus campos son {@code volatile}, y {@link #siSigueVigente} hace un paso final (publicar un
+ * archivo) sin que la sesión pueda cerrarse a la mitad.
  */
-/* Campos volatile: los trabajos en segundo plano (exportar, importar) leen la sesión desde otro hilo. */
 public final class Sesion {
 
     private static volatile Usuario usuario;
@@ -38,7 +38,7 @@ public final class Sesion {
      * {@code Permisos} la compara en cada operación. Sin versión (null) no se compara: solo lo usan las
      * pruebas que arman una sesión directamente.
      */
-    public static void iniciar(Usuario u, Apariencia guardada, Integer version) {
+    public static synchronized void iniciar(Usuario u, Apariencia guardada, Integer version) {
         versionSesion = version;
         usuario = Objects.requireNonNull(u);
         id = UUID.randomUUID().toString();
@@ -46,12 +46,32 @@ public final class Sesion {
         apariencia = guardada != null ? guardada : Apariencia.PREDETERMINADA;
     }
 
-    public static void cerrar() {
+    public static synchronized void cerrar() {
         versionSesion = null;
         usuario = null;
         id = null;
         apariencia = null;
         aparienciaGuardada = false;
+    }
+
+    /** Un paso que no se puede interrumpir a la mitad (lanza lo que lance). */
+    @FunctionalInterface
+    public interface Paso {
+        void hacer() throws java.io.IOException;
+    }
+
+    /**
+     * Hace {@code paso} solo si la sesión vigente sigue siendo {@code sesionId}, sin que pueda cerrarse ni
+     * cambiar mientras tanto (cerrar sesión espera a que termine: es un instante).
+     *
+     * @return false si esa sesión ya no está (no se hizo nada)
+     */
+    public static synchronized boolean siSigueVigente(String sesionId, Paso paso) throws java.io.IOException {
+        if (sesionId == null || !sesionId.equals(id)) {
+            return false;
+        }
+        paso.hacer();
+        return true;
     }
 
     /** Versión de sesión con la que se entró, o null si la sesión no la registró. */

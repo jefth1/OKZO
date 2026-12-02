@@ -79,9 +79,10 @@ public class ImportacionService {
      *
      * @param productoId a qué producto existente va (entrada o sin cambios); null en altas y errores
      * @param unidad     en qué unidad se cuenta la cantidad (la del producto); null en errores
+     * @param costoPrevio costo del producto que vio la vista previa (entradas); al confirmar debe seguir igual
      */
     public record Renglon(int fila, String codigo, String nombre, Accion accion, String detalle, Long productoId,
-                          Unidad unidad) {
+                          Unidad unidad, Long costoPrevio) {
     }
 
     /**
@@ -196,7 +197,8 @@ public class ImportacionService {
                 Renglon antes = i < vista.renglones().size() ? vista.renglones().get(i) : null;
                 if (antes == null || antes.fila() != ahora.fila() || antes.accion() != ahora.accion()
                         || !java.util.Objects.equals(antes.productoId(), ahora.productoId())
-                        || antes.unidad() != ahora.unidad()) { // 5 piezas aprobadas nunca se vuelven 5 kg
+                        || antes.unidad() != ahora.unidad() // 5 piezas aprobadas nunca se vuelven 5 kg
+                        || !java.util.Objects.equals(antes.costoPrevio(), ahora.costoPrevio())) { // ni otro "costo antes"
                     throw new ValidacionException("No se importó nada: el inventario cambió desde la vista previa (fila "
                             + ahora.fila() + ": ahora sería «" + ahora.accion().etiqueta() + "» para «" + ahora.nombre() + "»).");
                 }
@@ -264,7 +266,7 @@ public class ImportacionService {
                 String nombre = ERROR_EXCEL.equals(f.valor("Nombre")) ? "(celda con error)" : f.valor("Nombre");
                 String codigo = ERROR_EXCEL.equals(f.valor("Código de barras")) ? "" : f.valor("Código de barras");
                 renglones.add(new Renglon(f.numero(), codigo, nombre, Accion.ERROR,
-                        e instanceof ValidacionException ? e.getMessage() : "Revisa este renglón: " + e.getMessage(), null, null));
+                        e instanceof ValidacionException ? e.getMessage() : "Revisa este renglón: " + e.getMessage(), null, null, null));
             }
         }
         return renglones;
@@ -328,7 +330,8 @@ public class ImportacionService {
                     ? " El precio no se cambia (sigue en " + Dinero.formato(existente.precioCentavos()) + ")." : "";
             if (cantidad == 0) {
                 return new Renglon(f.numero(), codigo, existente.nombre(), Accion.SIN_CAMBIO,
-                        "Ya existe y no trae cantidad: no se hace nada." + notaPrecio, existente.id(), existente.unidad());
+                        "Ya existe y no trae cantidad: no se hace nada." + notaPrecio + notaNombre(nombre, existente),
+                        existente.id(), existente.unidad(), existente.costoCentavos());
             }
             var cambio = inventario.entrada(existente.id(), existente.unidad(), cantidad, costo, null, NOTA);
             Producto actualizado = productos.buscar(existente.id());
@@ -338,7 +341,8 @@ public class ImportacionService {
                     : costoCero ? " Costo 0: se conserva el del producto (" + Dinero.formato(existente.costoCentavos()) + ")." : "";
             return new Renglon(f.numero(), codigo, existente.nombre(), Accion.ENTRADA,
                     "Suma " + existente.unidad().formato(cantidad) + " (queda en " + cambio.unidad().formato(cambio.despues()) + ")."
-                            + notaCosto + notaPrecio, existente.id(), existente.unidad());
+                            + notaCosto + notaPrecio + notaNombre(nombre, existente), existente.id(), existente.unidad(),
+                    existente.costoCentavos());
         }
 
         // Producto nuevo
@@ -370,7 +374,17 @@ public class ImportacionService {
                 "Alta a " + Dinero.formato(creado.precioCentavos()) + " por " + unidad.abreviatura()
                         + (cantidad > 0 ? ", con " + unidad.formato(cantidad) + " en existencia." : ", sin existencia.")
                         + (creado.costoCentavos() > 0 ? " Costo: " + Dinero.formato(creado.costoCentavos()) + "." : " Sin costo.")
-                        + " Alcohol: " + (creado.esAlcohol() ? "Sí." : "No.") + notaCategoria, null, unidad);
+                        + " Alcohol: " + (creado.esAlcohol() ? "Sí." : "No.") + notaCategoria
+                        + (codigo.isEmpty() ? "" : " Código " + codigo + "."), null, unidad, null);
+    }
+
+    /** Si el archivo nombra distinto al producto encontrado por su código, se dice (y se muestra el código leído). */
+    private static String notaNombre(String nombreArchivo, Producto existente) {
+        if (Textos.normalizar(nombreArchivo).equals(Textos.normalizar(existente.nombre()))) {
+            return "";
+        }
+        return " Ojo: el código " + existente.codigoBarras() + " es de «" + existente.nombre() + "»; en el archivo dice «"
+                + nombreArchivo + "».";
     }
 
     // ---------- Lectura de valores ----------
@@ -470,7 +484,8 @@ public class ImportacionService {
                     continue;
                 }
                 Map<String, String> celdas = new HashMap<>();
-                columnas.forEach((indice, nombre) -> celdas.put(nombre, texto(r.getCell(indice), formato)));
+                columnas.forEach((indice, nombre) -> celdas.put(nombre, "Código de barras".equals(nombre)
+                        ? codigo(r.getCell(indice), formato) : texto(r.getCell(indice), formato)));
                 if (celdas.values().stream().allMatch(String::isBlank)) {
                     continue; // renglón vacío
                 }
@@ -489,6 +504,26 @@ public class ImportacionService {
             }
             throw new ValidacionException("No se pudo leer como Excel (.xlsx). Guárdalo como «Libro de Excel» y vuelve a intentar.");
         }
+    }
+
+    /**
+     * Código de barras: si es número, se respeta lo que Excel muestra cuando trae ceros a la izquierda por formato
+     * ("00123"); si Excel lo muestra en notación científica, se usa el número completo (7501000000011). Así un
+     * código nunca se busca recortado.
+     */
+    private static String codigo(Cell c, DataFormatter formato) {
+        String crudo = texto(c, formato);
+        if (c == null || ERROR_EXCEL.equals(crudo)) {
+            return crudo;
+        }
+        CellType tipo = c.getCellType() == CellType.FORMULA ? c.getCachedFormulaResultType() : c.getCellType();
+        if (tipo == CellType.NUMERIC) {
+            String mostrado = formato.formatCellValue(c).trim();
+            if (mostrado.matches("0+\\d+") && mostrado.replaceFirst("^0+", "").equals(crudo)) {
+                return mostrado; // "00123": los ceros son parte del código
+            }
+        }
+        return crudo;
     }
 
     /** Valor de la celda como texto; los números sin notación científica ni ".0" (un código no se vuelve 7.5E+12). */

@@ -363,6 +363,80 @@ class JefeExcelTest {
     }
 
     @Test
+    void unCodigoConCerosPorFormatoNoSeRecorta() throws IOException {
+        caja.productosJefe.crear(new com.pos.core.model.Inventario.DatosProducto("00123", "Chicle", null, null,
+                com.pos.core.model.Unidad.PIEZA, 100, 0, 0, false), 0);
+        caja.productosJefe.crear(new com.pos.core.model.Inventario.DatosProducto("123", "Otro", null, null,
+                com.pos.core.model.Unidad.PIEZA, 100, 0, 0, false), 0);
+        Path p = carpeta.resolve("ceros.xlsx");
+        try (var libro = new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
+            var hoja = libro.createSheet("Inventario");
+            var enc = hoja.createRow(0);
+            for (int i = 0; i < ImportacionService.COLUMNAS.size(); i++) {
+                enc.createCell(i).setCellValue(ImportacionService.COLUMNAS.get(i));
+            }
+            var estilo = libro.createCellStyle();
+            estilo.setDataFormat(libro.createDataFormat().getFormat("00000"));
+            var r = hoja.createRow(1);
+            var codigo = r.createCell(0);
+            codigo.setCellValue(123); // Excel lo muestra como 00123
+            codigo.setCellStyle(estilo);
+            r.createCell(1).setCellValue("Chicle");
+            r.createCell(7).setCellValue(10);
+            try (var salida = Files.newOutputStream(p)) {
+                libro.write(salida);
+            }
+        }
+        ImportacionService.Renglon r = caja.importacion.analizar(p).renglones().get(0);
+        assertEquals(Accion.ENTRADA, r.accion());
+        assertEquals("Chicle", r.nombre(), "Va al 00123, no al 123");
+        assertEquals("00123", r.codigo());
+    }
+
+    @Test
+    void siOtraVentanaCambiaElCostoDespuesDeLaVistaPreviaNoSeImporta() throws IOException {
+        Path p = archivo("costo.xlsx", new Object[] {7501000000011L, "Leche entera 1 L", null, null, null, "16.00", null, "2", null});
+        Analisis vista = caja.importacion.analizar(p); // $14.75 → $16.00
+        caja.inventario.entrada(caja.leche.id(), com.pos.core.model.Unidad.PIEZA, 1000, 1_800L, null, "otra ventana");
+        assertThrows(ValidacionException.class, () -> caja.importacion.importar(p, vista), "El costo previo ya no es el revisado");
+        assertEquals(1_800, buscar("Leche entera 1 L").costoCentavos());
+    }
+
+    @Test
+    void unNombreLibreAlElegirNoReemplazaSiAparecioAntesDeGuardar() throws IOException {
+        Path elegido = carpeta.resolve("cortes.xlsx");
+        com.pos.modulos.comun.Archivos.usar(new com.pos.modulos.comun.Archivos.Elector() {
+            @Override
+            public Path guardar(javafx.stage.Window v, String t, String s) {
+                return elegido;
+            }
+
+            @Override
+            public Path abrir(javafx.stage.Window v, String t) {
+                return null;
+            }
+        });
+        try {
+            var destino = com.pos.modulos.comun.Archivos.guardarExcel(null, "x", "x");
+            assertFalse(destino.reemplazar(), "Estaba libre: nadie confirmó reemplazar");
+            Files.writeString(elegido, "otra exportación llegó antes");
+            assertEquals(carpeta.resolve("cortes (2).xlsx"), caja.excel.exportarProductos(destino).archivo());
+            assertEquals("otra exportación llegó antes", Files.readString(elegido));
+        } finally {
+            com.pos.modulos.comun.Archivos.usar(null);
+        }
+    }
+
+    @Test
+    void elPasoFinalSoloOcurreConLaMismaSesion() throws IOException {
+        boolean[] hecho = {false};
+        assertFalse(Sesion.siSigueVigente("otra", () -> hecho[0] = true));
+        assertFalse(hecho[0]);
+        assertTrue(Sesion.siSigueVigente(Sesion.id(), () -> hecho[0] = true));
+        assertTrue(hecho[0]);
+    }
+
+    @Test
     void laPlantillaSeLeeDeVuelta() throws IOException {
         Path p = carpeta.resolve("plantilla.xlsx");
         caja.importacion.plantilla(d(p));

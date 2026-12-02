@@ -107,19 +107,47 @@ public abstract class VistaSeccion extends VBox {
         aviso("Exportando " + que + "…");
         // Fuera del hilo de la pantalla (la ventana sigue respondiendo), ligado a ESTA sesión
         String sesion = com.pos.core.session.Sesion.id();
-        SegundoPlano.ejecutar(() -> Permisos.enSesion(sesion, () -> accion.apply(destino)), hecha -> aviso(
+        SegundoPlano.ejecutar(() -> Permisos.enSesion(sesion, () -> accion.apply(destino)), hecha -> resultado(
                 texto.apply(hecha.registros()) + " Guardado en " + hecha.archivo() + "." + (hecha.constanciaCompleta() ? ""
-                        : " Ojo: no se pudo anotar el final en la bitácora (sí quedó anotado el inicio).")), e -> {
+                        : " Ojo: no se pudo anotar el final en la bitácora (sí quedó anotado el inicio)."), false), e -> {
             if (e instanceof ValidacionException) {
-                error(e.getMessage());
+                resultado(e.getMessage(), true);
             } else if (e instanceof UncheckedIOException) {
                 e.printStackTrace();
-                error("No se pudo guardar el archivo. Revisa que no esté abierto en Excel y que la carpeta exista.");
+                resultado("No se pudo guardar el archivo. Revisa que no esté abierto en Excel y que la carpeta exista.", true);
             } else {
                 e.printStackTrace();
-                error("No se pudo exportar. Intenta de nuevo; si sigue, reinicia la aplicación.");
+                resultado("No se pudo exportar. Intenta de nuevo; si sigue, reinicia la aplicación.", true);
             }
         });
+    }
+
+    /** Resultado de un trabajo en segundo plano que terminó cuando el jefe estaba en otra sección. */
+    private String pendiente;
+    private boolean pendienteEsError;
+
+    private void resultado(String texto, boolean esError) {
+        if (getScene() == null) {
+            // La sección no se ve: se guarda para mostrarlo al volver (alMostrar borraría el aviso)
+            pendiente = texto;
+            pendienteEsError = esError;
+        } else if (esError) {
+            error(texto);
+        } else {
+            aviso(texto);
+        }
+    }
+
+    /** El panel lo llama después de {@link #alMostrar()}: muestra el resultado que llegó mientras no se veía. */
+    public void mostrarPendiente() {
+        if (pendiente != null) {
+            if (pendienteEsError) {
+                error(pendiente);
+            } else {
+                aviso(pendiente);
+            }
+            pendiente = null;
+        }
     }
 
     /** Ejecuta y muestra el error de negocio, si lo hay. @return true si salió bien */

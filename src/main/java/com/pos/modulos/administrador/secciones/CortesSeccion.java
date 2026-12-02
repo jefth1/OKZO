@@ -69,7 +69,7 @@ public class CortesSeccion extends VistaSeccion {
             Periodo visto = selector.actualParaRecargar(); // el que se ve al pulsar
             if (visto != null) {
                 exportar("cortes", destino -> Contenedor.excel().exportarCortes(visto, destino),
-                        n -> "Se exportaron " + n + " turnos.");
+                        n -> n == 1 ? "Se exportó 1 turno." : "Se exportaron " + n + " turnos.");
             }
         });
         getChildren().addAll(selector, resumen, tabla, detalle, excel);

@@ -108,7 +108,7 @@ public class ReportesSeccion extends VistaSeccion {
             if (visto != null) {
                 Periodo periodo = visto.periodo();
                 exportar("ventas", destino -> com.pos.app.Contenedor.excel().exportarVentas(periodo, destino),
-                        n -> "Se exportaron " + n + " tickets.");
+                        n -> n == 1 ? "Se exportó 1 ticket." : "Se exportaron " + n + " tickets.");
             }
         });
         FlowPane exportaciones = new FlowPane(excelReporte, excelVentas);

@@ -109,6 +109,7 @@ public class PanelAdministradorController implements PanelJefe {
             boton.setSelected(true);
         }
         vista.alMostrar();
+        vista.mostrarPendiente();
         Platform.runLater(() -> vista.enfoqueInicial().requestFocus());
     }
 

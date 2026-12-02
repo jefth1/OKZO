@@ -24,6 +24,7 @@ import com.pos.core.model.Reportes.TotalMetodo;
 import com.pos.core.model.Reportes.TotalTrabajador;
 import com.pos.core.model.Reportes.VentasDetalladas;
 import com.pos.core.model.Usuario;
+import com.pos.core.session.Sesion;
 import com.pos.core.util.LibroExcel;
 import com.pos.core.util.LibroExcel.Cantidad;
 import com.pos.core.util.LibroExcel.Destino;
@@ -252,20 +253,27 @@ public class ExcelService {
             throw new UncheckedIOException(e);
         }
         try {
+            String sesion = Permisos.sesionDelTrabajo();
             int jefe = bd.enTransaccion(c -> {
                 Usuario u = permisos.exigirJefe();
                 bitacora.registrar(u.id(), Evento.EXPORTACION_EXCEL, "Iniciada: " + que + " → " + destino.ruta().getFileName());
                 return u.id();
             });
-            Path publicado;
+            Path[] publicado = new Path[1];
+            boolean vigente;
             try {
-                publicado = LibroExcel.publicar(temporal, destino);
-            } catch (IOException e) {
+                // Se publica sin que la sesión pueda cerrarse a la mitad, y solo si sigue siendo la que lo pidió
+                vigente = Sesion.siSigueVigente(sesion, () -> publicado[0] = LibroExcel.publicar(temporal, destino));
+            } catch (IOException | RuntimeException e) {
                 anotar(jefe, "Fallida (no se pudo guardar el archivo): " + que);
-                throw new UncheckedIOException(e);
+                throw e instanceof IOException io ? new UncheckedIOException(io) : (RuntimeException) e;
             }
-            boolean anotado = anotar(jefe, "Lista: " + que + " → " + publicado.getFileName());
-            return new Exportacion(publicado, 0, anotado);
+            if (!vigente) {
+                anotar(jefe, "Cancelada (se cerró la sesión antes de guardar): " + que);
+                throw new ValidacionException("Se cerró la sesión antes de guardar el archivo: no se guardó nada.");
+            }
+            boolean anotado = anotar(jefe, "Lista: " + que + " → " + publicado[0].getFileName());
+            return new Exportacion(publicado[0], 0, anotado);
         } finally {
             try {
                 java.nio.file.Files.deleteIfExists(temporal);

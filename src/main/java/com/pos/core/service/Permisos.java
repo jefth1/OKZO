@@ -92,6 +92,12 @@ public class Permisos {
         }
     }
 
+    /** La sesión a la que está ligado el trabajo de este hilo, o la vigente si no hay ninguna. */
+    public static String sesionDelTrabajo() {
+        String s = SESION_DEL_TRABAJO.get();
+        return s != null ? s : Sesion.id();
+    }
+
     /** Si el jefe desactivó o reactivó al usuario desde que entró, esta sesión ya no vale. */
     private void exigirSesionVigente(Usuario u) {
         String delTrabajo = SESION_DEL_TRABAJO.get();

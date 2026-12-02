@@ -109,7 +109,7 @@ public class ProductosSeccion extends VistaSeccion {
 
         Button excel = new Button("Exportar a Excel");
         excel.setOnAction(e -> exportar("productos", destino -> com.pos.app.Contenedor.excel().exportarProductos(destino),
-                n -> "Se exportaron " + n + " productos."));
+                n -> n == 1 ? "Se exportó 1 producto." : "Se exportaron " + n + " productos."));
         HBox acciones = new HBox(editar, estado, excel);
         acciones.getStyleClass().add("fila");
         getChildren().addAll(busqueda, filtros, tabla, acciones);
