@@ -212,7 +212,9 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   lo no tocado toma el valor nuevo y lo capturado se conserva para revisarlo (en el horario, límite por límite:
   «desde» y «hasta»). Quitar un día de ley seca compara el día confirmado (fecha y motivo) con el vigente: si otro
   jefe lo cambió o lo volvió a registrar (V7: `dias_ley_seca.revision`, nueva en cada alta o edición), no se quita;
-  la lista se recarga y el aviso solo dice que está al día si la recarga salió bien.
+  la lista se recarga y el aviso solo dice que está al día si la recarga salió bien. La revisión la renuevan
+  disparadores de la base en cada alta o edición (también si escribe una copia vieja de la app) y además se compara
+  el motivo. `Migraciones` junta los pedazos de un `CREATE TRIGGER … END;` al separar por ';'.
 - **Configuración en pantalla**: cada tarjeta (Tienda, Venta de alcohol, Días de ley seca) muestra sus errores y
   confirmaciones junto a sus controles. Las fechas se leen estrictas (`dd/MM/uuuu`, `ResolverStyle.STRICT`): "30/02"
   se rechaza y la captura se conserva aunque el DatePicker la haya vaciado al perder el foco. Renombrar la tienda
@@ -231,8 +233,11 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   la medianoche siguiente al último (excluida). Semana = lunes a hoy; mes = día 1 a hoy; rango de hasta tres años.
 - **Ganancia estimada:** V6 agrega `venta_lineas.costo_unitario_centavos`, congelado **al cobrar** (si el costo sube
   después, las ventas viejas no cambian). Ventas anteriores a V6 usan el costo actual. El costo de una línea se
-  redondea igual que su importe (`Unidad.importe`). Un producto vendido con costo 0 se marca "Sin costo" y el
-  reporte avisa cuántos hay (su ganancia aparece completa).
+  redondea igual que su importe (`Unidad.importe`); el de una devolución, sobre lo **acumulado** de su línea (como el
+  reembolso de Caja): devolver todo revierte exactamente el costo. La ganancia total suma todos los productos, también
+  los que quedaron en cero de cantidad e importe pero no de costo (y esos se muestran). Un producto vendido con costo 0
+  se marca "Sin costo" (todas sus ventas) o "$X (parcial)" (algunas); registrar el costo aplica a cobros siguientes.
+  Promedios con enteros (`Reportes.promedio`, mitad hacia arriba). El servicio valida todo `Periodo` que recibe.
 - **Por forma de pago:** efectivo = entregado − cambio; tarjeta y transferencia siempre visibles; las devoluciones
   (en efectivo) en su propio renglón negativo. La suma da el neto.
 - **Más vendidos:** por producto **y unidad** (si cambió de pieza a kg no se suman piezas con kilos), vendido menos
@@ -245,5 +250,9 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   estilo que el periodo (una lista a la vista, a todo lo ancho). Cortes: historial (turno, cajero, ventas, vendido,
   esperado, contado y diferencia **en palabras**: "Faltante $5.00"; el color solo refuerza) con el total de
   faltantes y sobrantes, y el desglose del corte elegido. Inicio: vendido hoy, la semana y la semana día por día.
+  Un turno cuenta el día que **se abrió** (la descripción dice "Viendo turnos abiertos…"). El detalle trae el turno
+  vigente junto con sus cifras (`TurnoService.detalle` → `DetalleCorte`): si Caja lo cerró, la lista se recarga.
+  Si una carga falla, no quedan cifras del periodo anterior: Reportes y Cortes se vacían, e Inicio pone "—" y
+  avisa junto a sus indicadores (el stock sigue en su tarjeta). Los indicadores toman el ancho de su cifra.
 - `CampoFecha` (comun) reúne la lectura estricta de fechas y la conservación de una captura inválida; la usan
   Configuración y Reportes/Cortes.

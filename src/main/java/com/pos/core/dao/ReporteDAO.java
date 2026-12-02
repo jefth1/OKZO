@@ -25,10 +25,13 @@ public interface ReporteDAO {
 
     /**
      * Línea vendida o devuelta. {@code costoUnitarioCentavos} es el congelado al cobrar o, en ventas
-     * anteriores a V6, el costo actual del producto.
+     * anteriores a V6, el costo actual del producto. En una devolución, {@code cantidadLinea} es lo que se
+     * vendió en esa línea y {@code cantidadPrevia} lo que ya se había devuelto de ella antes (en cualquier
+     * fecha): con eso el costo se redondea sobre lo acumulado, como el reembolso de Caja. En una venta,
+     * {@code cantidadLinea} = {@code cantidad} y {@code cantidadPrevia} = 0.
      */
     record LineaFila(long productoId, String nombre, Unidad unidad, long cantidad, long importeCentavos,
-                     long costoUnitarioCentavos) {
+                     long costoUnitarioCentavos, long cantidadLinea, long cantidadPrevia) {
     }
 
     /** Turno abierto en el rango, con nombres y lo vendido en él. */

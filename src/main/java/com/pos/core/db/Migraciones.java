@@ -71,11 +71,21 @@ public final class Migraciones {
     private static void ejecutarScript(Connection c, String nombre) throws SQLException {
         String sql = leerRecurso("/db/migraciones/" + nombre);
         try (Statement s = c.createStatement()) {
-            // Los scripts solo contienen sentencias separadas por ';' (sin triggers)
-            for (String sentencia : sql.split(";")) {
-                if (!sentencia.isBlank()) {
-                    s.execute(sentencia);
+            // Sentencias separadas por ';'. Un CREATE TRIGGER lleva ';' dentro de su BEGIN … END: sus pedazos
+            // se vuelven a juntar hasta llegar a "END;"
+            StringBuilder sentencia = new StringBuilder();
+            for (String pedazo : sql.split(";")) {
+                sentencia.append(pedazo).append(';');
+                String texto = sentencia.toString().strip();
+                boolean triggerAbierto = texto.toUpperCase().startsWith("CREATE TRIGGER")
+                        && !texto.toUpperCase().endsWith("END;");
+                if (triggerAbierto) {
+                    continue;
                 }
+                if (!pedazo.isBlank()) {
+                    s.execute(texto);
+                }
+                sentencia.setLength(0);
             }
         }
     }

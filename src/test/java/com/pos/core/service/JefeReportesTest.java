@@ -170,7 +170,7 @@ class JefeReportesTest {
         assertEquals(1, cerrado.ventas());
         assertEquals(5_900, cerrado.vendidoCentavos());
         assertEquals(-500, cerrado.turno().diferenciaCentavos());
-        ResumenCorte detalle = caja.turnos.detalle(cerrado.turno().id());
+        ResumenCorte detalle = caja.turnos.detalle(cerrado.turno().id()).resumen();
         assertEquals(55_900, detalle.esperadoCentavos());
         assertEquals(5_900, detalle.efectivoNetoCentavos());
     }
@@ -236,6 +236,64 @@ class JefeReportesTest {
         Sesion.iniciar(caja.jefe, null);
         assertEquals(1, caja.reportes.cortes(ReporteService.rango(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 11, 30))).size());
         assertTrue(caja.reportes.cortes(caja.reportes.hoy()).isEmpty());
+    }
+
+    private void costo(Producto p, long centavos) {
+        caja.datos.bd.usar(c -> c.createStatement().executeUpdate(
+                "UPDATE productos SET costo_centavos = " + centavos + " WHERE id = " + p.id()));
+    }
+
+    @Test
+    void laGananciaCuentaUnProductoCuyoNetoQuedoEnCeroPeroNoSuCosto() {
+        caja.abrirCaja(50_000);
+        caja.reloj.poner(LocalDateTime.of(2026, 11, 30, 18, 0)); // lunes: costo $14.75
+        long folio = vender(efectivo(2_950), caja.leche, PIEZA);
+        caja.reloj.poner(LocalDateTime.of(2026, 12, 1, 12, 30)); // martes: costo $12.00
+        costo(caja.leche, 1_200);
+        vender(efectivo(2_950), caja.leche, PIEZA);
+        caja.devoluciones.devolver(folio, Map.of(caja.devoluciones.buscar(folio).lineas().get(0).lineaId(), PIEZA),
+                caja.autorizar(Operacion.DEVOLUCION));
+
+        Reporte martes = reporteComoJefe(caja.reportes.hoy());
+        // Vendido y devuelto se anulan, pero el costo no: $12.00 − $14.75
+        assertEquals(1_475 - 1_200, martes.gananciaCentavos());
+        assertEquals(1, martes.masVendidos().size(), "El renglón se ve: su costo no quedó en cero");
+        assertEquals(0, martes.masVendidos().get(0).cantidad());
+    }
+
+    @Test
+    void dosDevolucionesAGranelRevientenExactamenteElCostoDeLaVenta() {
+        costo(caja.queso, 3_125); // $31.25/kg: 100 g cuestan $3.13, 50 g "sueltos" $1.56
+        caja.abrirCaja(50_000);
+        long folio = vender(efectivo(1_800), caja.queso, 100);
+        long linea = caja.devoluciones.buscar(folio).lineas().get(0).lineaId();
+        caja.devoluciones.devolver(folio, Map.of(linea, 50L), caja.autorizar(Operacion.DEVOLUCION));
+        caja.devoluciones.devolver(folio, Map.of(linea, 50L), caja.autorizar(Operacion.DEVOLUCION));
+        Reporte r = reporteComoJefe(caja.reportes.hoy());
+        assertEquals(0, r.gananciaCentavos(), "Sin costo residual: se devolvió todo");
+        assertTrue(r.masVendidos().isEmpty());
+    }
+
+    @Test
+    void unProductoVendidoConYSinCostoSeMarcaParcial() {
+        costo(caja.leche, 0);
+        caja.abrirCaja(50_000);
+        vender(efectivo(2_950), caja.leche, PIEZA);
+        costo(caja.leche, 1_475);
+        vender(efectivo(2_950), caja.leche, PIEZA);
+        ProductoVendido leche = reporteComoJefe(caja.reportes.hoy()).masVendidos().get(0);
+        assertTrue(leche.sinCosto() && leche.conCosto());
+        assertEquals(1_475, leche.costoCentavos());
+    }
+
+    @Test
+    void unPeriodoArmadoAManoTambienSeValida() {
+        Sesion.iniciar(caja.jefe, null);
+        assertThrows(ValidacionException.class, () -> caja.reportes.generar(
+                new Periodo(LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 1), "x")));
+        assertThrows(ValidacionException.class, () -> caja.reportes.cortes(
+                new Periodo(LocalDate.of(2020, 1, 1), LocalDate.of(2026, 12, 1), "x")));
+        assertEquals(1_000, com.pos.core.model.Reportes.promedio(2_999, 3), "$29.99 / 3 = $10.00 (mitad hacia arriba)");
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.pos.core.dao.DevolucionDAO;
 import com.pos.core.dao.TurnoDAO;
 import com.pos.core.dao.VentaDAO;
 import com.pos.core.db.ConexionBD;
+import com.pos.core.model.Caja.DetalleCorte;
 import com.pos.core.model.Caja.MetodoPago;
 import com.pos.core.model.Caja.ResumenCorte;
 import com.pos.core.model.Caja.Turno;
@@ -97,11 +98,11 @@ public class TurnoService {
      * Cifras de cualquier turno (abierto o cerrado) para el historial de cortes del jefe: cómo se llegó
      * al efectivo esperado y, si ya se cerró, a la diferencia.
      */
-    public ResumenCorte detalle(long turnoId) {
+    public DetalleCorte detalle(long turnoId) {
         return bd.enTransaccion(c -> {
             permisos.exigirJefe();
             Turno turno = turnos.buscar(turnoId).orElseThrow(() -> new ValidacionException("Ese corte ya no existe."));
-            return resumen(turno);
+            return new DetalleCorte(turno, resumen(turno));
         });
     }
 

@@ -1,6 +1,7 @@
 package com.pos.modulos.administrador.secciones;
 
 import com.pos.app.Contenedor;
+import com.pos.core.model.Caja.DetalleCorte;
 import com.pos.core.model.Caja.ResumenCorte;
 import com.pos.core.model.Caja.Turno;
 import com.pos.core.model.Reportes.CorteHistorial;
@@ -25,11 +26,13 @@ import javafx.scene.layout.VBox;
  */
 public class CortesSeccion extends VistaSeccion {
 
-    private final SelectorPeriodo selector = new SelectorPeriodo(SelectorPeriodo.Rapido.MES, this::cargar);
+    // Un turno cuenta el día que se ABRIÓ (uno nocturno, del día en que empezó): la descripción lo dice
+    private final SelectorPeriodo selector = new SelectorPeriodo(SelectorPeriodo.Rapido.MES, "turnos abiertos", this::cargar);
     private final Label resumen = new Label();
-    private final TableView<CorteHistorial> tabla = Tablas.nueva("No hubo turnos de caja en este periodo.");
+    private final TableView<CorteHistorial> tabla = Tablas.nueva("No se abrió ningún turno de caja en estas fechas.");
     private final Label tituloDetalle = new Label("Elige un corte para ver cómo se llegó al esperado.");
     private final GridPane cifras = new GridPane();
+    private final VBox detalle;
 
     public CortesSeccion(PanelJefe panel) {
         super(panel, Seccion.CORTES);
@@ -51,7 +54,7 @@ public class CortesSeccion extends VistaSeccion {
         tituloDetalle.setWrapText(true);
         tituloDetalle.setMinHeight(Region.USE_PREF_SIZE);
         cifras.getStyleClass().add("rejilla-formulario");
-        VBox detalle = new VBox(tituloDetalle, cifras);
+        detalle = new VBox(tituloDetalle, cifras);
         detalle.getStyleClass().addAll("tarjeta", "detalle-corte");
 
         getChildren().addAll(selector, resumen, tabla, detalle);
@@ -117,7 +120,12 @@ public class CortesSeccion extends VistaSeccion {
     }
 
     private void cargar(Periodo p) {
-        intentar(() -> {
+        cargar(p, -1);
+    }
+
+    /** @param elegir id del turno que debe quedar elegido (-1: el más reciente) */
+    private void cargar(Periodo p, long elegir) {
+        boolean bien = intentar(() -> {
             List<CorteHistorial> cortes = Contenedor.reportes().cortes(p);
             tabla.getItems().setAll(cortes);
             long faltantes = 0;
@@ -142,12 +150,21 @@ public class CortesSeccion extends VistaSeccion {
             resumen.setText(cortes.isEmpty() ? "" : cerrados + (cerrados == 1 ? " corte cerrado" : " cortes cerrados")
                     + " · Faltantes: " + Dinero.formato(faltantes) + " (" + conFaltante + ")"
                     + " · Sobrantes: " + Dinero.formato(sobrantes) + " (" + conSobrante + ")");
+            // Sin turnos no hay nada que elegir: el detalle se oculta en vez de pedir "elige un corte"
+            detalle.setVisible(!cortes.isEmpty());
+            detalle.setManaged(!cortes.isEmpty());
             if (!cortes.isEmpty()) {
-                tabla.getSelectionModel().select(0);
-            } else {
-                mostrarDetalle(null);
+                tabla.getSelectionModel().select(cortes.stream().filter(c -> c.turno().id() == elegir).findFirst()
+                        .orElse(cortes.get(0)));
             }
         });
+        if (!bien) {
+            // No quedan a la vista los cortes del periodo anterior bajo las fechas nuevas
+            tabla.getItems().clear();
+            resumen.setText("");
+            detalle.setVisible(false);
+            detalle.setManaged(false);
+        }
     }
 
     private void mostrarDetalle(CorteHistorial c) {
@@ -156,11 +173,17 @@ public class CortesSeccion extends VistaSeccion {
             tituloDetalle.setText("Elige un corte para ver cómo se llegó al esperado.");
             return;
         }
-        Turno t = c.turno();
-        tituloDetalle.setText("Turno del " + horario(t).replace(" · abierto", " (sigue abierto: cifras hasta ahora)")
-                + " · " + cajeros(c));
         intentar(() -> {
-            ResumenCorte r = Contenedor.turnos().detalle(t.id());
+            DetalleCorte d = Contenedor.turnos().detalle(c.turno().id());
+            if (!d.turno().equals(c.turno())) {
+                // Caja cerró (o cambió) el turno desde que se cargó la lista: se recarga con el estado vigente
+                javafx.application.Platform.runLater(() -> cargar(selector.actualParaRecargar(), c.turno().id()));
+                return;
+            }
+            Turno t = d.turno();
+            ResumenCorte r = d.resumen();
+            tituloDetalle.setText("Turno del " + horario(t).replace(" · abierto", " (sigue abierto: cifras hasta ahora)")
+                    + " · " + cajeros(c));
             int fila = 0;
             fila = renglon(fila, "Fondo inicial", Dinero.formato(r.fondoCentavos()));
             fila = renglon(fila, "+ Ventas en efectivo (recibido − cambio)", Dinero.formato(r.efectivoNetoCentavos()));

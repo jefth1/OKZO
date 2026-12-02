@@ -275,9 +275,16 @@ class JefeAdministracionTest {
         assertTrue(recreado.getMessage().contains("volvió a registrar"), recreado.getMessage());
         ReglaAlcoholDAO.DiaLeySeca nuevo = caja.tienda.diasLeySeca().stream()
                 .filter(d -> d.fecha().equals(hoy.plusDays(5))).findFirst().orElseThrow();
-        caja.tienda.quitarLeySeca(nuevo);
+        // Una copia vieja de la app (sin la columna revision) cambia el motivo: la base renueva la revisión sola
+        caja.datos.bd.usar(c -> c.createStatement().executeUpdate(
+                "UPDATE dias_ley_seca SET motivo = 'Cambio desde otra copia' WHERE fecha = '" + hoy.plusDays(5) + "'"));
+        assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(nuevo));
+        ReglaAlcoholDAO.DiaLeySeca ultimo = caja.tienda.diasLeySeca().stream()
+                .filter(d -> d.fecha().equals(hoy.plusDays(5))).findFirst().orElseThrow();
+        assertTrue(!ultimo.revision().equals(nuevo.revision()), "La revisión cambió aunque quien escribió no la tocó");
+        caja.tienda.quitarLeySeca(ultimo);
         regla.validar(true, "Cerveza", LocalDateTime.of(2026, 12, 6, 12, 0));
-        ValidacionException yaNo = assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(nuevo), "Ya no estaba");
+        ValidacionException yaNo = assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(ultimo), "Ya no estaba");
         assertTrue(yaNo.getMessage().contains("ya lo quitó"), yaNo.getMessage());
     }
 

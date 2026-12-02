@@ -2,8 +2,10 @@ package com.pos.modulos.administrador.secciones;
 
 import com.pos.app.Contenedor;
 import com.pos.core.model.Producto;
+import com.pos.core.model.Reportes;
 import com.pos.core.model.Reportes.ResumenInicio;
 import com.pos.core.model.Reportes.TotalDia;
+import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
 import com.pos.core.session.Sesion;
 import com.pos.core.util.Fechas;
@@ -39,6 +41,7 @@ public class InicioSeccion extends VistaSeccion {
     private final FlowPane tarjetas = new FlowPane();
     /** La fecha se pone al mostrar la sección (con el reloj de la app): pasada la medianoche, ya es otro día. */
     private final Label fecha = new Label();
+    private final Label mensajeVentas = new Label();
     private final Indicador hoy = new Indicador("Vendido hoy");
     private final Indicador semana = new Indicador("Esta semana");
     private final VBox dias = new VBox();
@@ -72,13 +75,19 @@ public class InicioSeccion extends VistaSeccion {
         tituloVentas.getStyleClass().add("subtitulo");
         FlowPane indicadores = new FlowPane(hoy, semana);
         indicadores.getStyleClass().add("rejilla-indicadores");
+        hoy.getStyleClass().add("indicador-ancho");
+        semana.getStyleClass().add("indicador-ancho");
+        mensajeVentas.setWrapText(true);
+        mensajeVentas.setMinHeight(Region.USE_PREF_SIZE);
+        mensajeVentas.getStyleClass().add("mensaje-error");
+        Controles.mostrarMensaje(mensajeVentas, null);
         Label tituloDias = new Label("La semana día por día");
         tituloDias.getStyleClass().add("subtitulo");
         dias.getStyleClass().add("grupo");
         verReportes.setOnAction(e -> panel.irA(Seccion.REPORTES));
         VBox panelDias = new VBox(tituloDias, dias, verReportes);
         panelDias.getStyleClass().addAll("tarjeta", "panel-stock");
-        contenido.getChildren().addAll(tituloVentas, indicadores, panelDias, panelStock);
+        contenido.getChildren().addAll(tituloVentas, indicadores, mensajeVentas, panelDias, panelStock);
 
         // Con letra grande o pantalla chica, Inicio se desplaza en lugar de cortarse
         ScrollPane desplazable = new ScrollPane(contenido);
@@ -107,8 +116,21 @@ public class InicioSeccion extends VistaSeccion {
 
     @Override
     public void alMostrar() {
-        // Ventas y stock por separado: si una lectura falla, la otra se sigue viendo
-        intentar(this::mostrarVentas);
+        // Ventas y stock por separado: si una lectura falla, la otra se sigue viendo y su aviso queda en su lugar
+        fecha.setText(Fechas.fechaLarga(Contenedor.reportes().hoy().desde()));
+        try {
+            Controles.mostrarMensaje(mensajeVentas, null);
+            mostrarVentas();
+        } catch (RuntimeException e) {
+            if (!(e instanceof com.pos.core.service.ValidacionException)) {
+                e.printStackTrace();
+            }
+            // Sin cifras viejas que parezcan las de hoy
+            hoy.poner("—", null);
+            semana.poner("—", null);
+            dias.getChildren().clear();
+            Controles.mostrarMensaje(mensajeVentas, "No se pudieron cargar las ventas. Vuelve a entrar a Inicio en un momento.");
+        }
         intentar(() -> {
             List<Producto> bajos = Contenedor.inventario().stockBajo();
             listaStock.getChildren().clear();
@@ -140,11 +162,10 @@ public class InicioSeccion extends VistaSeccion {
     }
 
     private void mostrarVentas() {
-        fecha.setText(Fechas.fechaLarga(Contenedor.reportes().hoy().desde()));
         ResumenInicio r = Contenedor.reportes().inicio();
         TotalDia d = r.hoy();
         hoy.poner(Dinero.formato(d.vendidoCentavos()), d.tickets() + (d.tickets() == 1 ? " ticket" : " tickets")
-                + (d.tickets() > 0 ? " · promedio " + Dinero.formato(Math.round((double) d.vendidoCentavos() / d.tickets())) : "")
+                + (d.tickets() > 0 ? " · promedio " + Dinero.formato(Reportes.promedio(d.vendidoCentavos(), d.tickets())) : "")
                 + (d.devueltoCentavos() > 0 ? " · devoluciones " + Dinero.formato(d.devueltoCentavos()) : ""));
         semana.poner(Dinero.formato(r.vendidoSemanaCentavos()), "De lunes a hoy · " + r.ticketsSemana() + (r.ticketsSemana() == 1 ? " ticket" : " tickets")
                 + " · neto " + Dinero.formato(r.netoSemanaCentavos()));

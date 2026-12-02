@@ -44,6 +44,8 @@ public class SelectorPeriodo extends VBox {
     private final Label mensaje = new Label();
     private final Label descripcion = new Label();
     private final Consumer<Periodo> alElegir;
+    /** Qué se está viendo, para la línea de descripción ("turnos abiertos"); vacío = ventas. */
+    private final String que;
     private Periodo actual;
 
     /**
@@ -51,7 +53,13 @@ public class SelectorPeriodo extends VBox {
      * @param alElegir qué hacer con el periodo elegido (cargar el reporte)
      */
     public SelectorPeriodo(Rapido inicial, Consumer<Periodo> alElegir) {
+        this(inicial, "", alElegir);
+    }
+
+    /** @param que qué filtra el periodo, si no son ventas (p. ej. "turnos abiertos") */
+    public SelectorPeriodo(Rapido inicial, String que, Consumer<Periodo> alElegir) {
         this.alElegir = alElegir;
+        this.que = que;
         getStyleClass().add("selector-periodo");
         Controles.evitarDeseleccion(grupo);
         FlowPane opciones = new FlowPane(hoy, semana, mes, rango);
@@ -151,10 +159,16 @@ public class SelectorPeriodo extends VBox {
             mostrarRango(false);
         }
         actual = p;
+        String viendo = que.isEmpty() ? "Viendo" : "Viendo " + que;
         descripcion.setText(p.dias() == 1
-                ? "Viendo el " + p.desde().format(DIA) + "."
-                : "Viendo del " + p.desde().format(DIA) + " al " + p.hasta().format(DIA) + " (" + p.dias() + " días).");
+                ? viendo + " el " + p.desde().format(DIA) + "."
+                : viendo + " del " + p.desde().format(DIA) + " al " + p.hasta().format(DIA) + " (" + p.dias() + " días).");
         alElegir.accept(p);
+    }
+
+    /** Periodo que se está viendo, para volver a cargarlo igual (p. ej. si un turno cambió de estado). */
+    Periodo actualParaRecargar() {
+        return actual;
     }
 
     /** Opción elegida, para el foco inicial de la sección. */

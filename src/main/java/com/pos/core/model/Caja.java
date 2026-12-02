@@ -124,6 +124,10 @@ public final class Caja {
             long esperadoCentavos) {
     }
 
+    /** Desglose de un corte para el historial del jefe: el turno tal como está ahora y sus cifras, leídos juntos. */
+    public record DetalleCorte(Turno turno, ResumenCorte resumen) {
+    }
+
     /** Línea de una venta cobrada, con lo que ya se devolvió de ella. */
     public record LineaVendida(
             long lineaId,

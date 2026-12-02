@@ -155,7 +155,8 @@ public class TiendaService {
             LocalDate fecha = visto.fecha();
             DiaLeySeca vigente = alcohol.diasLeySeca(fecha).stream().filter(d -> d.fecha().equals(fecha)).findFirst()
                     .orElseThrow(() -> new ValidacionException("Ese día ya no estaba como ley seca: otro jefe ya lo quitó."));
-            if (!vigente.revision().equals(visto.revision())) {
+            // Revisión y motivo: cualquiera que haya cambiado basta para no borrar lo que otro jefe dejó
+            if (!vigente.revision().equals(visto.revision()) || !vigente.motivo().equals(visto.motivo())) {
                 throw new ValidacionException("Mientras confirmabas, otro jefe cambió o volvió a registrar ese día"
                         + (vigente.motivo().isEmpty() ? "" : " (ahora: «" + vigente.motivo() + "»)")
                         + ". No se quitó: revisa la lista y quítalo otra vez si sigue haciendo falta.");

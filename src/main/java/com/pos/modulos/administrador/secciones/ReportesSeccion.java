@@ -53,8 +53,8 @@ public class ReportesSeccion extends VistaSeccion {
         super(panel, Seccion.REPORTES);
         FlowPane indicadores = new FlowPane(vendido, tickets, promedio, devoluciones, neto, ganancia);
         indicadores.getStyleClass().add("rejilla-indicadores");
-        Label explicacion = new Label("Neto = vendido − devoluciones. Ganancia estimada = neto − costo de lo vendido "
-                + "(con el costo que tenía cada producto al cobrarse).");
+        Label explicacion = new Label("Neto = vendido − devoluciones. Ganancia estimada = neto − costo de lo vendido, "
+                + "con el costo que tenía cada producto al cobrarse (las ventas de antes de esta versión usan el costo actual).");
         explicacion.setWrapText(true);
         explicacion.setMinHeight(Region.USE_PREF_SIZE);
         explicacion.getStyleClass().add("texto-suave");
@@ -82,8 +82,7 @@ public class ReportesSeccion extends VistaSeccion {
         masVendidos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Cantidad",
                 (ProductoVendido p) -> p.unidad().formato(p.cantidad()), true), 7));
         masVendidos.getColumns().add(dinero("Importe", ProductoVendido::importeCentavos));
-        masVendidos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
-                (ProductoVendido p) -> p.sinCosto() ? "Sin costo" : Dinero.formato(p.costoCentavos()), true), 8));
+        masVendidos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo", ReportesSeccion::textoCosto, true), 10));
         masVendidos.getColumns().add(dinero("Ganancia", ProductoVendido::gananciaCentavos));
 
         FlowPane botonesVista = new FlowPane(vista("Por día", porDia), vista("Por trabajador", porTrabajador),
@@ -109,6 +108,14 @@ public class ReportesSeccion extends VistaSeccion {
         return b;
     }
 
+    /** "$168.00", "Sin costo" (ninguna venta lo tenía) o "$84.00 (parcial)" (algunas sí y otras no). */
+    private static String textoCosto(ProductoVendido p) {
+        if (p.sinCosto() && !p.conCosto()) {
+            return "Sin costo";
+        }
+        return Dinero.formato(p.costoCentavos()) + (p.sinCosto() ? " (parcial)" : "");
+    }
+
     @Override
     public void alMostrar() {
         selector.recargar();
@@ -119,8 +126,22 @@ public class ReportesSeccion extends VistaSeccion {
         return selector.enfoque();
     }
 
+    /** Si falla, no quedan a la vista las cifras del periodo anterior bajo las fechas nuevas. */
     private void cargar(Periodo p) {
-        intentar(() -> mostrar(Contenedor.reportes().generar(p)));
+        if (!intentar(() -> mostrar(Contenedor.reportes().generar(p)))) {
+            limpiar();
+        }
+    }
+
+    private void limpiar() {
+        for (Indicador i : new Indicador[] {vendido, tickets, promedio, devoluciones, neto, ganancia}) {
+            i.poner("—", null);
+        }
+        Controles.mostrarMensaje(notaCosto, null);
+        porDia.getItems().clear();
+        porTrabajador.getItems().clear();
+        porMetodo.getItems().clear();
+        masVendidos.getItems().clear();
     }
 
     private void mostrar(Reporte r) {
@@ -131,8 +152,9 @@ public class ReportesSeccion extends VistaSeccion {
         neto.poner(Dinero.formato(r.netoCentavos()), null);
         ganancia.poner(Dinero.formato(r.gananciaCentavos()), null);
         Controles.mostrarMensaje(notaCosto, r.productosSinCosto() == 0 ? null
-                : (r.productosSinCosto() == 1 ? "1 producto vendido no tiene" : r.productosSinCosto() + " productos vendidos no tienen")
-                + " costo registrado: su ganancia aparece completa. Regístralo en Productos para una ganancia más real.");
+                : (r.productosSinCosto() == 1 ? "1 producto se vendió" : r.productosSinCosto() + " productos se vendieron")
+                + " sin costo registrado en algunas o todas sus ventas: en esas, la ganancia aparece completa. "
+                + "Registrar el costo en Productos lo aplica a los cobros siguientes.");
         porDia.getItems().setAll(r.porDia());
         porTrabajador.getItems().setAll(r.porTrabajador());
         porMetodo.getItems().setAll(r.porMetodo());

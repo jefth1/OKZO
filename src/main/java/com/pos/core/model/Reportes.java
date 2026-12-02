@@ -16,6 +16,11 @@ public final class Reportes {
     private Reportes() {
     }
 
+    /** Promedio en centavos redondeado a la mitad hacia arriba, solo con enteros (sin {@code double}). */
+    public static long promedio(long totalCentavos, int tickets) {
+        return tickets <= 0 ? 0 : Math.floorDiv(2 * totalCentavos + tickets, 2L * tickets);
+    }
+
     /**
      * Periodo de días completos, de {@code desde} a {@code hasta} (ambos incluidos).
      *
@@ -55,10 +60,12 @@ public final class Reportes {
     /**
      * Un producto en "Más vendidos": lo vendido menos lo devuelto en el periodo.
      *
-     * @param sinCosto true si se vendió sin costo registrado (su ganancia aparece completa)
+     * @param sinCosto true si alguna venta del periodo se cobró sin costo registrado (en esas, la ganancia
+     *                 aparece completa)
+     * @param conCosto true si alguna venta del periodo sí tenía costo: junto con {@code sinCosto}, costo parcial
      */
     public record ProductoVendido(long productoId, String nombre, Unidad unidad, long cantidad, long importeCentavos,
-                                  long costoCentavos, boolean sinCosto) {
+                                  long costoCentavos, boolean sinCosto, boolean conCosto) {
 
         public long gananciaCentavos() {
             return importeCentavos - costoCentavos;
@@ -91,7 +98,7 @@ public final class Reportes {
 
         /** Ticket promedio (lo cobrado entre el número de tickets); 0 si no hubo ventas. */
         public long promedioCentavos() {
-            return tickets == 0 ? 0 : Math.round((double) vendidoCentavos / tickets);
+            return promedio(vendidoCentavos, tickets);
         }
     }
 

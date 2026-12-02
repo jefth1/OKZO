@@ -74,10 +74,17 @@ public class ReporteService {
         if (desde == null || hasta == null) {
             throw new ValidacionException("Elige el primer y el último día del rango.");
         }
-        if (hasta.isBefore(desde)) {
+        return validar(new Periodo(desde, hasta, "Rango"));
+    }
+
+    /** Toda entrada del servicio pasa por aquí: un periodo armado a mano no se salta los límites. */
+    private static Periodo validar(Periodo p) {
+        if (p == null || p.desde() == null || p.hasta() == null) {
+            throw new ValidacionException("Elige el primer y el último día del periodo.");
+        }
+        if (p.hasta().isBefore(p.desde())) {
             throw new ValidacionException("El último día es antes que el primero: revisa el rango.");
         }
-        Periodo p = new Periodo(desde, hasta, "Rango");
         if (p.dias() > MAX_DIAS) {
             throw new ValidacionException("El rango puede ser de hasta tres años.");
         }
@@ -100,6 +107,7 @@ public class ReporteService {
     // ---------- Reporte ----------
 
     public Reporte generar(Periodo p) {
+        validar(p);
         String desde = inicio(p);
         String hasta = fin(p);
         return bd.enTransaccion(c -> {
@@ -108,9 +116,12 @@ public class ReporteService {
             List<DevolucionFila> devoluciones = dao.devoluciones(desde, hasta);
             long vendido = ventas.stream().mapToLong(VentaFila::totalCentavos).sum();
             long devuelto = devoluciones.stream().mapToLong(DevolucionFila::totalCentavos).sum();
-            List<ProductoVendido> productos = masVendidos(dao.lineasVendidas(desde, hasta), dao.lineasDevueltas(desde, hasta));
-            long ganancia = productos.stream().mapToLong(ProductoVendido::gananciaCentavos).sum();
-            int sinCosto = (int) productos.stream().filter(ProductoVendido::sinCosto).count();
+            // La ganancia suma TODO (también un producto cuyo neto quedó en cero pero no su costo)
+            List<ProductoVendido> todos = porProducto(dao.lineasVendidas(desde, hasta), dao.lineasDevueltas(desde, hasta));
+            long ganancia = todos.stream().mapToLong(ProductoVendido::gananciaCentavos).sum();
+            int sinCosto = (int) todos.stream().filter(ProductoVendido::sinCosto).count();
+            List<ProductoVendido> productos = todos.stream()
+                    .filter(x -> x.cantidad() != 0 || x.importeCentavos() != 0 || x.costoCentavos() != 0).toList();
             return new Reporte(p, ventas.size(), vendido, devuelto, ganancia, sinCosto,
                     porDia(p, ventas, devoluciones), porTrabajador(ventas, devoluciones),
                     porMetodo(dao.pagos(desde, hasta), ventas, devuelto), productos);
@@ -185,42 +196,55 @@ public class ReporteService {
 
     /**
      * Por producto y unidad (si cambió de pieza a kg, son renglones distintos: no se suman piezas con
-     * kilos): vendido menos devuelto, con su costo. Del que más dejó (importe) al que menos.
+     * kilos): vendido menos devuelto, con su costo. Del que más dejó (importe) al que menos. Incluye los que
+     * quedaron en cero: quien llama decide cuáles mostrar.
      */
-    private static List<ProductoVendido> masVendidos(List<LineaFila> vendidas, List<LineaFila> devueltas) {
+    private static List<ProductoVendido> porProducto(List<LineaFila> vendidas, List<LineaFila> devueltas) {
         record Clave(long productoId, Unidad unidad) {
         }
-        Map<Clave, long[]> cifras = new LinkedHashMap<>(); // cantidad, importe, costo, sinCosto
+        Map<Clave, long[]> cifras = new LinkedHashMap<>(); // cantidad, importe, costo, sinCosto, conCosto
         Map<Clave, String> nombres = new LinkedHashMap<>();
         for (int signo : new int[] {1, -1}) {
             for (LineaFila l : signo == 1 ? vendidas : devueltas) {
                 Clave k = new Clave(l.productoId(), l.unidad());
                 nombres.putIfAbsent(k, l.nombre());
-                long[] t = cifras.computeIfAbsent(k, x -> new long[4]);
+                long[] t = cifras.computeIfAbsent(k, x -> new long[5]);
                 t[0] += signo * l.cantidad();
                 t[1] += signo * l.importeCentavos();
-                // Mismo redondeo que el precio: el costo de 0.350 kg se calcula como su importe
-                t[2] += signo * l.unidad().importe(l.costoUnitarioCentavos(), l.cantidad());
-                if (signo == 1 && l.costoUnitarioCentavos() == 0) {
-                    t[3] = 1;
+                t[2] += signo * costo(l);
+                if (signo == 1) {
+                    t[l.costoUnitarioCentavos() == 0 ? 3 : 4] = 1;
                 }
             }
         }
         List<ProductoVendido> lista = new ArrayList<>();
-        cifras.forEach((k, t) -> {
-            if (t[0] != 0 || t[1] != 0) { // devuelto todo: ya no es un "más vendido"
-                lista.add(new ProductoVendido(k.productoId(), nombres.get(k), k.unidad(), t[0], t[1], t[2], t[3] == 1));
-            }
-        });
+        cifras.forEach((k, t) -> lista.add(new ProductoVendido(k.productoId(), nombres.get(k), k.unidad(),
+                t[0], t[1], t[2], t[3] == 1, t[4] == 1)));
         lista.sort(Comparator.comparingLong(ProductoVendido::importeCentavos).reversed()
                 .thenComparing(ProductoVendido::nombre, String.CASE_INSENSITIVE_ORDER));
         return lista;
+    }
+
+    /**
+     * Costo de una línea con el mismo redondeo que su importe. En una devolución se calcula sobre lo
+     * acumulado (costo de todo lo devuelto hasta esta vez menos lo de antes), como el reembolso de Caja: dos
+     * devoluciones de 50 g revierten exactamente el costo de la venta de 100 g.
+     */
+    private static long costo(LineaFila l) {
+        return costoAcumulado(l, l.cantidadPrevia() + l.cantidad()) - costoAcumulado(l, l.cantidadPrevia());
+    }
+
+    private static long costoAcumulado(LineaFila l, long cantidad) {
+        long deLaLinea = l.unidad().importe(l.costoUnitarioCentavos(), l.cantidadLinea());
+        return cantidad >= l.cantidadLinea() ? deLaLinea
+                : Math.min(deLaLinea, l.unidad().importe(l.costoUnitarioCentavos(), cantidad));
     }
 
     // ---------- Cortes ----------
 
     /** Turnos abiertos en el periodo, del más reciente al más antiguo. */
     public List<CorteHistorial> cortes(Periodo p) {
+        validar(p);
         return bd.enTransaccion(c -> {
             permisos.exigirJefe();
             return dao.turnos(inicio(p), fin(p)).stream()

@@ -708,10 +708,14 @@
     -fx-vgap: 0.7em;
 }
 
+/* El ancho sigue a la cifra (un total de seis dígitos no se corta); si no caben, pasan a la fila siguiente */
 .indicador {
     -fx-min-width: 9em;
-    -fx-pref-width: 10em;
     -fx-spacing: 0.15em;
+}
+
+.indicador-ancho {
+    -fx-pref-width: 19em;
 }
 
 .indicador-valor {

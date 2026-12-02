@@ -70,7 +70,7 @@ public class ReporteDAOSQLite implements ReporteDAO {
     public List<LineaFila> lineasVendidas(String desde, String hasta) {
         // El nombre es el actual del producto (si lo renombraron, el reporte lo agrupa con su nombre de hoy)
         return consultar("SELECT l.producto_id, p.nombre, l.unidad, l.cantidad, l.importe_centavos, "
-                        + "COALESCE(l.costo_unitario_centavos, p.costo_centavos) "
+                        + "COALESCE(l.costo_unitario_centavos, p.costo_centavos), l.cantidad, 0 "
                         + "FROM venta_lineas l JOIN ventas v ON v.id = l.venta_id JOIN productos p ON p.id = l.producto_id "
                         + "WHERE v.estado = 'COBRADA' AND v.cobrada_en >= ? AND v.cobrada_en < ?",
                 desde, hasta, ReporteDAOSQLite::linea);
@@ -79,7 +79,9 @@ public class ReporteDAOSQLite implements ReporteDAO {
     @Override
     public List<LineaFila> lineasDevueltas(String desde, String hasta) {
         return consultar("SELECT l.producto_id, p.nombre, l.unidad, dl.cantidad, dl.importe_centavos, "
-                        + "COALESCE(l.costo_unitario_centavos, p.costo_centavos) "
+                        + "COALESCE(l.costo_unitario_centavos, p.costo_centavos), l.cantidad, "
+                        + "(SELECT COALESCE(SUM(x.cantidad), 0) FROM devolucion_lineas x "
+                        + "  WHERE x.venta_linea_id = dl.venta_linea_id AND x.id < dl.id) "
                         + "FROM devolucion_lineas dl JOIN devoluciones d ON d.id = dl.devolucion_id "
                         + "JOIN venta_lineas l ON l.id = dl.venta_linea_id JOIN productos p ON p.id = l.producto_id "
                         + "WHERE d.creada_en >= ? AND d.creada_en < ?",
@@ -88,7 +90,7 @@ public class ReporteDAOSQLite implements ReporteDAO {
 
     private static LineaFila linea(ResultSet rs) throws SQLException {
         return new LineaFila(rs.getLong(1), rs.getString(2), Unidad.valueOf(rs.getString(3)), rs.getLong(4),
-                rs.getLong(5), rs.getLong(6));
+                rs.getLong(5), rs.getLong(6), rs.getLong(7), rs.getLong(8));
     }
 
     @Override
