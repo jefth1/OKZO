@@ -61,3 +61,16 @@ src/main/resources/
 ## Git
 - Trabajo en ramas; un commit por sección revisada y aprobada.
 - Mensajes en español; terminan con las líneas de atribución que indique la sesión.
+
+## Distribución (instaladores)
+
+- Repositorio: `github.com/jefth1/OKZO`. Cada versión se publica como Release al subir una etiqueta `vX.Y.Z`;
+  GitHub Actions construye en Windows (instalador `.exe` por usuario, sin administrador, y `.zip` portable) y en
+  Linux (`.deb` y `.tar.gz`). Un instalador de Windows solo se puede construir en Windows.
+- `jpackage` (JDK 25) arma cada paquete con su propio Java recortado (`--add-modules` calculados con `jdeps` +
+  `jdk.localedata` para es-MX); arranca por `com.pos.app.Lanzador` con JavaFX en el classpath.
+- El paquete **no lleva datos**: cada equipo crea su base vacía en `~/.okzo/okzo.db` y la configuración inicial pide
+  la tienda y el jefe. Actualizar conserva los datos (las migraciones los llevan a la versión nueva).
+- `--win-upgrade-uuid` es fijo (`empaquetado/empaquetar.ps1`): no cambiarlo, o un instalador nuevo no reemplazaría
+  al anterior.
+- Ícono provisional (`empaquetado/iconos/`, sol en el horizonte) hasta que el dueño entregue el logo real.

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Ícono provisional de OKZO: un sol que se oculta en el horizonte (paleta del tema claro).
+       Se reemplaza cuando el dueño entregue el logo real. -->
+  <defs>
+    <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#C3AEE8"/>
+      <stop offset="0.55" stop-color="#F9B4C3"/>
+      <stop offset="1" stop-color="#FFE3C2"/>
+    </linearGradient>
+    <clipPath id="marco"><rect x="8" y="8" width="240" height="240" rx="56"/></clipPath>
+  </defs>
+  <g clip-path="url(#marco)">
+    <rect x="0" y="0" width="256" height="256" fill="url(#cielo)"/>
+    <circle cx="128" cy="160" r="62" fill="#FFD58A"/>
+    <path d="M0 158 C60 138 100 150 140 162 C180 174 220 162 256 150 L256 256 L0 256 Z" fill="#EDB3C6"/>
+    <path d="M0 188 C50 172 110 182 150 194 C190 206 226 196 256 186 L256 256 L0 256 Z" fill="#CF93B9"/>
+    <path d="M0 220 C70 206 130 214 256 222 L256 256 L0 256 Z" fill="#A07FB3"/>
+  </g>
+</svg>

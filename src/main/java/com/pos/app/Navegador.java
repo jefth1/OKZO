@@ -42,6 +42,10 @@ public final class Navegador {
         escena = new Scene(new StackPane(), 1200, 760);
         stage.setScene(escena);
         stage.setTitle("OKZO · Punto de venta");
+        URL icono = Navegador.class.getResource("/com/pos/imagenes/okzo.png");
+        if (icono != null) {
+            stage.getIcons().add(new javafx.scene.image.Image(icono.toExternalForm()));
+        }
         stage.setMinWidth(1000);
         stage.setMinHeight(640);
     }

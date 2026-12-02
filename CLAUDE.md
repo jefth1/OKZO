@@ -22,6 +22,8 @@ Claude Opus actúa como **desarrollador principal especializado en puntos de ven
 - `mvn test` · pruebas y capturas de pantalla en `target/capturas/`
 - `mvn javafx:run` · ejecutar la app
 - `scripts/revisar.sh <astra|sol> <seccion> <ronda> [extra.md]` · revisión con Codex
+- `empaquetado/empaquetar.sh` (Linux) · `empaquetado\empaquetar.ps1` (Windows) · instaladores con Java incluido en `target/paquete/`
+- `git tag vX.Y.Z && git push origin vX.Y.Z` · GitHub Actions (`.github/workflows/lanzamiento.yml`) construye Windows y Linux y crea el Release
 
 ## Estado
 - [x] Módulo 1: Login (configuración inicial, login PIN/contraseña, apariencia por trabajador)

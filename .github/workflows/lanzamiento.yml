@@ -1,0 +1,91 @@
+# Construye los instaladores de OKZO (Windows y Linux) y los publica como un "Release" de GitHub.
+# Se dispara al subir una etiqueta de versión:   git tag v1.0.0 && git push origin v1.0.0
+# (o a mano desde la pestaña Actions → "Lanzamiento" → Run workflow, indicando la etiqueta).
+name: Lanzamiento
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: "Etiqueta de la versión (ej. v1.0.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  ETIQUETA: ${{ github.event.inputs.etiqueta || github.ref_name }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ETIQUETA }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Herramientas para el .deb
+        run: sudo apt-get update && sudo apt-get install -y fakeroot
+      - name: Empaquetar
+        run: bash empaquetado/empaquetar.sh "$ETIQUETA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: okzo-linux
+          path: target/paquete/*
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ETIQUETA }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: WiX Toolset (para el instalador .exe)
+        shell: pwsh
+        run: |
+          choco install wixtoolset --no-progress -y
+          $bin = Get-ChildItem "C:\Program Files (x86)" -Directory -Filter "WiX Toolset*" |
+                 Sort-Object Name -Descending | Select-Object -First 1
+          "$($bin.FullName)\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Empaquetar
+        shell: pwsh
+        run: .\empaquetado\empaquetar.ps1 -Version $env:ETIQUETA
+      - name: Comprobar que salió el instalador
+        shell: pwsh
+        run: if (-not (Test-Path "target\paquete\*-windows-instalador.exe")) { throw "No se generó el instalador" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: okzo-windows
+          path: target/paquete/*
+
+  publicar:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ETIQUETA }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: paquetes
+          merge-multiple: true
+      - name: Crear o actualizar el Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lh paquetes
+          if gh release view "$ETIQUETA" >/dev/null 2>&1; then
+            gh release upload "$ETIQUETA" paquetes/* --clobber
+          else
+            gh release create "$ETIQUETA" paquetes/* --title "OKZO $ETIQUETA" --notes-file empaquetado/NOTAS.md
+          fi

@@ -20,7 +20,7 @@
 
     <groupId>com.pos</groupId>
     <artifactId>punto-de-venta</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>Punto de Venta</name>
 
     <properties>
@@ -94,7 +94,28 @@
     </dependencies>
 
     <build>
+        <!-- Nombre fijo del jar: lo usan los scripts de empaquetado (empaquetado/) -->
+        <finalName>okzo</finalName>
         <plugins>
+            <!-- Copia las librerías a target/libs para que jpackage arme el instalador con todo incluido -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>copiar-librerias</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <includeScope>runtime</includeScope>
+                            <outputDirectory>${project.build.directory}/libs</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
