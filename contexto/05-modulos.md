@@ -273,9 +273,9 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   dinero como número con formato de pesos, cantidades con sus decimales (pieza 0, kg 3) y fechas como fechas de
   Excel. **Los textos siempre se escriben como texto**: un nombre que empiece con "=" nunca se vuelve fórmula.
   Se escribe a un temporal privado en la misma carpeta (se borra si falla) y se publica de un paso (permisos 644
-  después, si el disco los admite). `Destino(ruta, reemplazar)`: solo se reemplaza un archivo que **ya existía al
-  elegirlo** (el diálogo del sistema preguntó); un nombre libre o al que OKZO agregó «.xlsx» se publica sin reemplazar,
-  de un solo paso (enlace duro que falla si ya existe; sin enlaces, mover sin reemplazar) y queda «nombre (2).xlsx».
+  después, si el disco los admite). **OKZO nunca sobrescribe un archivo**: si el nombre existe, queda
+  «nombre (2).xlsx» y el aviso dice cuál. La publicación falla de un solo paso si el nombre ya existe (enlace duro;
+  sin enlaces, crear con CREATE_NEW y copiar).
 - **Exportar** (`ExcelService`, solo jefe, lectura con `enLectura`): Productos (todos, con activo), Inventario
   (existencias con estado y valor al costo + los 20,000 movimientos más recientes), Ventas de un periodo (tickets y
   renglones), el Reporte que se ve (una hoja por lista) y Cortes. Cada exportación queda en la bitácora
@@ -283,9 +283,12 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   sesión vigentes; si no se anota, el archivo no aparece), luego se publica y se anota «Lista» o «Fallida»; si solo
   falla anotar el final, se le dice al jefe. Exportar e importar corren fuera del hilo de la pantalla (`SegundoPlano`;
   las pruebas lo vuelven síncrono) y **ligados al inicio de sesión que los pidió** (`Permisos.enSesion`): si se cerró
-  o entró otra persona, no se guarda nada. La publicación ocurre en `Sesion.siSigueVigente` (sincronizado con entrar y
-  salir): si se cerró sesión entre «Iniciada» y publicar, se anota «Cancelada» y no aparece el archivo. La pantalla pasa
-  al trabajo el reporte/periodo que se veía al pulsar; si el jefe cambió de sección, el resultado se muestra al volver. Botones en Productos,
+  o entró otra persona, no se guarda nada. Cada intento de publicar ocurre en `Sesion.siSigueVigente` (sincronizado con
+  entrar y salir; un solo intento dentro del candado, reintentos y permisos fuera): si se cerró sesión entre «Iniciada»
+  y publicar, se anota «Cancelada» y no aparece el archivo. Limitación: en un disco sin enlaces y muy lento, cerrar
+  sesión puede esperar lo que tarde copiar un libro. La pantalla pasa al trabajo el reporte/periodo que se veía al
+  pulsar; los resultados que terminan con la sección fuera de la vista (otra sección o Apariencia) se guardan todos y
+  se muestran al volver. Botones en Productos,
   Inventario, Reportes (reporte y tickets) y Cortes; `Archivos` elige dónde guardar (Documentos por omisión) y la
   sección dice dónde quedó.
 - **Importar inventario** (`ImportacionService`, pedido por el dueño; decisiones de Opus, a confirmar con él):
@@ -304,8 +307,9 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
     Con un solo error no se importa. `importar` exige la huella SHA-256 del archivo de la vista previa y vuelve a
     revisar todo dentro de la transacción: si aparece un error **o alguna fila cambia de acción, de producto o de
     unidad o de costo previo** respecto de la vista aprobada, no guarda nada y el diálogo muestra la vista nueva. Un
-    código numérico respeta los ceros que Excel muestra por formato ("00123"); si el nombre del archivo no es el del
-    producto de ese código, el detalle lo dice. Una columna repetida
+    código numérico (también el resultado de una fórmula) respeta los ceros que Excel muestra por formato ("00123",
+    "00000"); si el nombre del archivo no es el del producto de ese código, el detalle lo dice. El costo previo se
+    compara solo en entradas. Una columna repetida
     en el archivo es error (no se adivina cuál vale). Un costo de 0 es "no se sabe": conserva el del producto.
   - Limitación conocida: la vista previa toma el candado de escritura mientras simula (segundos con 5,000
     renglones); Caja espera hasta 5 s antes de avisar.

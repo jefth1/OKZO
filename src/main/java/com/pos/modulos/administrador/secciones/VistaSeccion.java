@@ -47,6 +47,12 @@ public abstract class VistaSeccion extends VBox {
         mensaje.setWrapText(true);
         Controles.mostrarMensaje(mensaje, null);
         getChildren().addAll(cabecera, mensaje);
+        // Al volver a la pantalla, lo que terminó mientras tanto (después de la recarga de alMostrar)
+        sceneProperty().addListener((o, antes, ahora) -> {
+            if (ahora != null && !pendientes.isEmpty()) {
+                javafx.application.Platform.runLater(this::mostrarPendientes);
+            }
+        });
     }
 
     /** Se llama cada vez que la sección se muestra: vuelve a leer los datos. */
@@ -122,15 +128,15 @@ public abstract class VistaSeccion extends VBox {
         });
     }
 
-    /** Resultado de un trabajo en segundo plano que terminó cuando el jefe estaba en otra sección. */
-    private String pendiente;
-    private boolean pendienteEsError;
+    /** Resultados de trabajos en segundo plano que terminaron cuando la sección no se veía (todos, en orden). */
+    private final java.util.List<String> pendientes = new java.util.ArrayList<>();
+    private boolean pendienteConError;
 
     private void resultado(String texto, boolean esError) {
         if (getScene() == null) {
-            // La sección no se ve: se guarda para mostrarlo al volver (alMostrar borraría el aviso)
-            pendiente = texto;
-            pendienteEsError = esError;
+            // La sección no se ve (otra sección o Apariencia): se guarda para mostrarlo al volver
+            pendientes.add(texto);
+            pendienteConError |= esError;
         } else if (esError) {
             error(texto);
         } else {
@@ -138,15 +144,20 @@ public abstract class VistaSeccion extends VBox {
         }
     }
 
-    /** El panel lo llama después de {@link #alMostrar()}: muestra el resultado que llegó mientras no se veía. */
-    public void mostrarPendiente() {
-        if (pendiente != null) {
-            if (pendienteEsError) {
-                error(pendiente);
+    /**
+     * Muestra los resultados que llegaron mientras no se veía. Corre solo cada vez que la sección vuelve a la
+     * pantalla (otra sección o al regresar de Apariencia), después de que {@code alMostrar} recargue.
+     */
+    private void mostrarPendientes() {
+        if (!pendientes.isEmpty()) {
+            String texto = String.join(" · ", pendientes);
+            if (pendienteConError) {
+                error(texto);
             } else {
-                aviso(pendiente);
+                aviso(texto);
             }
-            pendiente = null;
+            pendientes.clear();
+            pendienteConError = false;
         }
     }
 

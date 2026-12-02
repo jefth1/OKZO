@@ -326,8 +326,9 @@ class JefeExcelTest {
                 Permisos.enSesion("sesion-anterior", () -> caja.excel.exportarProductos(d(archivo))));
         assertTrue(e.getMessage().contains("Se cerró la sesión"), e.getMessage());
         assertFalse(Files.exists(archivo), "Sin constancia no hay archivo");
-        assertEquals(caja.excel.exportarProductos(d(archivo)).archivo(),
-                Permisos.enSesion(Sesion.id(), () -> caja.excel.exportarProductos(d(archivo))).archivo(), "Con la suya, sí");
+        Path hecho = Permisos.enSesion(Sesion.id(), () -> caja.excel.exportarProductos(d(archivo))).archivo();
+        assertEquals(archivo, hecho, "Con la suya, sí");
+        assertTrue(Files.exists(archivo));
     }
 
     @Test
@@ -434,6 +435,71 @@ class JefeExcelTest {
         assertFalse(hecho[0]);
         assertTrue(Sesion.siSigueVigente(Sesion.id(), () -> hecho[0] = true));
         assertTrue(hecho[0]);
+    }
+
+    @Test
+    void okzoNuncaSobrescribeAunqueElArchivoYaExistieraAlElegirlo() throws IOException {
+        Path elegido = carpeta.resolve("productos.xlsx");
+        Files.writeString(elegido, "libro anterior del jefe");
+        com.pos.modulos.comun.Archivos.usar(new com.pos.modulos.comun.Archivos.Elector() {
+            @Override
+            public Path guardar(javafx.stage.Window v, String t, String s) {
+                return elegido;
+            }
+
+            @Override
+            public Path abrir(javafx.stage.Window v, String t) {
+                return null;
+            }
+        });
+        try {
+            var hecha = caja.excel.exportarProductos(com.pos.modulos.comun.Archivos.guardarExcel(null, "x", "x"));
+            assertEquals(carpeta.resolve("productos (2).xlsx"), hecha.archivo());
+            assertEquals("libro anterior del jefe", Files.readString(elegido));
+        } finally {
+            com.pos.modulos.comun.Archivos.usar(null);
+        }
+    }
+
+    private Path codigoNumerico(String nombreArchivo, java.util.function.Consumer<org.apache.poi.ss.usermodel.Cell> llenar,
+                                String nombre) throws IOException {
+        Path p = carpeta.resolve(nombreArchivo);
+        try (var libro = new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
+            var hoja = libro.createSheet("Inventario");
+            var enc = hoja.createRow(0);
+            for (int i = 0; i < ImportacionService.COLUMNAS.size(); i++) {
+                enc.createCell(i).setCellValue(ImportacionService.COLUMNAS.get(i));
+            }
+            var estilo = libro.createCellStyle();
+            estilo.setDataFormat(libro.createDataFormat().getFormat("00000"));
+            var r = hoja.createRow(1);
+            var codigo = r.createCell(0);
+            llenar.accept(codigo);
+            codigo.setCellStyle(estilo);
+            r.createCell(1).setCellValue(nombre);
+            r.createCell(7).setCellValue(10);
+            libro.getCreationHelper().createFormulaEvaluator().evaluateAll(); // guarda el resultado de las fórmulas
+            try (var salida = Files.newOutputStream(p)) {
+                libro.write(salida);
+            }
+        }
+        return p;
+    }
+
+    @Test
+    void unCodigoDeFormulaConFormatoYUnoDePurosCerosSeRespetan() throws IOException {
+        caja.productosJefe.crear(new com.pos.core.model.Inventario.DatosProducto("00123", "Chicle", null, null,
+                com.pos.core.model.Unidad.PIEZA, 100, 0, 0, false), 0);
+        caja.productosJefe.crear(new com.pos.core.model.Inventario.DatosProducto("00000", "Bolsa", null, null,
+                com.pos.core.model.Unidad.PIEZA, 100, 0, 0, false), 0);
+        ImportacionService.Renglon formula = caja.importacion.analizar(
+                codigoNumerico("formula-codigo.xlsx", c -> c.setCellFormula("100+23"), "Chicle")).renglones().get(0);
+        assertEquals("00123", formula.codigo());
+        assertEquals("Chicle", formula.nombre());
+        ImportacionService.Renglon ceros = caja.importacion.analizar(
+                codigoNumerico("ceros-puros.xlsx", c -> c.setCellValue(0), "Bolsa")).renglones().get(0);
+        assertEquals("00000", ceros.codigo());
+        assertEquals(Accion.ENTRADA, ceros.accion());
     }
 
     @Test

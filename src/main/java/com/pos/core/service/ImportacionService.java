@@ -331,7 +331,7 @@ public class ImportacionService {
             if (cantidad == 0) {
                 return new Renglon(f.numero(), codigo, existente.nombre(), Accion.SIN_CAMBIO,
                         "Ya existe y no trae cantidad: no se hace nada." + notaPrecio + notaNombre(nombre, existente),
-                        existente.id(), existente.unidad(), existente.costoCentavos());
+                        existente.id(), existente.unidad(), null); // sin entrada: su costo no importa
             }
             var cambio = inventario.entrada(existente.id(), existente.unidad(), cantidad, costo, null, NOTA);
             Producto actualizado = productos.buscar(existente.id());
@@ -518,9 +518,12 @@ public class ImportacionService {
         }
         CellType tipo = c.getCellType() == CellType.FORMULA ? c.getCachedFormulaResultType() : c.getCellType();
         if (tipo == CellType.NUMERIC) {
-            String mostrado = formato.formatCellValue(c).trim();
-            if (mostrado.matches("0+\\d+") && mostrado.replaceFirst("^0+", "").equals(crudo)) {
-                return mostrado; // "00123": los ceros son parte del código
+            // El formato de la celda aplicado al número guardado (también el resultado de una fórmula)
+            String mostrado = formato.formatRawCellContents(c.getNumericCellValue(), c.getCellStyle().getDataFormat(),
+                    c.getCellStyle().getDataFormatString()).trim();
+            if (mostrado.matches("\\d+") && mostrado.length() > crudo.length() && crudo.matches("\\d+")
+                    && new BigDecimal(mostrado).compareTo(new BigDecimal(crudo)) == 0) {
+                return mostrado; // "00123" o "00000": los ceros son parte del código
             }
         }
         return crudo;

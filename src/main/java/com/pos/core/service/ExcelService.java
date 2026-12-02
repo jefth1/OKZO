@@ -259,27 +259,57 @@ public class ExcelService {
                 bitacora.registrar(u.id(), Evento.EXPORTACION_EXCEL, "Iniciada: " + que + " → " + destino.ruta().getFileName());
                 return u.id();
             });
-            Path[] publicado = new Path[1];
-            boolean vigente;
+            Path publicado;
             try {
-                // Se publica sin que la sesión pueda cerrarse a la mitad, y solo si sigue siendo la que lo pidió
-                vigente = Sesion.siSigueVigente(sesion, () -> publicado[0] = LibroExcel.publicar(temporal, destino));
+                publicado = publicarConSesion(temporal, destino.ruta(), sesion);
             } catch (IOException | RuntimeException e) {
                 anotar(jefe, "Fallida (no se pudo guardar el archivo): " + que);
                 throw e instanceof IOException io ? new UncheckedIOException(io) : (RuntimeException) e;
             }
-            if (!vigente) {
+            if (publicado == null) {
                 anotar(jefe, "Cancelada (se cerró la sesión antes de guardar): " + que);
                 throw new ValidacionException("Se cerró la sesión antes de guardar el archivo: no se guardó nada.");
             }
-            boolean anotado = anotar(jefe, "Lista: " + que + " → " + publicado[0].getFileName());
-            return new Exportacion(publicado[0], 0, anotado);
+            LibroExcel.permisosDeDocumento(publicado);
+            boolean anotado = anotar(jefe, "Lista: " + que + " → " + publicado.getFileName());
+            return new Exportacion(publicado, 0, anotado);
         } finally {
             try {
                 java.nio.file.Files.deleteIfExists(temporal);
             } catch (IOException ignorada) {
                 // un temporal oculto que quedó: no afecta al jefe
             }
+        }
+    }
+
+    /**
+     * Publica sin reemplazar nunca, solo si la sesión sigue siendo la que lo pidió. Dentro del candado de la sesión
+     * (que también usa «Cerrar sesión») va <b>un solo intento</b> de publicar; si el nombre está ocupado, se sale,
+     * se elige «nombre (n).xlsx» y se vuelve a intentar. Así cerrar sesión nunca espera más que un intento.
+     *
+     * @return dónde quedó, o null si la sesión ya no está (no se publicó nada)
+     */
+    private static Path publicarConSesion(Path temporal, Path ruta, String sesion) throws IOException {
+        String nombre = ruta.getFileName().toString();
+        String base = nombre.toLowerCase().endsWith(".xlsx") ? nombre.substring(0, nombre.length() - 5) : nombre;
+        Path candidato = ruta;
+        for (int n = 2; ; n++) {
+            Path intento = candidato;
+            boolean[] ocupado = {false};
+            boolean vigente = Sesion.siSigueVigente(sesion, () -> {
+                try {
+                    LibroExcel.publicarSinReemplazar(temporal, intento);
+                } catch (java.nio.file.FileAlreadyExistsException e) {
+                    ocupado[0] = true;
+                }
+            });
+            if (!vigente) {
+                return null;
+            }
+            if (!ocupado[0]) {
+                return intento;
+            }
+            candidato = ruta.resolveSibling(base + " (" + n + ").xlsx");
         }
     }
 

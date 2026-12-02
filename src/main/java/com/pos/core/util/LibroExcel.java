@@ -231,18 +231,44 @@ public final class LibroExcel implements AutoCloseable {
     }
 
     /**
-     * Crear un enlace falla <b>de un solo paso</b> si el nombre ya existe (otra exportación no puede colarse entre
-     * comprobar y renombrar); luego se suelta el temporal. Si el disco no admite enlaces (USB FAT, red), se mueve
-     * sin reemplazar (comprobar y renombrar por separado: la mejor opción que da ese disco).
+     * Publica sin reemplazar, siempre con una operación que falla <b>de un solo paso</b> si el nombre ya existe:
+     * un enlace duro al temporal; o, si el disco no admite enlaces (USB FAT, red), crear el archivo con CREATE_NEW
+     * (exclusivo: nadie más puede tenerlo) y copiar ahí el libro. Nunca se pisa un archivo que apareció a la mitad.
      */
-    private static void publicarSinReemplazar(Path temporal, Path ruta) throws IOException {
+    public static void publicarSinReemplazar(Path temporal, Path ruta) throws IOException {
+        boolean enlazado;
         try {
             Files.createLink(ruta, temporal);
-            Files.deleteIfExists(temporal);
+            enlazado = true;
         } catch (java.nio.file.FileAlreadyExistsException ocupado) {
             throw ocupado;
         } catch (UnsupportedOperationException | IOException sinEnlaces) {
-            Files.move(temporal, ruta);
+            enlazado = false;
+        }
+        if (!enlazado) {
+            try (OutputStream salida = Files.newOutputStream(ruta, java.nio.file.StandardOpenOption.CREATE_NEW,
+                    java.nio.file.StandardOpenOption.WRITE)) {
+                Files.copy(temporal, salida);
+            } catch (java.nio.file.FileAlreadyExistsException ocupado) {
+                throw ocupado;
+            } catch (IOException | RuntimeException e) {
+                Files.deleteIfExists(ruta); // nuestro (CREATE_NEW): no queda a medias
+                throw e;
+            }
+        }
+        try {
+            Files.deleteIfExists(temporal);
+        } catch (IOException ignorada) {
+            // el libro ya está publicado; un temporal oculto que quedó no afecta al jefe
+        }
+    }
+
+    /** Pone permisos de documento normal (644) a un archivo ya publicado, si el disco los admite. */
+    public static void permisosDeDocumento(Path ruta) {
+        try {
+            Files.setPosixFilePermissions(ruta, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+        } catch (UnsupportedOperationException | IOException sinPermisosPosix) {
+            // Windows, memoria USB o carpeta de red: se quedan los permisos que dé ese disco
         }
     }
 

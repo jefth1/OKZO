@@ -34,9 +34,9 @@ public final class Archivos {
     }
 
     /**
-     * Dónde guardar un .xlsx. null si se canceló. Solo se puede reemplazar si el archivo <b>ya existía al
-     * elegirlo</b> con ese nombre exacto (el diálogo del sistema le preguntó al jefe). Un nombre libre al elegir,
-     * o al que OKZO le agregó «.xlsx», nunca reemplaza: si al guardar ya existe, queda «nombre (2).xlsx».
+     * Dónde guardar un .xlsx. null si se canceló. <b>OKZO nunca sobrescribe un archivo</b>: si al guardar el nombre
+     * ya existe (aunque el diálogo del sistema haya preguntado), queda «nombre (2).xlsx» y el aviso dice cuál. Así
+     * ningún libro del jefe se pierde por una confirmación que no se puede comprobar.
      */
     public static Destino guardarExcel(Node desde, String titulo, String nombreSugerido) {
         Path p = elector.guardar(ventana(desde), titulo, nombreSugerido);
@@ -44,7 +44,7 @@ public final class Archivos {
             return null;
         }
         if (p.getFileName().toString().toLowerCase().endsWith(".xlsx")) {
-            return new Destino(p, Files.exists(p));
+            return new Destino(p, false);
         }
         return new Destino(p.resolveSibling(p.getFileName() + ".xlsx"), false);
     }
