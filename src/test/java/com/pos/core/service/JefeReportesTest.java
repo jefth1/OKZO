@@ -176,6 +176,69 @@ class JefeReportesTest {
     }
 
     @Test
+    void lasVentasAnterioresAV6UsanElCostoActual() {
+        caja.abrirCaja(50_000);
+        vender(efectivo(2_950), caja.leche, PIEZA);
+        // Como una venta de antes de la migración: sin costo congelado
+        caja.datos.bd.usar(c -> c.createStatement().executeUpdate("UPDATE venta_lineas SET costo_unitario_centavos = NULL"));
+        caja.datos.bd.usar(c -> c.createStatement().executeUpdate(
+                "UPDATE productos SET costo_centavos = 2000 WHERE id = " + caja.leche.id()));
+        assertEquals(2_950 - 2_000, reporteComoJefe(caja.reportes.hoy()).gananciaCentavos());
+    }
+
+    @Test
+    void unaDevolucionCuentaElDiaQueSeHizoAunqueLaVentaSeaDeOtroDia() {
+        caja.abrirCaja(50_000);
+        caja.reloj.poner(LocalDateTime.of(2026, 11, 30, 18, 0)); // lunes
+        long folio = vender(efectivo(5_900), caja.leche, 2 * PIEZA);
+        caja.reloj.poner(LocalDateTime.of(2026, 12, 1, 12, 30)); // martes
+        caja.devoluciones.devolver(folio, Map.of(caja.devoluciones.buscar(folio).lineas().get(0).lineaId(), PIEZA),
+                caja.autorizar(Operacion.DEVOLUCION));
+
+        Reporte martes = reporteComoJefe(caja.reportes.hoy());
+        assertEquals(0, martes.tickets());
+        assertEquals(2_950, martes.devueltoCentavos());
+        assertEquals(-2_950, martes.netoCentavos(), "Ese día solo salió dinero");
+        ProductoVendido leche = martes.masVendidos().get(0);
+        assertEquals(-PIEZA, leche.cantidad(), "Neto del periodo: se devolvió una pieza vendida antes");
+        assertEquals(-(2_950 - 1_475), martes.gananciaCentavos());
+        Reporte semana = caja.reportes.generar(caja.reportes.semana());
+        assertEquals(5_900 - 2_950, semana.netoCentavos());
+        assertEquals(PIEZA, semana.masVendidos().get(0).cantidad());
+    }
+
+    @Test
+    void pagoMixtoDosTrabajadoresYVentasEnPausaQueNoCuentan() {
+        caja.abrirCaja(50_000);
+        Ticket mixto = new Ticket();
+        caja.ventas.agregar(mixto, caja.leche, 2 * PIEZA); // $59.00: $20 tarjeta + $50 efectivo (cambio $11)
+        caja.ventas.cobrar(mixto, List.of(new Pago(MetodoPago.TARJETA, 2_000, "1111"), efectivo(5_000)));
+        Ticket pausada = new Ticket();
+        caja.ventas.agregar(pausada, caja.leche, 5 * PIEZA);
+        caja.ventas.pausar(pausada, "Señora del 5");
+        Sesion.iniciar(caja.datos.cajero("Pedro Sánchez", "2580"), null);
+        vender(efectivo(18_000), caja.queso, 1000); // $180.00
+
+        Reporte r = reporteComoJefe(caja.reportes.hoy());
+        assertEquals(2, r.tickets(), "La venta en pausa no cuenta");
+        assertEquals(List.of(new TotalMetodo("Efectivo", 3_900 + 18_000), new TotalMetodo("Tarjeta", 2_000),
+                new TotalMetodo("Transferencia", 0)), r.porMetodo());
+        assertEquals("Pedro Sánchez", r.porTrabajador().get(0).nombre(), "Del que más vendió al que menos");
+        assertEquals("Ana López", r.porTrabajador().get(1).nombre());
+    }
+
+    @Test
+    void unTurnoQueCruzaLaMedianocheCuentaElDiaQueSeAbrio() {
+        caja.reloj.poner(LocalDateTime.of(2026, 11, 30, 22, 0)); // lunes en la noche
+        caja.abrirCaja(50_000);
+        caja.reloj.poner(LocalDateTime.of(2026, 12, 1, 6, 0));   // martes temprano
+        caja.cerrarCaja(50_000);
+        Sesion.iniciar(caja.jefe, null);
+        assertEquals(1, caja.reportes.cortes(ReporteService.rango(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 11, 30))).size());
+        assertTrue(caja.reportes.cortes(caja.reportes.hoy()).isEmpty());
+    }
+
+    @Test
     void soloElJefeVeReportesYCortes() {
         assertThrows(ValidacionException.class, () -> caja.reportes.generar(caja.reportes.hoy()));
         assertThrows(ValidacionException.class, () -> caja.reportes.inicio());

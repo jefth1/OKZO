@@ -9,7 +9,7 @@ import com.pos.core.session.Sesion;
 import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
-import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -32,12 +32,13 @@ public class InicioSeccion extends VistaSeccion {
 
     /** Renglones del aviso de stock en Inicio; el resto se ve en Inventario. */
     private static final int MAX_STOCK = 8;
-    private static final java.time.format.DateTimeFormatter DIA_CORTO =
-            java.time.format.DateTimeFormatter.ofPattern("EEE d", Fechas.ES_MX);
+    private static final DateTimeFormatter DIA_CORTO = DateTimeFormatter.ofPattern("EEE d", Fechas.ES_MX);
 
     private final VBox listaStock = new VBox();
     private final Button verInventario = new Button("Ver inventario");
     private final FlowPane tarjetas = new FlowPane();
+    /** La fecha se pone al mostrar la sección (con el reloj de la app): pasada la medianoche, ya es otro día. */
+    private final Label fecha = new Label();
     private final Indicador hoy = new Indicador("Vendido hoy");
     private final Indicador semana = new Indicador("Esta semana");
     private final VBox dias = new VBox();
@@ -47,7 +48,6 @@ public class InicioSeccion extends VistaSeccion {
         super(panel, Seccion.INICIO);
         Label saludo = new Label("Hola, " + (Sesion.activa() ? Sesion.usuario().nombre() : "jefe"));
         saludo.getStyleClass().add("subtitulo");
-        Label fecha = new Label(Fechas.fechaLarga(LocalDate.now()));
         fecha.getStyleClass().add("texto-suave");
 
         VBox contenido = new VBox(new VBox(saludo, fecha));
@@ -140,6 +140,7 @@ public class InicioSeccion extends VistaSeccion {
     }
 
     private void mostrarVentas() {
+        fecha.setText(Fechas.fechaLarga(Contenedor.reportes().hoy().desde()));
         ResumenInicio r = Contenedor.reportes().inicio();
         TotalDia d = r.hoy();
         hoy.poner(Dinero.formato(d.vendidoCentavos()), d.tickets() + (d.tickets() == 1 ? " ticket" : " tickets")

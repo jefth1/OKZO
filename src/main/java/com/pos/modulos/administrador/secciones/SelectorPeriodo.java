@@ -157,11 +157,6 @@ public class SelectorPeriodo extends VBox {
         alElegir.accept(p);
     }
 
-    /** El periodo que se está viendo (null antes de la primera carga). */
-    public Periodo actual() {
-        return actual;
-    }
-
     /** Opción elegida, para el foco inicial de la sección. */
     public Node enfoque() {
         return (Node) grupo.getSelectedToggle();

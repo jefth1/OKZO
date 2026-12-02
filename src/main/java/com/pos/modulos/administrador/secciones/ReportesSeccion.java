@@ -14,11 +14,16 @@ import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
 import com.pos.modulos.comun.Tablas;
 import java.time.format.DateTimeFormatter;
+import java.util.function.ToLongFunction;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 
 /**
  * Reportes de ventas por periodo: cifras clave arriba y, en pestañas, por día, por trabajador, por forma
@@ -41,8 +46,8 @@ public class ReportesSeccion extends VistaSeccion {
     private final TableView<TotalTrabajador> porTrabajador = Tablas.nueva("Nadie cobró ni devolvió en este periodo.");
     private final TableView<TotalMetodo> porMetodo = Tablas.nueva("Sin pagos en este periodo.");
     private final TableView<ProductoVendido> masVendidos = Tablas.nueva("No se vendió nada en este periodo.");
-    private final javafx.scene.control.ToggleGroup vistas = new javafx.scene.control.ToggleGroup();
-    private final javafx.scene.layout.StackPane listas = new javafx.scene.layout.StackPane();
+    private final ToggleGroup vistas = new ToggleGroup();
+    private final StackPane listas = new StackPane();
 
     public ReportesSeccion(PanelJefe panel) {
         super(panel, Seccion.REPORTES);
@@ -90,13 +95,13 @@ public class ReportesSeccion extends VistaSeccion {
         getChildren().addAll(selector, indicadores, explicacion, notaCosto, botonesVista, listas);
     }
 
-    private static <T> javafx.scene.control.TableColumn<T, String> dinero(String titulo, java.util.function.ToLongFunction<T> valor) {
+    private static <T> TableColumn<T, String> dinero(String titulo, ToLongFunction<T> valor) {
         return Tablas.anchoMinimo(Tablas.columna(titulo, (T t) -> Dinero.formato(valor.applyAsLong(t)), true), 8);
     }
 
     /** Botón que muestra una de las cuatro listas (solo una a la vista: la tabla usa todo el ancho). */
-    private javafx.scene.control.ToggleButton vista(String titulo, TableView<?> tabla) {
-        javafx.scene.control.ToggleButton b = new javafx.scene.control.ToggleButton(titulo);
+    private ToggleButton vista(String titulo, TableView<?> tabla) {
+        ToggleButton b = new ToggleButton(titulo);
         b.setToggleGroup(vistas);
         tabla.setAccessibleText(titulo);
         listas.getChildren().add(tabla);
