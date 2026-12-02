@@ -132,15 +132,23 @@ public abstract class VistaSeccion extends VBox {
     private final java.util.List<String> pendientes = new java.util.ArrayList<>();
     private boolean pendienteConError;
 
+    /**
+     * Todo resultado pasa por la misma cola: si la sección se ve y no hay nada pendiente, se muestra en el acto; si
+     * no, se encola y se muestra el lote completo (nunca uno nuevo tapa a uno pendiente ni al revés).
+     */
     private void resultado(String texto, boolean esError) {
-        if (getScene() == null) {
-            // La sección no se ve (otra sección o Apariencia): se guarda para mostrarlo al volver
-            pendientes.add(texto);
-            pendienteConError |= esError;
-        } else if (esError) {
-            error(texto);
-        } else {
-            aviso(texto);
+        if (getScene() != null && pendientes.isEmpty()) {
+            if (esError) {
+                error(texto);
+            } else {
+                aviso(texto);
+            }
+            return;
+        }
+        pendientes.add(texto);
+        pendienteConError |= esError;
+        if (getScene() != null) {
+            javafx.application.Platform.runLater(this::mostrarPendientes);
         }
     }
 
@@ -149,7 +157,7 @@ public abstract class VistaSeccion extends VBox {
      * pantalla (otra sección o al regresar de Apariencia), después de que {@code alMostrar} recargue.
      */
     private void mostrarPendientes() {
-        if (!pendientes.isEmpty()) {
+        if (!pendientes.isEmpty() && getScene() != null) {
             String texto = String.join(" · ", pendientes);
             if (pendienteConError) {
                 error(texto);

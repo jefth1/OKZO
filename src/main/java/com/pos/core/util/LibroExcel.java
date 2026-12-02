@@ -230,31 +230,25 @@ public final class LibroExcel implements AutoCloseable {
         return ruta;
     }
 
+    /** La carpeta elegida no permite publicar de forma segura (sin enlaces: memoria USB FAT, algunas de red). */
+    public static final class CarpetaSinPublicacionSegura extends IOException {
+        public CarpetaSinPublicacionSegura(Throwable causa) {
+            super("La carpeta no admite publicar sin reemplazar", causa);
+        }
+    }
+
     /**
-     * Publica sin reemplazar, siempre con una operación que falla <b>de un solo paso</b> si el nombre ya existe:
-     * un enlace duro al temporal; o, si el disco no admite enlaces (USB FAT, red), crear el archivo con CREATE_NEW
-     * (exclusivo: nadie más puede tenerlo) y copiar ahí el libro. Nunca se pisa un archivo que apareció a la mitad.
+     * Publica el libro <b>completo y de un solo paso, sin reemplazar</b>: un enlace duro al temporal, que falla si el
+     * nombre ya existe. Nunca aparece un libro a medias con el nombre final ni se toca un archivo ajeno. Si la carpeta
+     * no admite enlaces, no se guarda ahí: {@link CarpetaSinPublicacionSegura} (la pantalla sugiere Documentos).
      */
     public static void publicarSinReemplazar(Path temporal, Path ruta) throws IOException {
-        boolean enlazado;
         try {
             Files.createLink(ruta, temporal);
-            enlazado = true;
         } catch (java.nio.file.FileAlreadyExistsException ocupado) {
             throw ocupado;
         } catch (UnsupportedOperationException | IOException sinEnlaces) {
-            enlazado = false;
-        }
-        if (!enlazado) {
-            try (OutputStream salida = Files.newOutputStream(ruta, java.nio.file.StandardOpenOption.CREATE_NEW,
-                    java.nio.file.StandardOpenOption.WRITE)) {
-                Files.copy(temporal, salida);
-            } catch (java.nio.file.FileAlreadyExistsException ocupado) {
-                throw ocupado;
-            } catch (IOException | RuntimeException e) {
-                Files.deleteIfExists(ruta); // nuestro (CREATE_NEW): no queda a medias
-                throw e;
-            }
+            throw new CarpetaSinPublicacionSegura(sinEnlaces);
         }
         try {
             Files.deleteIfExists(temporal);

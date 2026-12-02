@@ -262,6 +262,10 @@ public class ExcelService {
             Path publicado;
             try {
                 publicado = publicarConSesion(temporal, destino.ruta(), sesion);
+            } catch (LibroExcel.CarpetaSinPublicacionSegura e) {
+                anotar(jefe, "Fallida (carpeta sin guardado seguro): " + que);
+                throw new ValidacionException("Esa carpeta (memoria USB o de red) no permite guardar de forma segura. "
+                        + "Guárdalo en Documentos y luego cópialo a donde lo necesites.");
             } catch (IOException | RuntimeException e) {
                 anotar(jefe, "Fallida (no se pudo guardar el archivo): " + que);
                 throw e instanceof IOException io ? new UncheckedIOException(io) : (RuntimeException) e;

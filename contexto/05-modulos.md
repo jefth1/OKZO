@@ -274,8 +274,9 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   Excel. **Los textos siempre se escriben como texto**: un nombre que empiece con "=" nunca se vuelve fórmula.
   Se escribe a un temporal privado en la misma carpeta (se borra si falla) y se publica de un paso (permisos 644
   después, si el disco los admite). **OKZO nunca sobrescribe un archivo**: si el nombre existe, queda
-  «nombre (2).xlsx» y el aviso dice cuál. La publicación falla de un solo paso si el nombre ya existe (enlace duro;
-  sin enlaces, crear con CREATE_NEW y copiar).
+  «nombre (2).xlsx» y el aviso dice cuál (decisión de Opus, a confirmar con el dueño). La publicación es un enlace
+  duro al temporal: completa y de un solo paso, falla si el nombre ya existe. Si la carpeta no admite enlaces
+  (memoria USB FAT, algunas de red), no se guarda ahí: el aviso pide guardarlo en Documentos y copiarlo después.
 - **Exportar** (`ExcelService`, solo jefe, lectura con `enLectura`): Productos (todos, con activo), Inventario
   (existencias con estado y valor al costo + los 20,000 movimientos más recientes), Ventas de un periodo (tickets y
   renglones), el Reporte que se ve (una hoja por lista) y Cortes. Cada exportación queda en la bitácora
@@ -285,10 +286,10 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   las pruebas lo vuelven síncrono) y **ligados al inicio de sesión que los pidió** (`Permisos.enSesion`): si se cerró
   o entró otra persona, no se guarda nada. Cada intento de publicar ocurre en `Sesion.siSigueVigente` (sincronizado con
   entrar y salir; un solo intento dentro del candado, reintentos y permisos fuera): si se cerró sesión entre «Iniciada»
-  y publicar, se anota «Cancelada» y no aparece el archivo. Limitación: en un disco sin enlaces y muy lento, cerrar
-  sesión puede esperar lo que tarde copiar un libro. La pantalla pasa al trabajo el reporte/periodo que se veía al
-  pulsar; los resultados que terminan con la sección fuera de la vista (otra sección o Apariencia) se guardan todos y
-  se muestran al volver. Botones en Productos,
+  y publicar, se anota «Cancelada» y no aparece el archivo. Dentro del candado solo queda crear el enlace (un
+  instante). La pantalla pasa al trabajo el reporte/periodo que se veía al pulsar; todo resultado pasa por una sola
+  cola: si la sección no se ve (otra sección o Apariencia) o ya hay algo pendiente, se muestra el lote completo al
+  volver. Botones en Productos,
   Inventario, Reportes (reporte y tickets) y Cortes; `Archivos` elige dónde guardar (Documentos por omisión) y la
   sección dice dónde quedó.
 - **Importar inventario** (`ImportacionService`, pedido por el dueño; decisiones de Opus, a confirmar con él):
