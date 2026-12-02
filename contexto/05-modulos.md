@@ -216,7 +216,8 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   disparadores de la base (V8) en cada alta o edición (también si escribe una copia vieja de la app) y además se compara
   el motivo. `Migraciones` junta los pedazos de un `CREATE TRIGGER … END;` al separar por ';' (cada disparador termina
   en "END;" y sin CASE en el cuerpo; uno sin cerrar es error). **Regla:** una migración ya publicada no se edita;
-  todo cambio de esquema va en una nueva.
+  todo cambio de esquema va en una nueva (V8 usa `CREATE TRIGGER IF NOT EXISTS` porque una V7 intermedia ya los
+  creaba).
 - **Configuración en pantalla**: cada tarjeta (Tienda, Venta de alcohol, Días de ley seca) muestra sus errores y
   confirmaciones junto a sus controles. Las fechas se leen estrictas (`dd/MM/uuuu`, `ResolverStyle.STRICT`): "30/02"
   se rechaza y la captura se conserva aunque el DatePicker la haya vaciado al perder el foco. Renombrar la tienda
@@ -245,7 +246,9 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   (en efectivo) en su propio renglón negativo. La suma da el neto.
 - **Más vendidos:** por producto **y unidad** (si cambió de pieza a kg no se suman piezas con kilos), vendido menos
   devuelto en el periodo, del mayor importe al menor; nombre actual del producto.
-- `ReporteService` solo lee, exige jefe y lee cada reporte en una transacción (las cifras cuadran entre sí).
+- `ReporteService` solo lee, exige jefe y lee cada reporte en una **transacción de lectura**
+  (`ConexionBD.enLectura`, DEFERRED): una foto coherente sin tomar el candado de escritura. La base usa el diario
+  **WAL**, así un reporte no frena un cobro de Caja (y viceversa). `TurnoService.detalle` también lee así.
   `TurnoService.detalle(turnoId)` da el desglose de cualquier corte al jefe.
 - **Pantallas:** `SelectorPeriodo` (Hoy / Esta semana / Este mes / Rango con `CampoFecha` estricto; errores junto a
   las fechas; una línea dice qué días se ven). Reportes: seis cifras clave, una nota de cómo se calculan, aviso de

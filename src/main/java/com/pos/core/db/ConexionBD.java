@@ -94,6 +94,29 @@ public class ConexionBD {
         }
     }
 
+    /**
+     * Transacción de solo lectura (reportes): ve una foto coherente de los datos (todo lo leído es del mismo
+     * momento) pero <b>no</b> toma el candado de escritura, así Caja puede cobrar mientras el jefe consulta.
+     * Con el diario WAL, los lectores y el que escribe no se esperan entre sí.
+     */
+    public <T> T enLectura(OperacionSQL<T> operacion) {
+        if (transaccion.get() != null) {
+            return usar(operacion);
+        }
+        try (Connection c = DriverManager.getConnection(url, LECTURA.toProperties())) {
+            c.setAutoCommit(false);
+            transaccion.set(c);
+            try {
+                return operacion.ejecutar(c);
+            } finally {
+                transaccion.remove();
+                c.rollback(); // no escribió nada: solo suelta la foto
+            }
+        } catch (SQLException e) {
+            throw new DatosException("Error de base de datos", e);
+        }
+    }
+
     private Connection abrir() throws SQLException {
         return DriverManager.getConnection(url, CONFIGURACION.toProperties());
     }
@@ -105,14 +128,18 @@ public class ConexionBD {
      *   <li>Transacciones IMMEDIATE: toman el candado de escritura al empezar, así dos ventanas
      *       abiertas por error no pueden validar y escribir a la vez (p. ej. registrar dos jefes).</li>
      *   <li>Si la base está ocupada, espera hasta 5 s en lugar de fallar de inmediato.</li>
+     *   <li>Diario WAL: leer (reportes) no frena a quien escribe (Caja) ni al revés.</li>
      * </ul>
      */
-    private static final SQLiteConfig CONFIGURACION = crearConfiguracion();
+    private static final SQLiteConfig CONFIGURACION = crearConfiguracion(SQLiteConfig.TransactionMode.IMMEDIATE);
+    /** Para {@link #enLectura}: DEFERRED, no pide el candado de escritura. */
+    private static final SQLiteConfig LECTURA = crearConfiguracion(SQLiteConfig.TransactionMode.DEFERRED);
 
-    private static SQLiteConfig crearConfiguracion() {
+    private static SQLiteConfig crearConfiguracion(SQLiteConfig.TransactionMode modo) {
         SQLiteConfig config = new SQLiteConfig();
         config.enforceForeignKeys(true);
-        config.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
+        config.setTransactionMode(modo);
+        config.setJournalMode(SQLiteConfig.JournalMode.WAL);
         config.setBusyTimeout(5000);
         return config;
     }

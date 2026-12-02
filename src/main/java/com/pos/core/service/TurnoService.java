@@ -99,7 +99,7 @@ public class TurnoService {
      * al efectivo esperado y, si ya se cerró, a la diferencia.
      */
     public DetalleCorte detalle(long turnoId) {
-        return bd.enTransaccion(c -> {
+        return bd.enLectura(c -> {
             permisos.exigirJefe();
             Turno turno = turnos.buscar(turnoId).orElseThrow(() -> new ValidacionException("Ese corte ya no existe."));
             return new DetalleCorte(turno, resumen(turno));

@@ -30,8 +30,9 @@ import java.util.TreeMap;
 
 /**
  * Reportes del jefe: resumen de Inicio, reportes por periodo y el historial de cortes. Solo lee; todo
- * exige al jefe y se lee en una transacción para que las cifras de un mismo reporte cuadren entre sí
- * (una venta que se cobra a la mitad no aparece en un total y falta en otro).
+ * exige al jefe y se lee en una transacción de lectura ({@code ConexionBD.enLectura}): las cifras de un mismo
+ * reporte cuadran entre sí (una venta cobrada a la mitad no aparece en un total y falta en otro) y Caja puede
+ * cobrar mientras tanto.
  */
 public class ReporteService {
 
@@ -96,7 +97,7 @@ public class ReporteService {
     /** Ventas de hoy y de la semana en curso (lunes a hoy). */
     public ResumenInicio inicio() {
         Periodo semana = semana();
-        return bd.enTransaccion(c -> {
+        return bd.enLectura(c -> {
             permisos.exigirJefe();
             List<TotalDia> dias = porDia(semana, dao.ventas(inicio(semana), fin(semana)),
                     dao.devoluciones(inicio(semana), fin(semana)));
@@ -110,7 +111,7 @@ public class ReporteService {
         validar(p);
         String desde = inicio(p);
         String hasta = fin(p);
-        return bd.enTransaccion(c -> {
+        return bd.enLectura(c -> {
             permisos.exigirJefe();
             List<VentaFila> ventas = dao.ventas(desde, hasta);
             List<DevolucionFila> devoluciones = dao.devoluciones(desde, hasta);
@@ -244,7 +245,7 @@ public class ReporteService {
     /** Turnos abiertos en el periodo, del más reciente al más antiguo. */
     public List<CorteHistorial> cortes(Periodo p) {
         validar(p);
-        return bd.enTransaccion(c -> {
+        return bd.enLectura(c -> {
             permisos.exigirJefe();
             return dao.turnos(inicio(p), fin(p)).stream()
                     .map(t -> new CorteHistorial(t.turno(), t.abrio(), t.cerro(), t.ventas(), t.vendidoCentavos()))

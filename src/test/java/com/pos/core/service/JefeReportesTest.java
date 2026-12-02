@@ -303,6 +303,29 @@ class JefeReportesTest {
     }
 
     @Test
+    void elReporteLeeUnaFotoCoherenteSinFrenarACaja() {
+        caja.abrirCaja(50_000);
+        vender(efectivo(2_950), caja.leche, PIEZA);
+        com.pos.core.db.ConexionBD otraVentana = new com.pos.core.db.ConexionBD(carpeta.resolve("prueba.db"));
+        long inicio = System.nanoTime();
+        int[] tickets = caja.datos.bd.enLectura(c -> {
+            int antes = contarCobradas(c);
+            // Mientras el jefe lee, "otra ventana" escribe y confirma sin esperar el candado
+            otraVentana.enTransaccion(c2 -> c2.createStatement().executeUpdate("UPDATE productos SET costo_centavos = 1 WHERE id = 1"));
+            return new int[] {antes, contarCobradas(c)};
+        });
+        assertTrue(System.nanoTime() - inicio < 2_000_000_000L, "La escritura no esperó al lector");
+        assertEquals(tickets[0], tickets[1], "Lo leído es del mismo momento");
+    }
+
+    private static int contarCobradas(java.sql.Connection c) throws java.sql.SQLException {
+        try (var rs = c.createStatement().executeQuery("SELECT COUNT(*) FROM ventas WHERE estado = 'COBRADA'")) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
+    @Test
     void unPeriodoArmadoAManoTambienSeValida() {
         Sesion.iniciar(caja.jefe, null);
         assertThrows(ValidacionException.class, () -> caja.reportes.generar(

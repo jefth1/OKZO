@@ -85,4 +85,21 @@ class MigracionesTest {
         bd.usar(c -> c.createStatement().executeUpdate("UPDATE dias_ley_seca SET motivo = 'Otro' WHERE fecha = '2026-12-20'"));
         assertEquals(0, entero(bd, "SELECT COUNT(*) FROM dias_ley_seca WHERE revision = 'vieja'"));
     }
+
+    @Test
+    void unaBaseConLaV7IntermediaQueYaTraiaLosDisparadoresTambienPasaAV8() {
+        ConexionBD bd = new ConexionBD(carpeta.resolve("v7b.db"));
+        Migraciones.aplicarHasta(bd, 7);
+        bd.usar(c -> {
+            var s = c.createStatement();
+            s.execute("CREATE TRIGGER ley_seca_revision_alta AFTER INSERT ON dias_ley_seca BEGIN "
+                    + "UPDATE dias_ley_seca SET revision = lower(hex(randomblob(8))) WHERE fecha = NEW.fecha; END");
+            s.execute("CREATE TRIGGER ley_seca_revision_edicion AFTER UPDATE OF motivo ON dias_ley_seca BEGIN "
+                    + "UPDATE dias_ley_seca SET revision = lower(hex(randomblob(8))) WHERE fecha = NEW.fecha; END");
+            return null;
+        });
+        Migraciones.aplicar(bd);
+        assertEquals(8, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(2, entero(bd, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'ley_seca_revision_%'"));
+    }
 }

@@ -214,7 +214,7 @@ public class CortesSeccion extends VistaSeccion {
             if (!(e instanceof com.pos.core.service.ValidacionException)) {
                 e.printStackTrace();
             }
-            Label error = new Label("No se pudo cargar el detalle de este corte. Elige otra fila y vuelve a esta para reintentar.");
+            Label error = new Label("No se pudo cargar el detalle de este corte. Vuelve a elegir el periodo para reintentar.");
             error.setWrapText(true);
             error.getStyleClass().add("mensaje-error");
             cifras.add(error, 0, 0, 2, 1);

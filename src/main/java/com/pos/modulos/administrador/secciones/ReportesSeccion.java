@@ -166,8 +166,9 @@ public class ReportesSeccion extends VistaSeccion {
         neto.poner(Dinero.formato(r.netoCentavos()), null);
         ganancia.poner(Dinero.formato(r.gananciaCentavos()), null);
         Controles.mostrarMensaje(notaCosto, r.productosSinCosto() == 0 ? null
-                : (r.productosSinCosto() == 1 ? "1 producto se vendió" : r.productosSinCosto() + " productos se vendieron")
-                + " sin costo registrado en algunas o todas sus ventas: en esas, la ganancia aparece completa. "
+                : "Hay ventas o devoluciones sin costo registrado ("
+                + (r.productosSinCosto() == 1 ? "1 producto" : r.productosSinCosto() + " productos")
+                + "): la ganancia estimada usa $0.00 de costo en esos movimientos. "
                 + "Registrar el costo en Productos lo aplica a los cobros siguientes.");
         porDia.getItems().setAll(r.porDia());
         porTrabajador.getItems().setAll(r.porTrabajador());
