@@ -17,7 +17,12 @@ import javafx.scene.control.TextField;
  * Alta de un usuario (cajero con PIN o jefe con contraseña), o cambio del PIN o la contraseña de
  * uno existente. Lo escrito en los campos secretos se borra al cerrar, pase lo que pase.
  */
-public class UsuarioDialogo extends Dialogo<String> {
+public class UsuarioDialogo extends Dialogo<UsuarioDialogo.Resultado> {
+
+    /** Usuario creado o modificado y el aviso para la sección. */
+    public record Resultado(int usuarioId, String aviso) {
+    }
+
 
     private final Usuario existente;
     private final Rol rol;
@@ -68,22 +73,23 @@ public class UsuarioDialogo extends Dialogo<String> {
     private void guardar() {
         intentar(() -> {
             String texto;
+            int id;
             if (existente == null) {
                 String limpio = UsuarioService.validarNombre(nombre.getText());
-                if (rol == Rol.ADMINISTRADOR) {
-                    Contenedor.usuarios().crearJefe(limpio, secreto.getText(), confirmacion.getText());
-                } else {
-                    Contenedor.usuarios().crearCajero(limpio, secreto.getText());
-                }
+                id = rol == Rol.ADMINISTRADOR
+                        ? Contenedor.usuarios().crearJefe(limpio, secreto.getText(), confirmacion.getText())
+                        : Contenedor.usuarios().crearCajero(limpio, secreto.getText());
                 texto = (rol == Rol.ADMINISTRADOR ? "Se dio de alta al jefe «" : "Se dio de alta al cajero «") + limpio + "».";
             } else if (rol == Rol.ADMINISTRADOR) {
+                id = existente.id();
                 Contenedor.usuarios().cambiarContrasena(existente.id(), secreto.getText(), confirmacion.getText());
                 texto = "Se cambió la contraseña de «" + existente.nombre() + "».";
             } else {
+                id = existente.id();
                 Contenedor.usuarios().cambiarPin(existente.id(), secreto.getText());
                 texto = "Se cambió el PIN de «" + existente.nombre() + "».";
             }
-            aceptar(texto);
+            aceptar(new Resultado(id, texto));
         });
     }
 

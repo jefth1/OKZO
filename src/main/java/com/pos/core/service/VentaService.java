@@ -143,6 +143,10 @@ public class VentaService {
      * @return id de la venta pausada
      */
     public long pausar(Ticket ticket, String nota) {
+        return pausar(ticket, nota, false);
+    }
+
+    private long pausar(Ticket ticket, String nota, boolean alSalir) {
         if (ticket.vacio()) {
             throw new ValidacionException("No hay productos para pausar.");
         }
@@ -152,9 +156,9 @@ public class VentaService {
             throw new ValidacionException("La nota no puede pasar de " + MAX_NOTA + " caracteres.");
         }
         long id = conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
-            Usuario usuario = permisos.exigirUsuario();
+            Usuario usuario = alSalir ? permisos.usuarioParaSalir() : permisos.exigirUsuario();
             exigirTomaVigente(ticket); // dentro de la transacción y antes que el turno: sin intervalo
-            Turno turno = turnoDelTicket(ticket);
+            Turno turno = alSalir ? turnoDelTicket(ticket, turnos.exigirAbiertoParaSalir()) : turnoDelTicket(ticket);
             resolverReanudada(ticket);
             return ventas.guardarPausada(turno.id(), usuario.id(), limpia, Fechas.marca(reloj),
                     ticket.totalCentavos(), ticket.renglones());
@@ -219,8 +223,9 @@ public class VentaService {
         if (ticket.vacio()) {
             return false;
         }
-        // Se conserva la nota de origen ("Señora del 5") para que el siguiente cajero la reconozca
-        pausar(ticket, ticket.nota().isBlank() ? "Pausada al salir" : ticket.nota());
+        // Se conserva la nota de origen ("Señora del 5") para que el siguiente cajero la reconozca. Vale aunque
+        // el jefe acabe de desactivar la cuenta: la venta no se pierde y Caja no se queda sin salida.
+        pausar(ticket, ticket.nota().isBlank() ? "Pausada al salir" : ticket.nota(), true);
         return true;
     }
 
@@ -431,7 +436,10 @@ public class VentaService {
 
     /** Turno abierto, que debe ser el mismo en que se empezó el ticket. */
     private Turno turnoDelTicket(Ticket ticket) {
-        Turno turno = turnos.exigirAbierto();
+        return turnoDelTicket(ticket, turnos.exigirAbierto());
+    }
+
+    private static Turno turnoDelTicket(Ticket ticket, Turno turno) {
         if (ticket.turnoId() != null && ticket.turnoId() != turno.id()) {
             throw new ValidacionException("La caja cambió de turno: esta venta ya no es válida.");
         }

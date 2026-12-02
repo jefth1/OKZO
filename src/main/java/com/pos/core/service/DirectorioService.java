@@ -41,12 +41,31 @@ public class DirectorioService {
         });
     }
 
-    /** Cambia nombre, teléfono y notas (no si está activo). */
-    public Contacto editar(long id, String nombre, String telefono, String notas) {
+    /**
+     * Cambia nombre, teléfono y notas (no si está activo).
+     *
+     * @param original el registro como estaba al abrir el formulario: si otra ventana lo cambió, no se
+     *                 guarda (se pisaría su corrección) y se avisa con la versión vigente
+     * @throws ContactoDesactualizadoException si cambió desde que se abrió el formulario
+     */
+    public Contacto editar(long id, Contacto original, String nombre, String telefono, String notas) {
         Datos d = validar(nombre, telefono, notas);
         return bd.enTransaccion(c -> {
             permisos.exigirJefe();
             Contacto actual = exigir(id);
+            java.util.List<String> cambios = new java.util.ArrayList<>();
+            if (!actual.nombre().equals(original.nombre())) {
+                cambios.add("el nombre");
+            }
+            if (!actual.telefono().equals(original.telefono())) {
+                cambios.add("el teléfono");
+            }
+            if (!actual.notas().equals(original.notas())) {
+                cambios.add("las notas");
+            }
+            if (!cambios.isEmpty()) {
+                throw new ContactoDesactualizadoException(singular, cambios, actual);
+            }
             exigirNombreLibre(d.nombre(), id);
             directorio.actualizar(id, d.nombre(), d.telefono(), d.notas(), actual.activo());
             return exigir(id);
@@ -60,6 +79,21 @@ public class DirectorioService {
             directorio.actualizar(id, actual.nombre(), actual.telefono(), actual.notas(), activo);
             return exigir(id);
         });
+    }
+
+    /** El registro cambió en otra ventana: trae la versión vigente para ponerse al día. */
+    public static class ContactoDesactualizadoException extends ValidacionException {
+
+        private final transient Contacto vigente;
+
+        public ContactoDesactualizadoException(String singular, java.util.List<String> cambios, Contacto vigente) {
+            super("Mientras editabas, alguien más cambió " + String.join(" y ", cambios) + " de este " + singular + ".");
+            this.vigente = vigente;
+        }
+
+        public Contacto vigente() {
+            return vigente;
+        }
     }
 
     private Contacto exigir(long id) {

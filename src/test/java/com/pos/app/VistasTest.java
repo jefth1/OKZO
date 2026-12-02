@@ -865,6 +865,11 @@ class VistasTest {
         // 1) Usuarios: Ctrl+N da de alta un cajero por teclado; desactivarse a uno mismo no se permite
         capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "10-jefe-usuarios", raiz -> {
             navegar(raiz, "Usuarios");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Usuario> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Usuario>) raiz.lookup(".table-view");
+            tabla.getSelectionModel().select(tabla.getItems().stream().filter(u -> u.id() == jefe.id()).findFirst().orElseThrow());
+            assertTrue(boton((Parent) raiz, "Desactivar").isDisabled(), "No se ofrece desactivarse a sí mismo");
             javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
             raiz.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
                     javafx.scene.input.KeyCode.N, false, true, false, false));
@@ -877,11 +882,7 @@ class VistasTest {
             pin.fireEvent(new javafx.event.ActionEvent());
             assertEquals(1, capas.getChildren().size(), "Se guardó");
             assertTrue(Contenedor.usuarios().listarTodos().stream().anyMatch(u -> u.nombre().equals("Pedro Sánchez")));
-            @SuppressWarnings("unchecked")
-            javafx.scene.control.TableView<com.pos.core.model.Usuario> tabla =
-                    (javafx.scene.control.TableView<com.pos.core.model.Usuario>) raiz.lookup(".table-view");
-            tabla.getSelectionModel().select(tabla.getItems().stream().filter(u -> u.id() == jefe.id()).findFirst().orElseThrow());
-            assertTrue(boton((Parent) raiz, "Desactivar").isDisabled(), "No se ofrece desactivarse a sí mismo");
+            assertEquals("Pedro Sánchez", tabla.getSelectionModel().getSelectedItem().nombre(), "Queda elegido el recién creado");
         });
         // 2) Proveedores y clientes: alta desde el diálogo
         capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "10b-jefe-proveedores", raiz -> {
@@ -910,6 +911,13 @@ class VistasTest {
         // 3) Configuración: horario de alcohol y un día de ley seca
         capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "10d-jefe-configuracion", raiz -> {
             navegar(raiz, "Configuración");
+            // Renombrar la tienda actualiza la barra superior en el acto
+            String nombreAntes = Contenedor.tienda().nombre();
+            TextField nombreTienda = campoConAyuda((Parent) raiz, "Nombre de la tienda");
+            nombreTienda.setText("Abarrotes OKZO Centro");
+            nombreTienda.fireEvent(new javafx.event.ActionEvent());
+            assertEquals("Abarrotes OKZO Centro", ((javafx.scene.control.Label) raiz.lookup("#nombreTienda")).getText());
+            Contenedor.tienda().cambiarNombre(nombreAntes);
             TextField desde = campoConAyuda((Parent) raiz, "Desde");
             TextField hasta = campoConAyuda((Parent) raiz, "Hasta");
             desde.setText("11");
@@ -917,6 +925,19 @@ class VistasTest {
             hasta.fireEvent(new javafx.event.ActionEvent());
             assertEquals(java.time.LocalTime.of(21, 30), Contenedor.tienda().horarioAlcohol().fin());
             javafx.scene.control.DatePicker fecha = (javafx.scene.control.DatePicker) raiz.lookup(".date-picker");
+            // Una fecha imposible no se "corrige" a otra: se rechaza junto a la tarjeta
+            fecha.getEditor().setText("30/02/2027");
+            campoConAyuda((Parent) raiz, "Motivo").fireEvent(new javafx.event.ActionEvent());
+            assertTrue(Contenedor.tienda().diasLeySeca().isEmpty(), "No se guardó el 28/02");
+            assertTrue(raiz.lookupAll(".mensaje-error").stream().map(n -> ((javafx.scene.control.Label) n).getText())
+                    .anyMatch(t -> t.contains("no existe")), "Aviso en la tarjeta");
+            // Si el DatePicker ya la convirtió y vació el campo (pierde el foco), la captura vuelve y se avisa
+            fecha.getEditor().setText("31/04/2027");
+            fecha.getConverter().fromString("31/04/2027");
+            fecha.getEditor().setText("");
+            campoConAyuda((Parent) raiz, "Motivo").fireEvent(new javafx.event.ActionEvent());
+            assertEquals("31/04/2027", fecha.getEditor().getText(), "La fecha imposible no se pierde");
+            assertTrue(Contenedor.tienda().diasLeySeca().isEmpty());
             fecha.getEditor().setText(java.time.LocalDate.now().plusDays(3)
                     .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
             TextField motivo = campoConAyuda((Parent) raiz, "Motivo");
@@ -931,7 +952,7 @@ class VistasTest {
                 raiz -> navegar(raiz, "Configuración"), 1000, 640);
         // Se deja el horario como estaba para otras pruebas
         Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
-        Contenedor.tienda().guardarHorarioAlcohol(java.time.LocalTime.of(10, 0), java.time.LocalTime.of(22, 0));
+        Contenedor.tienda().guardarHorarioAlcohol(Contenedor.tienda().horarioAlcohol(), java.time.LocalTime.of(10, 0), java.time.LocalTime.of(22, 0));
     }
 
     private static long categoria(String nombre) {

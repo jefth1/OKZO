@@ -112,6 +112,39 @@ class JefeAdministracionTest {
         assertThrows(ValidacionException.class, () -> caja.tienda.agregarLeySeca(LocalDate.of(2026, 12, 20), ""));
     }
 
+    @Test
+    void reactivarNoReviveUnaSesionAbiertaAntesDeLaBaja() {
+        int rosa = usuarios().crearJefe("Doña Rosa", "tamarindo26", "tamarindo26");
+        Usuario rosaUsuario = caja.datos.usuarios.buscarPorId(rosa).orElseThrow();
+        int versionAlEntrar = usuarios().versionSesion(rosa);
+        // Don Beto la desactiva y la reactiva
+        usuarios().cambiarActivo(rosa, false);
+        usuarios().cambiarActivo(rosa, true);
+        // La sesión que Rosa abrió ANTES ya no vale; una nueva, sí
+        Sesion.iniciar(rosaUsuario, null, versionAlEntrar);
+        ValidacionException e = assertThrows(ValidacionException.class, () -> usuarios().listarTodos());
+        assertTrue(e.getMessage().contains("Vuelve a iniciar sesión"), e.getMessage());
+        Sesion.iniciar(rosaUsuario, null, usuarios().versionSesion(rosa));
+        assertFalse(usuarios().listarTodos().isEmpty());
+    }
+
+    @Test
+    void unCajeroDesactivadoConVentaEnPantallaLaPausaAlSalir() {
+        Sesion.iniciar(caja.ana, null);
+        caja.abrirCaja(50_000);
+        Ticket ticket = new Ticket();
+        caja.ventas.agregar(ticket, caja.leche, Unidad.MIL);
+        Sesion.iniciar(caja.jefe, null);
+        usuarios().cambiarActivo(caja.ana.id(), false);
+        Sesion.iniciar(caja.ana, null);
+        assertTrue(caja.ventas.pausarAlSalir(ticket), "La venta se conserva aunque la cuenta ya no esté activa");
+        assertTrue(ticket.vacio());
+        Sesion.iniciar(caja.jefe, null);
+        usuarios().cambiarActivo(caja.ana.id(), true);
+        Sesion.iniciar(caja.ana, null);
+        assertEquals(1, caja.ventas.pausadas().size(), "El siguiente cajero la encuentra en pausa");
+    }
+
     // ---------- Directorios ----------
 
     @Test
@@ -121,13 +154,24 @@ class JefeAdministracionTest {
         assertThrows(ValidacionException.class, () -> caja.clientes.crear("DOÑA LUPE", "", ""));
         assertThrows(ValidacionException.class, () -> caja.clientes.crear("Don Toño", "833-abc", ""));
         assertThrows(ValidacionException.class, () -> caja.clientes.crear(" ", "", ""));
-        Contacto editado = caja.clientes.editar(lupe.id(), "Doña Lupe Hernández", "833 123 4567", "");
+        Contacto editado = caja.clientes.editar(lupe.id(), lupe, "Doña Lupe Hernández", "833 123 4567", "");
         assertEquals("Doña Lupe Hernández", editado.nombre());
         caja.clientes.cambiarActivo(lupe.id(), false);
         assertTrue(caja.clientes.listar(false).isEmpty());
         ValidacionException duplicado = assertThrows(ValidacionException.class,
                 () -> caja.clientes.crear("Doña Lupe Hernández", "", ""));
         assertTrue(duplicado.getMessage().contains("reactívalo"), duplicado.getMessage());
+    }
+
+    @Test
+    void editarUnContactoQueOtraVentanaCambioNoPisaSuCorreccion() {
+        Contacto lupe = caja.clientes.crear("Doña Lupe", "833 111 1111", "");
+        caja.clientes.editar(lupe.id(), lupe, "Doña Lupe", "833 222 2222", ""); // otra ventana corrige el teléfono
+        DirectorioService.ContactoDesactualizadoException e = assertThrows(DirectorioService.ContactoDesactualizadoException.class,
+                () -> caja.clientes.editar(lupe.id(), lupe, "Doña Lupe", "833 111 1111", "Paga los viernes"));
+        assertEquals("833 222 2222", e.vigente().telefono());
+        assertTrue(e.getMessage().contains("el teléfono"), e.getMessage());
+        assertEquals("833 222 2222", caja.clientes.listar(false).get(0).telefono(), "No se pisó");
     }
 
     @Test
@@ -156,14 +200,24 @@ class JefeAdministracionTest {
                 caja.reloj);
         LocalDateTime nueveDeLaNoche = LocalDateTime.of(2026, 12, 1, 21, 0);
         regla.validar(true, "Cerveza", nueveDeLaNoche); // 10:00–22:00 por omisión
-        Horario nuevo = caja.tienda.guardarHorarioAlcohol(LocalTime.of(11, 0), LocalTime.of(20, 0));
+        Horario nuevo = caja.tienda.guardarHorarioAlcohol(caja.tienda.horarioAlcohol(), LocalTime.of(11, 0), LocalTime.of(20, 0));
         assertEquals(LocalTime.of(20, 0), nuevo.fin());
         assertThrows(ValidacionException.class, () -> regla.validar(true, "Cerveza", nueveDeLaNoche));
         assertThrows(ValidacionException.class,
-                () -> caja.tienda.guardarHorarioAlcohol(LocalTime.of(10, 0), LocalTime.of(10, 0)), "Iguales");
+                () -> caja.tienda.guardarHorarioAlcohol(caja.tienda.horarioAlcohol(), LocalTime.of(10, 0), LocalTime.of(10, 0)), "Iguales");
         // Cruzando la medianoche
-        caja.tienda.guardarHorarioAlcohol(LocalTime.of(18, 0), LocalTime.of(2, 0));
+        caja.tienda.guardarHorarioAlcohol(caja.tienda.horarioAlcohol(), LocalTime.of(18, 0), LocalTime.of(2, 0));
         regla.validar(true, "Cerveza", LocalDateTime.of(2026, 12, 1, 23, 30));
+    }
+
+    @Test
+    void guardarElHorarioDesdeUnaPantallaViejaNoPisaElCambioDeOtroJefe() {
+        Horario visto = caja.tienda.horarioAlcohol(); // 10:00–22:00
+        caja.tienda.guardarHorarioAlcohol(visto, LocalTime.of(10, 0), LocalTime.of(20, 0)); // otro jefe adelanta el cierre
+        TiendaService.HorarioDesactualizadoException e = assertThrows(TiendaService.HorarioDesactualizadoException.class,
+                () -> caja.tienda.guardarHorarioAlcohol(visto, LocalTime.of(11, 0), LocalTime.of(22, 0)));
+        assertEquals(LocalTime.of(20, 0), e.vigente().fin());
+        assertEquals(LocalTime.of(20, 0), caja.tienda.horarioAlcohol().fin(), "Se conservó el cierre a las 20:00");
     }
 
     @Test

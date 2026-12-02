@@ -29,9 +29,11 @@ public class Permisos {
         if (!Sesion.activa()) {
             throw new ValidacionException("Inicia sesión para hacer esto.");
         }
-        return usuarios.buscarPorId(Sesion.usuario().id())
+        Usuario u = usuarios.buscarPorId(Sesion.usuario().id())
                 .filter(Usuario::activo)
                 .orElseThrow(() -> new ValidacionException("Tu usuario ya no está activo. Avisa al jefe."));
+        exigirSesionVigente(u);
+        return u;
     }
 
     /**
@@ -54,9 +56,31 @@ public class Permisos {
         if (!Sesion.activa()) {
             throw new ValidacionException("Inicia sesión como jefe para hacer esto.");
         }
-        return usuarios.buscarPorId(Sesion.usuario().id())
+        Usuario u = usuarios.buscarPorId(Sesion.usuario().id())
                 .filter(Usuario::activo)
                 .filter(Usuario::esJefe)
                 .orElseThrow(() -> new ValidacionException("Solo el jefe puede hacer esto."));
+        exigirSesionVigente(u);
+        return u;
+    }
+
+    /**
+     * Usuario de la sesión aunque ya no esté activo: solo para conservar la venta en pantalla al cerrar
+     * sesión (pausarla), para que una baja no la pierda ni deje a Caja sin salida.
+     */
+    public Usuario usuarioParaSalir() {
+        if (!Sesion.activa()) {
+            throw new ValidacionException("Inicia sesión para hacer esto.");
+        }
+        return usuarios.buscarPorId(Sesion.usuario().id())
+                .orElseThrow(() -> new ValidacionException("Tu usuario ya no existe."));
+    }
+
+    /** Si el jefe desactivó o reactivó al usuario desde que entró, esta sesión ya no vale. */
+    private void exigirSesionVigente(Usuario u) {
+        Integer version = Sesion.versionSesion();
+        if (version != null && version != usuarios.versionSesion(u.id())) {
+            throw new ValidacionException("Tu sesión ya no es válida (el jefe cambió tu acceso). Vuelve a iniciar sesión.");
+        }
     }
 }

@@ -19,6 +19,8 @@ public final class Sesion {
     private static String id;
     private static Apariencia apariencia;
     private static boolean aparienciaGuardada;
+    /** Versión de sesión del usuario al entrar; si el jefe lo desactiva o reactiva, deja de coincidir. */
+    private static Integer versionSesion;
 
     private Sesion() {
     }
@@ -27,6 +29,16 @@ public final class Sesion {
      * @param guardada apariencia del usuario, o null si nunca la ha configurado
      */
     public static void iniciar(Usuario u, Apariencia guardada) {
+        iniciar(u, guardada, null);
+    }
+
+    /**
+     * Inicio de sesión real (desde el login), con la versión de sesión del usuario en ese momento.
+     * {@code Permisos} la compara en cada operación. Sin versión (null) no se compara: solo lo usan las
+     * pruebas que arman una sesión directamente.
+     */
+    public static void iniciar(Usuario u, Apariencia guardada, Integer version) {
+        versionSesion = version;
         usuario = Objects.requireNonNull(u);
         id = UUID.randomUUID().toString();
         aparienciaGuardada = guardada != null;
@@ -34,10 +46,16 @@ public final class Sesion {
     }
 
     public static void cerrar() {
+        versionSesion = null;
         usuario = null;
         id = null;
         apariencia = null;
         aparienciaGuardada = false;
+    }
+
+    /** Versión de sesión con la que se entró, o null si la sesión no la registró. */
+    public static Integer versionSesion() {
+        return versionSesion;
     }
 
     public static boolean activa() {

@@ -196,3 +196,19 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - **Tienda** (`TiendaService`): nombre (≤ 40); horario de alcohol (inicio ≠ fin; si el fin es antes, cruza la
   medianoche); días de ley seca (hoy o futuros, motivo ≤ 80; agregar y quitar). Todo a la bitácora como
   CAMBIO_CONFIGURACION; Caja lo aplica al instante (lee la misma regla).
+- **Versión de sesión** (V5 agrega `usuarios.version_sesion`): desactivar o reactivar sube la versión; el login la
+  guarda en `Sesion` y `Permisos` la compara en cada operación. Una sesión abierta antes de una baja **no revive**
+  al reactivar: hay que volver a entrar ("Tu sesión ya no es válida… Vuelve a iniciar sesión").
+- **Baja con venta en pantalla**: «Cerrar sesión» en Caja pausa la venta aunque la cuenta ya esté desactivada
+  (`Permisos.usuarioParaSalir`, solo para pausar al salir). La venta queda en pausa para el siguiente cajero y Caja
+  nunca se queda sin salida. Cobrar, cancelar o pausar a mano siguen exigiendo usuario activo.
+- **Ediciones concurrentes** (mismo criterio que la sección C): editar un proveedor o cliente compara el registro
+  como se abrió con el vigente (`ContactoDesactualizadoException`); guardar el horario de alcohol compara el horario
+  que había en pantalla (`HorarioDesactualizadoException`). Si otro jefe cambió algo, no se pisa: se avisa qué cambió,
+  lo no tocado toma el valor nuevo y lo capturado se conserva para revisarlo.
+- **Configuración en pantalla**: cada tarjeta (Tienda, Venta de alcohol, Días de ley seca) muestra sus errores y
+  confirmaciones junto a sus controles. Las fechas se leen estrictas (`dd/MM/uuuu`, `ResolverStyle.STRICT`): "30/02"
+  se rechaza y la captura se conserva aunque el DatePicker la haya vaciado al perder el foco. Renombrar la tienda
+  actualiza la barra superior al instante. Al crear un usuario queda elegido en la lista.
+- Cambiar el PIN o la contraseña de un usuario desactivado está permitido a propósito: el jefe puede dejarlo listo
+  antes de reactivarlo.

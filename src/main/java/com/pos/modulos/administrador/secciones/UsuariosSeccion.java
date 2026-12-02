@@ -116,7 +116,15 @@ public class UsuariosSeccion extends VistaSeccion {
     }
 
     private void nuevo(Rol rol) {
-        panel.mostrar(UsuarioDialogo.nuevo(rol), aviso -> confirmar(recargar(), aviso));
+        panel.mostrar(UsuarioDialogo.nuevo(rol), r -> {
+            boolean alDia = recargar();
+            // Queda elegido el recién creado: el aviso y la lista hablan de la misma persona
+            tabla.getItems().stream().filter(u -> u.id() == r.usuarioId()).findFirst().ifPresent(u -> {
+                tabla.getSelectionModel().select(u);
+                javafx.application.Platform.runLater(() -> Tablas.desplazarA(tabla, u));
+            });
+            confirmar(alDia, r.aviso());
+        });
     }
 
     private void cambiarSecreto() {
@@ -124,7 +132,7 @@ public class UsuariosSeccion extends VistaSeccion {
         if (u == null || !u.activo()) {
             return;
         }
-        panel.mostrar(UsuarioDialogo.cambiarSecreto(u), aviso -> confirmar(recargar(), aviso));
+        panel.mostrar(UsuarioDialogo.cambiarSecreto(u), r -> confirmar(recargar(), r.aviso()));
     }
 
     private void cambiarEstado() {

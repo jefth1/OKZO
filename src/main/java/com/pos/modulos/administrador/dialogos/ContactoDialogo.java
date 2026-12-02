@@ -12,6 +12,8 @@ public class ContactoDialogo extends Dialogo<Contacto> {
 
     private final DirectorioService servicio;
     private final Contacto actual;
+    /** Como estaba al abrir (o al último aviso de cambio): el servicio lo compara con lo guardado. */
+    private Contacto original;
     private final TextField nombre = new TextField();
     private final TextField telefono = new TextField();
     private final TextField notas = new TextField();
@@ -24,6 +26,7 @@ public class ContactoDialogo extends Dialogo<Contacto> {
         super((actual == null ? "Nuevo " : "Editar ") + singular);
         this.servicio = servicio;
         this.actual = actual;
+        this.original = actual;
         nombre.setPromptText(singular.equals("proveedor") ? "Por ejemplo: Distribuidora del Golfo" : "Por ejemplo: Doña Lupe");
         telefono.setPromptText("Opcional, por ejemplo 833 123 4567");
         notas.setPromptText("Opcional: días de visita, dirección, lo que sirva");
@@ -50,9 +53,36 @@ public class ContactoDialogo extends Dialogo<Contacto> {
     }
 
     private void guardar() {
-        intentar(() -> aceptar(actual == null
-                ? servicio.crear(nombre.getText(), telefono.getText(), notas.getText())
-                : servicio.editar(actual.id(), nombre.getText(), telefono.getText(), notas.getText())));
+        try {
+            limpiarError();
+            aceptar(actual == null
+                    ? servicio.crear(nombre.getText(), telefono.getText(), notas.getText())
+                    : servicio.editar(actual.id(), original, nombre.getText(), telefono.getText(), notas.getText()));
+        } catch (DirectorioService.ContactoDesactualizadoException e) {
+            // Lo que el jefe no tocó toma el valor nuevo; lo que tocó se conserva para que lo revise
+            Contacto vigente = e.vigente();
+            java.util.List<String> ambos = new java.util.ArrayList<>();
+            sincronizar(nombre, original.nombre(), vigente.nombre(), "el nombre", ambos);
+            sincronizar(telefono, original.telefono(), vigente.telefono(), "el teléfono", ambos);
+            sincronizar(notas, original.notas(), vigente.notas(), "las notas", ambos);
+            original = vigente;
+            error(e.getMessage() + (ambos.isEmpty()
+                    ? " El formulario ya muestra esos cambios. Después guarda otra vez."
+                    : " Revisa " + String.join(" y ", ambos) + ". Después guarda otra vez."));
+        } catch (com.pos.core.service.ValidacionException e) {
+            error(e.getMessage());
+        }
+    }
+
+    private static void sincronizar(TextField campo, String antes, String ahora, String nombre, java.util.List<String> ambos) {
+        if (antes.equals(ahora)) {
+            return;
+        }
+        if (campo.getText().trim().equals(antes)) {
+            campo.setText(ahora);
+        } else {
+            ambos.add(nombre);
+        }
     }
 
     @Override

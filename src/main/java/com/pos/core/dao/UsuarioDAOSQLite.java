@@ -186,13 +186,26 @@ public class UsuarioDAOSQLite implements UsuarioDAO {
     @Override
     public void cambiarActivo(int id, boolean activo) {
         bd.usar(c -> {
-            try (PreparedStatement ps = c.prepareStatement("UPDATE usuarios SET activo = ? WHERE id = ?")) {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "UPDATE usuarios SET activo = ?, version_sesion = version_sesion + 1 WHERE id = ?")) {
                 ps.setInt(1, activo ? 1 : 0);
                 ps.setInt(2, id);
                 if (ps.executeUpdate() != 1) {
                     throw new java.sql.SQLException("Usuario inexistente: " + id);
                 }
                 return null;
+            }
+        });
+    }
+
+    @Override
+    public int versionSesion(int id) {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT version_sesion FROM usuarios WHERE id = ?")) {
+                ps.setInt(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? rs.getInt(1) : 0;
+                }
             }
         });
     }

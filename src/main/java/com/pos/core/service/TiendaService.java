@@ -69,8 +69,12 @@ public class TiendaService {
     /**
      * Horario permitido para vender alcohol. Si {@code fin} es antes que {@code inicio}, cruza la
      * medianoche (p. ej. 18:00 a 02:00).
+     *
+     * @param visto el horario que el jefe tenía en pantalla: si otro jefe lo cambió mientras tanto, no se
+     *              guarda (su pantalla vieja podría devolver un límite que el otro ya corrigió)
+     * @throws HorarioDesactualizadoException si el horario vigente ya no es {@code visto}
      */
-    public Horario guardarHorarioAlcohol(LocalTime inicio, LocalTime fin) {
+    public Horario guardarHorarioAlcohol(Horario visto, LocalTime inicio, LocalTime fin) {
         if (inicio == null || fin == null) {
             throw new ValidacionException("Escribe la hora de inicio y la de fin, por ejemplo 10:00 y 22:00.");
         }
@@ -83,11 +87,30 @@ public class TiendaService {
         return bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             Horario antes = alcohol.horario();
+            if (!antes.equals(visto)) {
+                throw new HorarioDesactualizadoException(antes);
+            }
             alcohol.guardarHorario(nuevo);
             bitacora.registrar(jefe.id(), Evento.CAMBIO_CONFIGURACION, "Horario de alcohol: "
                     + ReglaAlcoholService.descripcion(antes) + " → " + ReglaAlcoholService.descripcion(nuevo));
             return nuevo;
         });
+    }
+
+    /** El horario de alcohol cambió en otra ventana: trae el vigente para revisarlo. */
+    public static class HorarioDesactualizadoException extends ValidacionException {
+
+        private final transient Horario vigente;
+
+        public HorarioDesactualizadoException(Horario vigente) {
+            super("Mientras editabas, otro jefe cambió el horario de alcohol: ahora es "
+                    + ReglaAlcoholService.descripcion(vigente) + ". Revisa tu captura y guarda otra vez.");
+            this.vigente = vigente;
+        }
+
+        public Horario vigente() {
+            return vigente;
+        }
     }
 
     /** Días de ley seca de hoy en adelante. */

@@ -18,7 +18,11 @@ public interface UsuarioDAO {
     /** Cambia el PIN o la contraseña (hash BCrypt) y limpia los intentos fallidos y el bloqueo. */
     void cambiarSecreto(int id, String hashSecreto);
 
+    /** Activa o desactiva, y sube la versión de sesión (las sesiones abiertas antes dejan de valer). */
     void cambiarActivo(int id, boolean activo);
+
+    /** Versión de sesión actual del usuario (0 si no existe). */
+    int versionSesion(int id);
 
     /** Jefes activos (para no dejar la tienda sin ninguno). */
     int contarJefesActivos();

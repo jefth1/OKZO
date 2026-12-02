@@ -59,6 +59,14 @@ public class TurnoService {
                 .orElseThrow(SinTurnoException::new);
     }
 
+    /**
+     * Turno abierto sin volver a exigir un usuario activo. Solo para pausar la venta en pantalla al cerrar
+     * sesión ({@link VentaService#pausarAlSalir}), donde quien llama ya resolvió el permiso.
+     */
+    Turno exigirAbiertoParaSalir() {
+        return turnos.abierto().orElseThrow(SinTurnoException::new);
+    }
+
     /** Abre la caja con el fondo inicial en efectivo. */
     public Turno abrir(long fondoCentavos) {
         validarEfectivo(fondoCentavos, "El fondo inicial", MAX_FONDO_CENTAVOS);
