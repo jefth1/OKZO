@@ -288,7 +288,8 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   o entró otra persona, no se guarda nada. Cada intento de publicar ocurre en `Sesion.siSigueVigente` (sincronizado con
   entrar y salir; un solo intento dentro del candado, reintentos y permisos fuera): si se cerró sesión entre «Iniciada»
   y publicar, se anota «Cancelada» y no aparece el archivo. Dentro del candado solo queda crear el enlace (un
-  instante). La pantalla pasa al trabajo el reporte/periodo que se veía al pulsar; todo resultado pasa por una sola
+  instante). **Decisión del dueño (2026-12-02):** si «Cerrar sesión» coincide con ese instante, la ventana espera esa
+  sola operación de disco; no se agrega un estado «Cerrando sesión…» (desacuerdo de Sol resuelto por el dueño). La pantalla pasa al trabajo el reporte/periodo que se veía al pulsar; todo resultado pasa por una sola
   cola: si la sección no se ve (otra sección o Apariencia) o ya hay algo pendiente, se muestra el lote completo al
   volver. Botones en Productos,
   Inventario, Reportes (reporte y tickets) y Cortes; `Archivos` elige dónde guardar (Documentos por omisión) y la

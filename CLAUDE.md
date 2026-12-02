@@ -26,4 +26,4 @@ Claude Opus actúa como **desarrollador principal especializado en puntos de ven
 ## Estado
 - [x] Módulo 1: Login (configuración inicial, login PIN/contraseña, apariencia por trabajador)
 - [x] Módulo 2: Caja (venta, cobro, pausas, devoluciones, cancelación, apertura y corte; impresión de ticket pendiente)
-- [ ] Módulo 3: Jefe — [x] sección C (productos, categorías, inventario) · [x] D (usuarios, proveedores, clientes, configuración) · [x] E1 (inicio, reportes, cortes) · [ ] E2 (Excel: exportar e importar inventario; en revisión)
+- [x] Módulo 3: Jefe — [x] sección C (productos, categorías, inventario) · [x] D (usuarios, proveedores, clientes, configuración) · [x] E1 (inicio, reportes, cortes) · [x] E2 (Excel: exportar e importar inventario)
