@@ -110,7 +110,11 @@ public class ConexionBD {
                 return operacion.ejecutar(c);
             } finally {
                 transaccion.remove();
-                c.rollback(); // no escribió nada: solo suelta la foto
+                try {
+                    c.rollback(); // no escribió nada: solo suelta la foto
+                } catch (SQLException ignorada) {
+                    // Un fallo al soltar la foto no debe tapar el error (o el resultado) de la operación
+                }
             }
         } catch (SQLException e) {
             throw new DatosException("Error de base de datos", e);

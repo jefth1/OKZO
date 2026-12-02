@@ -249,6 +249,8 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - `ReporteService` solo lee, exige jefe y lee cada reporte en una **transacción de lectura**
   (`ConexionBD.enLectura`, DEFERRED): una foto coherente sin tomar el candado de escritura. La base usa el diario
   **WAL**, así un reporte no frena un cobro de Caja (y viceversa). `TurnoService.detalle` también lee así.
+  Con WAL junto a la base viven `-wal` y `-shm`: un respaldo futuro debe usar `VACUUM INTO` (o un checkpoint), no
+  copiar solo el `.db`.
   `TurnoService.detalle(turnoId)` da el desglose de cualquier corte al jefe.
 - **Pantallas:** `SelectorPeriodo` (Hoy / Esta semana / Este mes / Rango con `CampoFecha` estricto; errores junto a
   las fechas; una línea dice qué días se ven). Reportes: seis cifras clave, una nota de cómo se calculan, aviso de
