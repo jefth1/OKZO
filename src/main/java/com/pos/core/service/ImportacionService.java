@@ -134,7 +134,7 @@ public class ImportacionService {
     /** Plantilla vacía con sus columnas y una hoja de instrucciones con un ejemplo. @return dónde quedó */
     public Path plantilla(com.pos.core.util.LibroExcel.Destino destino) {
         permisos.exigirJefe();
-        return ExcelService.escribir(destino, libro -> {
+        return ExcelService.escribirSinDatos(destino, libro -> {
             libro.hoja("Inventario", COLUMNAS.toArray(String[]::new)).columnaDeTexto(0);
             libro.hoja("Instrucciones", "Columna", "Qué escribir");
             libro.fila("Código de barras", "Opcional. Si ya existe un producto con ese código, se le suma la cantidad.");

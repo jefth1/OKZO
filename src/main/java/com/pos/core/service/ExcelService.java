@@ -224,13 +224,45 @@ public class ExcelService {
         void llenar(LibroExcel libro);
     }
 
-    /** Escribe un libro sin bitácora (la plantilla vacía, que no lleva datos de la tienda). */
-    static Path escribir(Destino destino, Contenido contenido) {
+    /** Mensaje cuando la carpeta elegida no admite publicar de forma segura (memoria USB FAT, algunas de red). */
+    static final String CARPETA_INSEGURA = "Esa carpeta (memoria USB o de red) no permite guardar de forma segura. "
+            + "Guárdalo en Documentos y luego cópialo a donde lo necesites.";
+
+    /**
+     * Escribe un libro sin bitácora (la plantilla vacía, que no lleva datos de la tienda), con la misma publicación
+     * que las exportaciones: completa, de un solo paso y sin reemplazar.
+     */
+    static Path escribirSinDatos(Destino destino, Contenido contenido) {
+        Path temporal;
         try (LibroExcel libro = new LibroExcel()) {
             contenido.llenar(libro);
-            return libro.guardar(destino);
+            temporal = libro.prepararTemporal(destino.ruta());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+        try {
+            String nombre = destino.ruta().getFileName().toString();
+            String base = nombre.toLowerCase().endsWith(".xlsx") ? nombre.substring(0, nombre.length() - 5) : nombre;
+            Path candidato = destino.ruta();
+            for (int n = 2; ; n++) {
+                try {
+                    LibroExcel.publicarSinReemplazar(temporal, candidato);
+                    LibroExcel.permisosDeDocumento(candidato);
+                    return candidato;
+                } catch (java.nio.file.FileAlreadyExistsException ocupado) {
+                    candidato = destino.ruta().resolveSibling(base + " (" + n + ").xlsx");
+                }
+            }
+        } catch (LibroExcel.CarpetaSinPublicacionSegura e) {
+            throw new ValidacionException(CARPETA_INSEGURA);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            try {
+                java.nio.file.Files.deleteIfExists(temporal);
+            } catch (IOException ignorada) {
+                // un temporal oculto que quedó: no afecta al jefe
+            }
         }
     }
 
@@ -264,8 +296,7 @@ public class ExcelService {
                 publicado = publicarConSesion(temporal, destino.ruta(), sesion);
             } catch (LibroExcel.CarpetaSinPublicacionSegura e) {
                 anotar(jefe, "Fallida (carpeta sin guardado seguro): " + que);
-                throw new ValidacionException("Esa carpeta (memoria USB o de red) no permite guardar de forma segura. "
-                        + "Guárdalo en Documentos y luego cópialo a donde lo necesites.");
+                throw new ValidacionException(CARPETA_INSEGURA);
             } catch (IOException | RuntimeException e) {
                 anotar(jefe, "Fallida (no se pudo guardar el archivo): " + que);
                 throw e instanceof IOException io ? new UncheckedIOException(io) : (RuntimeException) e;

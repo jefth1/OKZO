@@ -244,16 +244,11 @@ public final class LibroExcel implements AutoCloseable {
      */
     public static void publicarSinReemplazar(Path temporal, Path ruta) throws IOException {
         try {
-            Files.createLink(ruta, temporal);
+            Files.createLink(ruta, temporal); // lo único que se hace aquí: el temporal lo suelta quien llama
         } catch (java.nio.file.FileAlreadyExistsException ocupado) {
             throw ocupado;
         } catch (UnsupportedOperationException | IOException sinEnlaces) {
             throw new CarpetaSinPublicacionSegura(sinEnlaces);
-        }
-        try {
-            Files.deleteIfExists(temporal);
-        } catch (IOException ignorada) {
-            // el libro ya está publicado; un temporal oculto que quedó no afecta al jefe
         }
     }
 

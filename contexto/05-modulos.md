@@ -276,7 +276,8 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   después, si el disco los admite). **OKZO nunca sobrescribe un archivo**: si el nombre existe, queda
   «nombre (2).xlsx» y el aviso dice cuál (decisión de Opus, a confirmar con el dueño). La publicación es un enlace
   duro al temporal: completa y de un solo paso, falla si el nombre ya existe. Si la carpeta no admite enlaces
-  (memoria USB FAT, algunas de red), no se guarda ahí: el aviso pide guardarlo en Documentos y copiarlo después.
+  (memoria USB FAT, algunas de red), no se guarda ahí: el aviso pide guardarlo en Documentos y copiarlo después. La
+  plantilla de importación se publica igual (mismo aviso).
 - **Exportar** (`ExcelService`, solo jefe, lectura con `enLectura`): Productos (todos, con activo), Inventario
   (existencias con estado y valor al costo + los 20,000 movimientos más recientes), Ventas de un periodo (tickets y
   renglones), el Reporte que se ve (una hoja por lista) y Cortes. Cada exportación queda en la bitácora
