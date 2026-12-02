@@ -128,6 +128,9 @@ public class AuthService {
             throw new ValidacionException("Escribe la contraseña del jefe.");
         }
         Decision d = bd.enTransaccion(c -> {
+            // Quien pide la autorización debe seguir activo y con su sesión vigente: una sesión revocada no puede
+            // gastar intentos (ni bloquear a los jefes). Se comprueba antes de tocar los contadores.
+            new Permisos(usuarios).exigirUsuario();
             List<Usuario> disponibles = usuarios.listarJefesActivos().stream()
                     .filter(j -> restanteBloqueo(j) == null)
                     .toList();

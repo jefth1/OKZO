@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.pos.CajaPrueba;
+import com.pos.core.dao.ReglaAlcoholDAO;
 import com.pos.core.dao.ReglaAlcoholDAO.Horario;
 import com.pos.core.model.Contacto;
 import com.pos.core.model.Evento;
@@ -259,8 +260,34 @@ class JefeAdministracionTest {
         ValidacionException ley = assertThrows(ValidacionException.class,
                 () -> regla.validar(true, "Cerveza", LocalDateTime.of(2026, 12, 6, 12, 0)));
         assertTrue(ley.getMessage().contains("Elecciones"), ley.getMessage());
-        caja.tienda.quitarLeySeca(hoy.plusDays(5));
+        ReglaAlcoholDAO.DiaLeySeca visto = caja.tienda.diasLeySeca().stream()
+                .filter(d -> d.fecha().equals(hoy.plusDays(5))).findFirst().orElseThrow();
+        // Otro jefe le cambia el motivo mientras aquí se confirma: no se quita lo que nadie confirmó
+        caja.tienda.agregarLeySeca(hoy.plusDays(5), "Elecciones federales");
+        ValidacionException cambio = assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(visto));
+        assertTrue(cambio.getMessage().contains("Elecciones federales"), cambio.getMessage());
+        ReglaAlcoholDAO.DiaLeySeca vigente = caja.tienda.diasLeySeca().stream()
+                .filter(d -> d.fecha().equals(hoy.plusDays(5))).findFirst().orElseThrow();
+        caja.tienda.quitarLeySeca(vigente);
         regla.validar(true, "Cerveza", LocalDateTime.of(2026, 12, 6, 12, 0));
-        assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(hoy.plusDays(5)), "Ya no estaba");
+        assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(vigente), "Ya no estaba");
+    }
+
+    @Test
+    void unaSesionRevocadaNoGastaIntentosDeAutorizacionDelJefe() {
+        Usuario anaUsuario = caja.datos.usuarios.buscarPorId(caja.ana.id()).orElseThrow();
+        Sesion.iniciar(anaUsuario, null, caja.datos.usuarios.versionSesion(caja.ana.id()));
+        // Don Beto la desactiva y la reactiva: la sesión abierta de Ana ya no vale
+        Sesion.iniciar(caja.jefe, null);
+        usuarios().cambiarActivo(caja.ana.id(), false);
+        usuarios().cambiarActivo(caja.ana.id(), true);
+        Sesion.iniciar(anaUsuario, null, 0);
+        for (int i = 0; i < 6; i++) {
+            assertThrows(ValidacionException.class,
+                    () -> caja.auth.autorizarJefe("equivocada", AuthService.Autorizacion.Operacion.CANCELAR_VENTA));
+        }
+        // Ningún intento contó: el jefe no quedó bloqueado
+        Sesion.cerrar();
+        assertEquals(caja.jefe.id(), caja.auth.autenticar(caja.jefe.id(), "tortillas2026").id());
     }
 }

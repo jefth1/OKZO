@@ -199,7 +199,9 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - **Versión de sesión** (V5 agrega `usuarios.version_sesion`): desactivar o reactivar sube la versión; el login la
   guarda en `Sesion` (leída en la **misma transacción** que verifica la credencial: `AuthService.entrar` → `Acceso`)
   y `Permisos` la compara en cada operación. El login relee al usuario dentro de esa transacción (hash, bloqueo y
-  estado), así un PIN recién cambiado no deja entrar con el anterior. Una sesión abierta antes de una baja **no revive**
+  estado), así un PIN recién cambiado no deja entrar con el anterior. Pedir la autorización del jefe (cancelar, devolver…)
+  también exige que la sesión de quien la pide siga activa y vigente, antes de contar intentos: una sesión revocada
+  no puede bloquear a los jefes. Una sesión abierta antes de una baja **no revive**
   al reactivar: hay que volver a entrar ("Tu sesión ya no es válida… Vuelve a iniciar sesión").
 - **Baja con venta en pantalla**: «Cerrar sesión» en Caja pausa la venta aunque la cuenta ya esté desactivada
   (`Permisos.usuarioParaSalir`, solo para pausar al salir). La venta queda en pausa para el siguiente cajero y Caja
@@ -208,7 +210,8 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   como se abrió con el vigente (`ContactoDesactualizadoException`); guardar el horario de alcohol compara el horario
   que había en pantalla (`HorarioDesactualizadoException`). Si otro jefe cambió algo, no se pisa: se avisa qué cambió,
   lo no tocado toma el valor nuevo y lo capturado se conserva para revisarlo (en el horario, límite por límite:
-  «desde» y «hasta»).
+  «desde» y «hasta»). Quitar un día de ley seca compara el día confirmado (fecha y motivo) con el vigente: si otro
+  jefe lo cambió, no se quita y la lista se pone al día.
 - **Configuración en pantalla**: cada tarjeta (Tienda, Venta de alcohol, Días de ley seca) muestra sus errores y
   confirmaciones junto a sus controles. Las fechas se leen estrictas (`dd/MM/uuuu`, `ResolverStyle.STRICT`): "30/02"
   se rechaza y la captura se conserva aunque el DatePicker la haya vaciado al perder el foco. Renombrar la tienda

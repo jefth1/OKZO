@@ -348,10 +348,17 @@ public class ConfiguracionSeccion extends VistaSeccion {
         panel.mostrar(new ConfirmacionDialogo("¿Quitar la ley seca del " + d.fecha().format(DIA) + "?",
                 "Ese día Caja volverá a vender alcohol en el horario permitido.", "Quitar"), ok -> {
             if (intentarEn(mensajeLeySeca, () -> {
-                Contenedor.tienda().quitarLeySeca(d.fecha());
+                Contenedor.tienda().quitarLeySeca(d);
                 dias.getItems().setAll(Contenedor.tienda().diasLeySeca());
             })) {
                 decir(mensajeLeySeca, "Se quitó la ley seca del " + d.fecha().format(DIA_LARGO) + ".", false);
+            } else {
+                // Si otro jefe lo cambió o ya lo quitó, la lista se pone al día (el aviso se queda)
+                try {
+                    dias.getItems().setAll(Contenedor.tienda().diasLeySeca());
+                } catch (RuntimeException ignorada) {
+                    // el aviso de la tarjeta ya explica el fallo
+                }
             }
         });
     }
