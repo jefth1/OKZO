@@ -4,6 +4,10 @@
 #
 #   scripts/revisar.sh <astra|sol> <seccion> <ronda> [instrucciones-extra.md]
 #
+#   Variables opcionales (para ahorrar uso):
+#     ESFUERZO=medium      esfuerzo de razonamiento de Codex (low | medium | high); por omisión, medium
+#     CAPTURAS='10-*'      qué capturas de target/capturas adjuntar (patrón); por omisión, todas
+#
 #   astra → GPT-6.2 Astra: interfaz (UI)
 #   sol   → GPT-6.2 Sol:   experiencia de uso (UX) y seguridad
 #
@@ -44,12 +48,13 @@ fi
 # Capturas como imágenes adjuntas (solo si existen)
 imagenes=()
 shopt -s nullglob
-for img in "$raiz"/target/capturas/*.png; do
+for img in "$raiz"/target/capturas/${CAPTURAS:-*}.png; do
   imagenes+=(-i "$img")
 done
 
 printf '%s\n' "$instrucciones" | codex exec \
   -m "$modelo" \
+  -c model_reasoning_effort="\"${ESFUERZO:-medium}\"" \
   -s read-only \
   -c approval_policy='"never"' \
   --ephemeral \

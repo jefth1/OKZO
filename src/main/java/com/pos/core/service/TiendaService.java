@@ -1,0 +1,130 @@
+package com.pos.core.service;
+
+import com.pos.core.dao.BitacoraDAO;
+import com.pos.core.dao.ReglaAlcoholDAO;
+import com.pos.core.dao.ReglaAlcoholDAO.DiaLeySeca;
+import com.pos.core.dao.ReglaAlcoholDAO.Horario;
+import com.pos.core.dao.TiendaDAO;
+import com.pos.core.db.ConexionBD;
+import com.pos.core.model.Evento;
+import com.pos.core.model.Usuario;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+
+/**
+ * Configuración de la tienda que hace el jefe: nombre, horario permitido de alcohol y días de ley
+ * seca. Cada cambio queda en la bitácora. Caja aplica las reglas de alcohol al instante.
+ */
+public class TiendaService {
+
+    public static final int MAX_NOMBRE = 40;
+    public static final int MAX_MOTIVO = 80;
+
+    private final ConexionBD bd;
+    private final TiendaDAO tienda;
+    private final ReglaAlcoholDAO alcohol;
+    private final Permisos permisos;
+    private final BitacoraDAO bitacora;
+    private final Clock reloj;
+
+    public TiendaService(ConexionBD bd, TiendaDAO tienda, ReglaAlcoholDAO alcohol, Permisos permisos,
+                         BitacoraDAO bitacora, Clock reloj) {
+        this.bd = bd;
+        this.tienda = tienda;
+        this.alcohol = alcohol;
+        this.permisos = permisos;
+        this.bitacora = bitacora;
+        this.reloj = reloj;
+    }
+
+    public String nombre() {
+        permisos.exigirJefe();
+        return tienda.obtenerNombre().orElse(ConfiguracionService.NOMBRE_TIENDA_PREDETERMINADO);
+    }
+
+    public String cambiarNombre(String nombre) {
+        String limpio = nombre == null ? "" : nombre.trim().replaceAll("\\s+", " ");
+        if (limpio.isEmpty()) {
+            throw new ValidacionException("Escribe el nombre de la tienda.");
+        }
+        if (limpio.length() > MAX_NOMBRE) {
+            throw new ValidacionException("El nombre de la tienda puede tener hasta " + MAX_NOMBRE + " letras.");
+        }
+        return bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            String antes = tienda.obtenerNombre().orElse("");
+            tienda.guardarNombre(limpio);
+            bitacora.registrar(jefe.id(), Evento.CAMBIO_CONFIGURACION, "Nombre de la tienda: «" + antes + "» → «" + limpio + "»");
+            return limpio;
+        });
+    }
+
+    public Horario horarioAlcohol() {
+        permisos.exigirJefe();
+        return alcohol.horario();
+    }
+
+    /**
+     * Horario permitido para vender alcohol. Si {@code fin} es antes que {@code inicio}, cruza la
+     * medianoche (p. ej. 18:00 a 02:00).
+     */
+    public Horario guardarHorarioAlcohol(LocalTime inicio, LocalTime fin) {
+        if (inicio == null || fin == null) {
+            throw new ValidacionException("Escribe la hora de inicio y la de fin, por ejemplo 10:00 y 22:00.");
+        }
+        if (inicio.equals(fin)) {
+            // Para Caja, inicio igual a fin significa "sin venta": se evita por error; un día sin venta es ley seca
+            throw new ValidacionException("La hora de inicio y la de fin son iguales: así no se vendería alcohol "
+                    + "en todo el día. Para un día sin venta, agrega un día de ley seca.");
+        }
+        Horario nuevo = new Horario(inicio.withSecond(0).withNano(0), fin.withSecond(0).withNano(0));
+        return bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            Horario antes = alcohol.horario();
+            alcohol.guardarHorario(nuevo);
+            bitacora.registrar(jefe.id(), Evento.CAMBIO_CONFIGURACION, "Horario de alcohol: "
+                    + ReglaAlcoholService.descripcion(antes) + " → " + ReglaAlcoholService.descripcion(nuevo));
+            return nuevo;
+        });
+    }
+
+    /** Días de ley seca de hoy en adelante. */
+    public List<DiaLeySeca> diasLeySeca() {
+        permisos.exigirJefe();
+        return alcohol.diasLeySeca(LocalDate.now(reloj));
+    }
+
+    /** Agrega un día sin venta de alcohol (o cambia su motivo). No se aceptan fechas pasadas. */
+    public void agregarLeySeca(LocalDate fecha, String motivo) {
+        if (fecha == null) {
+            throw new ValidacionException("Elige la fecha del día de ley seca.");
+        }
+        String limpio = motivo == null ? "" : motivo.trim().replaceAll("\\s+", " ");
+        if (limpio.length() > MAX_MOTIVO) {
+            throw new ValidacionException("El motivo puede tener hasta " + MAX_MOTIVO + " letras.");
+        }
+        bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            if (fecha.isBefore(LocalDate.now(reloj))) {
+                throw new ValidacionException("Esa fecha ya pasó. Elige hoy o un día próximo.");
+            }
+            alcohol.guardarLeySeca(fecha, limpio);
+            bitacora.registrar(jefe.id(), Evento.CAMBIO_CONFIGURACION, "Ley seca agregada: " + fecha
+                    + (limpio.isEmpty() ? "" : " (" + limpio + ")"));
+            return null;
+        });
+    }
+
+    public void quitarLeySeca(LocalDate fecha) {
+        bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            if (!alcohol.quitarLeySeca(fecha)) {
+                throw new ValidacionException("Ese día ya no estaba como ley seca. Vuelve a abrir la lista.");
+            }
+            bitacora.registrar(jefe.id(), Evento.CAMBIO_CONFIGURACION, "Ley seca quitada: " + fecha);
+            return null;
+        });
+    }
+}

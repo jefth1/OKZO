@@ -9,6 +9,20 @@ public interface ReglaAlcoholDAO {
 
     Horario horario();
 
+    void guardarHorario(Horario horario);
+
+    /** Días de ley seca desde {@code desde} (inclusive), por fecha. */
+    java.util.List<DiaLeySeca> diasLeySeca(LocalDate desde);
+
+    /** Agrega o reemplaza el motivo del día. */
+    void guardarLeySeca(LocalDate fecha, String motivo);
+
+    /** @return true si existía */
+    boolean quitarLeySeca(LocalDate fecha);
+
+    record DiaLeySeca(LocalDate fecha, String motivo) {
+    }
+
     /** Motivo si la fecha es día de ley seca. */
     Optional<String> leySeca(LocalDate fecha);
 

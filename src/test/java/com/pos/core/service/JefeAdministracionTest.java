@@ -1,0 +1,185 @@
+package com.pos.core.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.pos.CajaPrueba;
+import com.pos.core.dao.ReglaAlcoholDAO.Horario;
+import com.pos.core.model.Contacto;
+import com.pos.core.model.Evento;
+import com.pos.core.model.Unidad;
+import com.pos.core.model.Usuario;
+import com.pos.core.session.Sesion;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Usuarios, directorios y configuración de la tienda (Módulo 3, sección D). */
+class JefeAdministracionTest {
+
+    @TempDir
+    Path carpeta;
+
+    private CajaPrueba caja;
+
+    @BeforeEach
+    void preparar() {
+        caja = new CajaPrueba(carpeta);
+        Sesion.iniciar(caja.jefe, null);
+    }
+
+    @AfterEach
+    void cerrarSesion() {
+        Sesion.cerrar();
+    }
+
+    private UsuarioService usuarios() {
+        return caja.datos.usuarioService;
+    }
+
+    private Evento ultimoEvento() {
+        return caja.datos.bitacora.ultimos(1).get(0).evento();
+    }
+
+    // ---------- Usuarios ----------
+
+    @Test
+    void elJefeCambiaElPinDeUnCajeroYSeLimpiaSuBloqueo() {
+        for (int i = 0; i < 5; i++) {
+            assertThrows(ValidacionException.class, () -> caja.auth.autenticar(caja.ana.id(), "0000"));
+        }
+        assertThrows(ValidacionException.class, () -> caja.auth.autenticar(caja.ana.id(), "4821"), "Bloqueada");
+        usuarios().cambiarPin(caja.ana.id(), "1357");
+        assertEquals(Evento.CAMBIO_SECRETO, ultimoEvento());
+        assertEquals(caja.ana.id(), caja.auth.autenticar(caja.ana.id(), "1357").id(), "PIN nuevo y sin bloqueo");
+        assertThrows(ValidacionException.class, () -> usuarios().cambiarPin(caja.jefe.id(), "1234"), "El jefe no usa PIN");
+        assertThrows(ValidacionException.class, () -> usuarios().cambiarPin(caja.ana.id(), "12a4"));
+    }
+
+    @Test
+    void elJefeCambiaUnaContrasenaDeJefe() {
+        usuarios().cambiarContrasena(caja.jefe.id(), "jamaica2027", "jamaica2027");
+        assertEquals(caja.jefe.id(), caja.auth.autenticar(caja.jefe.id(), "jamaica2027").id());
+        assertThrows(ValidacionException.class, () -> usuarios().cambiarContrasena(caja.jefe.id(), "corta", "corta"));
+        assertThrows(ValidacionException.class,
+                () -> usuarios().cambiarContrasena(caja.ana.id(), "jamaica2027", "jamaica2027"), "Ana usa PIN");
+    }
+
+    @Test
+    void nadieDejaLaTiendaSinJefeNiSeDesactivaASiMismo() {
+        assertThrows(ValidacionException.class, () -> usuarios().cambiarActivo(caja.jefe.id(), false), "A sí mismo");
+        int otro = usuarios().crearJefe("Doña Rosa", "tamarindo26", "tamarindo26");
+        // Con otro jefe activo, Don Beto (desde la sesión de Rosa) sí puede desactivarse… pero no al último
+        Sesion.iniciar(new Usuario(otro, "Doña Rosa", com.pos.core.model.Rol.ADMINISTRADOR, true), null);
+        usuarios().cambiarActivo(caja.jefe.id(), false);
+        assertEquals(Evento.USUARIO_DESACTIVADO, ultimoEvento());
+        assertThrows(ValidacionException.class, () -> usuarios().cambiarActivo(otro, false));
+        usuarios().cambiarActivo(caja.jefe.id(), true);
+        assertTrue(usuarios().listarTodos().stream().allMatch(Usuario::activo));
+    }
+
+    @Test
+    void unCajeroDesactivadoNoEntraYYaNoPuedeVender() {
+        usuarios().cambiarActivo(caja.ana.id(), false);
+        ValidacionException e = assertThrows(ValidacionException.class, () -> caja.auth.autenticar(caja.ana.id(), "4821"));
+        assertEquals("Este usuario no está disponible.", e.getMessage());
+        assertFalse(caja.datos.usuarios.listarActivos().stream().anyMatch(u -> u.id() == caja.ana.id()), "Fuera del login");
+        // Si ya tenía la sesión abierta, su siguiente operación se rechaza (los permisos se releen)
+        Sesion.iniciar(caja.ana, null);
+        assertThrows(ValidacionException.class, () -> caja.abrirCaja(50_000));
+    }
+
+    @Test
+    void losNombresDeUsuarioNoSeRepitenNiConAcentosEnMayuscula() {
+        usuarios().crearCajero("Ángel Ruiz", "2468");
+        assertThrows(ValidacionException.class, () -> usuarios().crearCajero("ÁNGEL RUIZ", "1357"));
+    }
+
+    @Test
+    void unCajeroNoAdministraUsuariosNiLaTienda() {
+        Sesion.iniciar(caja.ana, null);
+        assertThrows(ValidacionException.class, () -> usuarios().listarTodos());
+        assertThrows(ValidacionException.class, () -> usuarios().cambiarPin(caja.ana.id(), "1111"));
+        assertThrows(ValidacionException.class, () -> caja.clientes.crear("Doña Lupe", "", ""));
+        assertThrows(ValidacionException.class, () -> caja.tienda.cambiarNombre("Mi tienda"));
+        assertThrows(ValidacionException.class, () -> caja.tienda.agregarLeySeca(LocalDate.of(2026, 12, 20), ""));
+    }
+
+    // ---------- Directorios ----------
+
+    @Test
+    void elDirectorioValidaYNoRepiteNombres() {
+        Contacto lupe = caja.clientes.crear("  Doña   Lupe ", "833 123 4567", "Vecina de enfrente");
+        assertEquals("Doña Lupe", lupe.nombre());
+        assertThrows(ValidacionException.class, () -> caja.clientes.crear("DOÑA LUPE", "", ""));
+        assertThrows(ValidacionException.class, () -> caja.clientes.crear("Don Toño", "833-abc", ""));
+        assertThrows(ValidacionException.class, () -> caja.clientes.crear(" ", "", ""));
+        Contacto editado = caja.clientes.editar(lupe.id(), "Doña Lupe Hernández", "833 123 4567", "");
+        assertEquals("Doña Lupe Hernández", editado.nombre());
+        caja.clientes.cambiarActivo(lupe.id(), false);
+        assertTrue(caja.clientes.listar(false).isEmpty());
+        ValidacionException duplicado = assertThrows(ValidacionException.class,
+                () -> caja.clientes.crear("Doña Lupe Hernández", "", ""));
+        assertTrue(duplicado.getMessage().contains("reactívalo"), duplicado.getMessage());
+    }
+
+    @Test
+    void unProveedorDadoDeAltaAquiSeOfreceEnProductosYEntradas() {
+        Contacto golfo = caja.proveedoresJefe.crear("Distribuidora del Golfo", "833 000 0000", "");
+        assertTrue(caja.productosJefe.proveedores().stream().anyMatch(p -> p.id() == golfo.id()));
+        caja.proveedoresJefe.cambiarActivo(golfo.id(), false);
+        assertFalse(caja.inventario.proveedores().stream().anyMatch(p -> p.id() == golfo.id()), "Desactivado ya no");
+        assertThrows(ValidacionException.class, () -> caja.inventario.entrada(caja.leche.id(), Unidad.PIEZA,
+                Unidad.MIL, null, golfo.id(), ""));
+    }
+
+    // ---------- Configuración de la tienda ----------
+
+    @Test
+    void elNombreDeLaTiendaCambiaYQuedaEnLaBitacora() {
+        assertEquals("OKZO Centro", caja.tienda.cambiarNombre("  OKZO   Centro "));
+        assertEquals("OKZO Centro", caja.tienda.nombre());
+        assertEquals(Evento.CAMBIO_CONFIGURACION, ultimoEvento());
+        assertThrows(ValidacionException.class, () -> caja.tienda.cambiarNombre(""));
+    }
+
+    @Test
+    void elHorarioDeAlcoholQueGuardaElJefeLoAplicaCaja() {
+        ReglaAlcoholService regla = new ReglaAlcoholService(new com.pos.core.dao.ReglaAlcoholDAOSQLite(caja.datos.bd),
+                caja.reloj);
+        LocalDateTime nueveDeLaNoche = LocalDateTime.of(2026, 12, 1, 21, 0);
+        regla.validar(true, "Cerveza", nueveDeLaNoche); // 10:00–22:00 por omisión
+        Horario nuevo = caja.tienda.guardarHorarioAlcohol(LocalTime.of(11, 0), LocalTime.of(20, 0));
+        assertEquals(LocalTime.of(20, 0), nuevo.fin());
+        assertThrows(ValidacionException.class, () -> regla.validar(true, "Cerveza", nueveDeLaNoche));
+        assertThrows(ValidacionException.class,
+                () -> caja.tienda.guardarHorarioAlcohol(LocalTime.of(10, 0), LocalTime.of(10, 0)), "Iguales");
+        // Cruzando la medianoche
+        caja.tienda.guardarHorarioAlcohol(LocalTime.of(18, 0), LocalTime.of(2, 0));
+        regla.validar(true, "Cerveza", LocalDateTime.of(2026, 12, 1, 23, 30));
+    }
+
+    @Test
+    void losDiasDeLeySecaSeAgreganYQuitanSinFechasPasadas() {
+        LocalDate hoy = LocalDate.of(2026, 12, 1); // reloj de la prueba
+        caja.tienda.agregarLeySeca(hoy.plusDays(5), "Elecciones");
+        caja.tienda.agregarLeySeca(hoy, "");
+        assertEquals(2, caja.tienda.diasLeySeca().size());
+        assertThrows(ValidacionException.class, () -> caja.tienda.agregarLeySeca(hoy.minusDays(1), ""));
+        ReglaAlcoholService regla = new ReglaAlcoholService(new com.pos.core.dao.ReglaAlcoholDAOSQLite(caja.datos.bd),
+                caja.reloj);
+        ValidacionException ley = assertThrows(ValidacionException.class,
+                () -> regla.validar(true, "Cerveza", LocalDateTime.of(2026, 12, 6, 12, 0)));
+        assertTrue(ley.getMessage().contains("Elecciones"), ley.getMessage());
+        caja.tienda.quitarLeySeca(hoy.plusDays(5));
+        regla.validar(true, "Cerveza", LocalDateTime.of(2026, 12, 6, 12, 0));
+        assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(hoy.plusDays(5)), "Ya no estaba");
+    }
+}

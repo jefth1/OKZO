@@ -2,6 +2,8 @@ package com.pos;
 
 import com.pos.core.dao.CategoriaDAOSQLite;
 import com.pos.core.dao.DevolucionDAOSQLite;
+import com.pos.core.dao.DirectorioDAOSQLite;
+import com.pos.core.dao.TiendaDAOSQLite;
 import com.pos.core.dao.ProductoDAO;
 import com.pos.core.dao.ProductoDAOSQLite;
 import com.pos.core.dao.ProveedorDAOSQLite;
@@ -18,6 +20,8 @@ import com.pos.core.service.CategoriaService;
 import com.pos.core.service.InventarioService;
 import com.pos.core.service.ProductoService;
 import com.pos.core.service.DevolucionService;
+import com.pos.core.service.DirectorioService;
+import com.pos.core.service.TiendaService;
 import com.pos.core.service.ReglaAlcoholService;
 import com.pos.core.service.TurnoService;
 import com.pos.core.service.VentaService;
@@ -47,6 +51,9 @@ public final class CajaPrueba {
     public final CategoriaService categorias;
     public final ProductoService productosJefe;
     public final InventarioService inventario;
+    public final DirectorioService proveedoresJefe;
+    public final DirectorioService clientes;
+    public final TiendaService tienda;
     public final Usuario ana;
     public final Usuario jefe;
     public final Producto leche;
@@ -73,6 +80,10 @@ public final class CajaPrueba {
         productosJefe = new ProductoService(datos.bd, productos, categoriaDAO, proveedorDAO, datos.permisos,
                 datos.bitacora, reloj);
         inventario = new InventarioService(datos.bd, productos, proveedorDAO, datos.permisos, datos.bitacora, reloj);
+        proveedoresJefe = new DirectorioService(datos.bd, DirectorioDAOSQLite.proveedores(datos.bd), datos.permisos, "proveedor");
+        clientes = new DirectorioService(datos.bd, DirectorioDAOSQLite.clientes(datos.bd), datos.permisos, "cliente");
+        tienda = new TiendaService(datos.bd, new TiendaDAOSQLite(datos.bd), new ReglaAlcoholDAOSQLite(datos.bd),
+                datos.permisos, datos.bitacora, reloj);
 
         ana = datos.cajero("Ana López", "4821");
         jefe = datos.jefe("Don Beto", CONTRASENA_JEFE);

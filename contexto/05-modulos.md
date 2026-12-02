@@ -182,3 +182,17 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   en vez de cortar cifras; alto mínimo de 11em y la sección se desplaza si no cabe (nunca una lista de un renglón).
 - Tras guardar, el aviso se muestra **después** de recargar la lista; el renglón queda elegido y a la vista, y al
   cerrar un diálogo el foco vuelve a la lista (para seguir con el teclado).
+
+### Decisiones técnicas (Sección D: usuarios, proveedores, clientes y configuración)
+- **Usuarios** (`UsuarioService`): el jefe da de alta cajeros (PIN de 4) y jefes (contraseña ≥ 8), cambia el PIN de
+  un cajero o la contraseña de un jefe (limpia intentos fallidos y bloqueo) y desactiva o reactiva. **No se puede
+  desactivar uno mismo ni al último jefe activo** (se cuenta dentro de la transacción). Un desactivado no aparece en
+  el login ("Este usuario no está disponible") y, si tenía sesión, su siguiente operación se rechaza (los permisos
+  se releen). Nombres únicos sin distinguir mayúsculas ni acentos en mayúscula (comparación en Java). Bitácora:
+  CAMBIO_SECRETO, USUARIO_DESACTIVADO/REACTIVADO. Los campos de PIN y contraseña se borran al cerrar el diálogo.
+- **Directorio** (`DirectorioService`, un solo DAO para `proveedores` y `clientes`): nombre único (≤ 60), teléfono
+  con números, espacios, guion, + y paréntesis (≤ 20), notas (≤ 200); activar/desactivar. Un proveedor desactivado
+  ya no se ofrece en productos ni entradas. Migración **V5**: tabla `clientes` (base para el fiado si se decide).
+- **Tienda** (`TiendaService`): nombre (≤ 40); horario de alcohol (inicio ≠ fin; si el fin es antes, cruza la
+  medianoche); días de ley seca (hoy o futuros, motivo ≤ 80; agregar y quitar). Todo a la bitácora como
+  CAMBIO_CONFIGURACION; Caja lo aplica al instante (lee la misma regla).

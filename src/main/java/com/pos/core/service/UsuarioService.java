@@ -29,6 +29,74 @@ public class UsuarioService {
         return usuarios.listarActivos();
     }
 
+    /** Todos los usuarios, activos y desactivados (sección Usuarios del jefe). */
+    public List<Usuario> listarTodos() {
+        permisos.exigirJefe();
+        return usuarios.listarTodos();
+    }
+
+    /** El jefe cambia el PIN de un cajero (p. ej. lo olvidó). Limpia sus intentos fallidos y su bloqueo. */
+    public void cambiarPin(int id, String pin) {
+        Secretos.validarPin(pin);
+        bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            Usuario u = exigir(id);
+            if (u.esJefe()) {
+                throw new ValidacionException(u.nombre() + " es jefe: entra con contraseña, no con PIN.");
+            }
+            usuarios.cambiarSecreto(id, Secretos.hashear(pin));
+            bitacora.registrar(jefe.id(), Evento.CAMBIO_SECRETO, "PIN de " + u.nombre());
+            return null;
+        });
+    }
+
+    /** El jefe cambia la contraseña de un jefe (la suya o la de otro). Limpia sus intentos fallidos y su bloqueo. */
+    public void cambiarContrasena(int id, String contrasena, String confirmacion) {
+        Secretos.validarContrasena(contrasena, confirmacion);
+        bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            Usuario u = exigir(id);
+            if (!u.esJefe()) {
+                throw new ValidacionException(u.nombre() + " es cajero: entra con PIN, no con contraseña.");
+            }
+            usuarios.cambiarSecreto(id, Secretos.hashear(contrasena));
+            bitacora.registrar(jefe.id(), Evento.CAMBIO_SECRETO, "Contraseña de " + u.nombre());
+            return null;
+        });
+    }
+
+    /**
+     * Desactivado, ya no aparece en el login ni puede hacer nada (los permisos se releen en cada
+     * operación). No se puede desactivar uno mismo ni al último jefe activo (se revisa en la
+     * transacción: dos jefes desactivándose a la vez no dejan la tienda sin ninguno).
+     */
+    public Usuario cambiarActivo(int id, boolean activo) {
+        return bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            Usuario u = exigir(id);
+            if (u.activo() == activo) {
+                return u;
+            }
+            if (!activo) {
+                if (u.id() == jefe.id()) {
+                    throw new ValidacionException("No puedes desactivar tu propio usuario.");
+                }
+                if (u.esJefe() && usuarios.contarJefesActivos() <= 1) {
+                    throw new ValidacionException(u.nombre() + " es el único jefe activo: la tienda no puede quedarse sin jefe.");
+                }
+            }
+            usuarios.cambiarActivo(id, activo);
+            bitacora.registrar(jefe.id(), activo ? Evento.USUARIO_REACTIVADO : Evento.USUARIO_DESACTIVADO,
+                    (u.esJefe() ? "Jefe: " : "Cajero: ") + u.nombre());
+            return exigir(id);
+        });
+    }
+
+    private Usuario exigir(int id) {
+        return usuarios.buscarPorId(id)
+                .orElseThrow(() -> new ValidacionException("Ese usuario ya no existe. Vuelve a abrir la lista."));
+    }
+
     /** El jefe (el de la sesión) registra un cajero que entrará con PIN. */
     public int crearCajero(String nombre, String pin) {
         // Permiso, alta y bitácora en la misma transacción: o se guardan todas, o ninguna

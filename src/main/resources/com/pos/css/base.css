@@ -660,6 +660,10 @@
     -fx-border-radius: 1.25em, 1em;
 }
 
+.tarjeta-configuracion {
+    -fx-max-width: 46em;
+}
+
 .panel-stock {
     -fx-max-width: 34em;
 }

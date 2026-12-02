@@ -82,15 +82,8 @@ public class UsuarioDAOSQLite implements UsuarioDAO {
 
     @Override
     public boolean existeNombre(String nombre) {
-        return bd.usar(c -> {
-            // La columna es COLLATE NOCASE: "ana" y "Ana" cuentan como el mismo nombre
-            try (PreparedStatement ps = c.prepareStatement("SELECT 1 FROM usuarios WHERE nombre = ?")) {
-                ps.setString(1, nombre);
-                try (ResultSet rs = ps.executeQuery()) {
-                    return rs.next();
-                }
-            }
-        });
+        // En Java: el NOCASE de SQLite solo ignora mayúsculas en ASCII ("ÁNGEL" contaría distinto de "Ángel")
+        return listarTodos().stream().anyMatch(u -> u.nombre().equalsIgnoreCase(nombre.trim()));
     }
 
     @Override
@@ -158,5 +151,61 @@ public class UsuarioDAOSQLite implements UsuarioDAO {
                 rs.getString("nombre"),
                 Rol.valueOf(rs.getString("rol")),
                 rs.getInt("activo") == 1);
+    }
+
+    @Override
+    public List<Usuario> listarTodos() {
+        return bd.usar(c -> {
+            String sql = "SELECT " + COLUMNAS + " FROM usuarios ORDER BY activo DESC, rol = 'ADMINISTRADOR', nombre";
+            try (PreparedStatement ps = c.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+                List<Usuario> lista = new ArrayList<>();
+                while (rs.next()) {
+                    lista.add(mapear(rs));
+                }
+                return lista;
+            }
+        });
+    }
+
+    @Override
+    public void cambiarSecreto(int id, String hashSecreto) {
+        bd.usar(c -> {
+            // Con el secreto nuevo, los intentos fallidos del anterior ya no cuentan
+            try (PreparedStatement ps = c.prepareStatement(
+                    "UPDATE usuarios SET hash_secreto = ?, intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id = ?")) {
+                ps.setString(1, hashSecreto);
+                ps.setInt(2, id);
+                if (ps.executeUpdate() != 1) {
+                    throw new java.sql.SQLException("Usuario inexistente: " + id);
+                }
+                return null;
+            }
+        });
+    }
+
+    @Override
+    public void cambiarActivo(int id, boolean activo) {
+        bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("UPDATE usuarios SET activo = ? WHERE id = ?")) {
+                ps.setInt(1, activo ? 1 : 0);
+                ps.setInt(2, id);
+                if (ps.executeUpdate() != 1) {
+                    throw new java.sql.SQLException("Usuario inexistente: " + id);
+                }
+                return null;
+            }
+        });
+    }
+
+    @Override
+    public int contarJefesActivos() {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT COUNT(*) FROM usuarios WHERE rol = 'ADMINISTRADOR' AND activo = 1");
+                 ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        });
     }
 }

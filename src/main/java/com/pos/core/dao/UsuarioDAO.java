@@ -12,6 +12,17 @@ import java.util.Optional;
  */
 public interface UsuarioDAO {
 
+    /** Todos los usuarios (activos y desactivados) para la sección Usuarios del jefe, por nombre. */
+    List<Usuario> listarTodos();
+
+    /** Cambia el PIN o la contraseña (hash BCrypt) y limpia los intentos fallidos y el bloqueo. */
+    void cambiarSecreto(int id, String hashSecreto);
+
+    void cambiarActivo(int id, boolean activo);
+
+    /** Jefes activos (para no dejar la tienda sin ninguno). */
+    int contarJefesActivos();
+
     /** Usuarios activos para el login: primero los cajeros por nombre, el jefe al final. */
     List<Usuario> listarActivos();
 

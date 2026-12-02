@@ -3,7 +3,11 @@ package com.pos.modulos.administrador;
 import com.pos.core.session.Sesion;
 import com.pos.core.tema.Opciones.Navegacion;
 import com.pos.core.util.Controles;
+import com.pos.app.Contenedor;
 import com.pos.modulos.administrador.secciones.CategoriasSeccion;
+import com.pos.modulos.administrador.secciones.ConfiguracionSeccion;
+import com.pos.modulos.administrador.secciones.DirectorioSeccion;
+import com.pos.modulos.administrador.secciones.UsuariosSeccion;
 import com.pos.modulos.administrador.secciones.InicioSeccion;
 import com.pos.modulos.administrador.secciones.InventarioSeccion;
 import com.pos.modulos.administrador.secciones.ProductosSeccion;
@@ -112,6 +116,10 @@ public class PanelAdministradorController implements PanelJefe {
             case PRODUCTOS -> new ProductosSeccion(this);
             case INVENTARIO -> new InventarioSeccion(this);
             case CATEGORIAS -> new CategoriasSeccion(this);
+            case USUARIOS -> new UsuariosSeccion(this);
+            case PROVEEDORES -> new DirectorioSeccion(this, seccion, Contenedor.proveedores(), "proveedor", "proveedores");
+            case CLIENTES -> new DirectorioSeccion(this, seccion, Contenedor.clientes(), "cliente", "clientes");
+            case CONFIGURACION -> new ConfiguracionSeccion(this);
             default -> new ProximamenteSeccion(this, seccion);
         };
     }

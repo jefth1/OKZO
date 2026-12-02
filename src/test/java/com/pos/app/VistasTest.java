@@ -858,6 +858,82 @@ class VistasTest {
                 1000, 640);
     }
 
+    /** Panel del jefe, sección D: usuarios, proveedores, clientes y configuración. */
+    @Test
+    void jefeUsuariosDirectorioYConfiguracion() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        // 1) Usuarios: Ctrl+N da de alta un cajero por teclado; desactivarse a uno mismo no se permite
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "10-jefe-usuarios", raiz -> {
+            navegar(raiz, "Usuarios");
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            raiz.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                    javafx.scene.input.KeyCode.N, false, true, false, false));
+            assertEquals(2, capas.getChildren().size(), "Ctrl+N abre el alta de cajero");
+            capas.applyCss();
+            Parent dialogo = (Parent) capas.getChildren().get(1);
+            campoConAyuda(dialogo, "Nombre como").setText("Pedro Sánchez");
+            TextField pin = campoConAyuda(dialogo, "4 números");
+            pin.setText("2580");
+            pin.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(1, capas.getChildren().size(), "Se guardó");
+            assertTrue(Contenedor.usuarios().listarTodos().stream().anyMatch(u -> u.nombre().equals("Pedro Sánchez")));
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<com.pos.core.model.Usuario> tabla =
+                    (javafx.scene.control.TableView<com.pos.core.model.Usuario>) raiz.lookup(".table-view");
+            tabla.getSelectionModel().select(tabla.getItems().stream().filter(u -> u.id() == jefe.id()).findFirst().orElseThrow());
+            assertTrue(boton((Parent) raiz, "Desactivar").isDisabled(), "No se ofrece desactivarse a sí mismo");
+        });
+        // 2) Proveedores y clientes: alta desde el diálogo
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "10b-jefe-proveedores", raiz -> {
+            navegar(raiz, "Proveedores");
+            boton((Parent) raiz, "Nuevo proveedor").fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            Parent dialogo = (Parent) capas.getChildren().get(1);
+            campoConAyuda(dialogo, "Por ejemplo: Distribuidora").setText("Abarrotera del Puerto");
+            TextField telefono = campoConAyuda(dialogo, "Opcional, por ejemplo 833");
+            telefono.setText("833 210 4455");
+            telefono.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(1, capas.getChildren().size());
+        });
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA.conModo(ModoColor.OSCURO), "10c-jefe-clientes", raiz -> {
+            navegar(raiz, "Clientes");
+            boton((Parent) raiz, "Nuevo cliente").fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            capas.applyCss();
+            TextField nombre = campoConAyuda((Parent) capas.getChildren().get(1), "Por ejemplo: Doña Lupe");
+            nombre.setText("Doña Lupe");
+            nombre.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(1, capas.getChildren().size());
+            assertEquals(1, Contenedor.clientes().listar(false).size());
+        });
+        // 3) Configuración: horario de alcohol y un día de ley seca
+        capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "10d-jefe-configuracion", raiz -> {
+            navegar(raiz, "Configuración");
+            TextField desde = campoConAyuda((Parent) raiz, "Desde");
+            TextField hasta = campoConAyuda((Parent) raiz, "Hasta");
+            desde.setText("11");
+            hasta.setText("21:30");
+            hasta.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(java.time.LocalTime.of(21, 30), Contenedor.tienda().horarioAlcohol().fin());
+            javafx.scene.control.DatePicker fecha = (javafx.scene.control.DatePicker) raiz.lookup(".date-picker");
+            fecha.getEditor().setText(java.time.LocalDate.now().plusDays(3)
+                    .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+            TextField motivo = campoConAyuda((Parent) raiz, "Motivo");
+            motivo.setText("Elecciones");
+            motivo.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(1, Contenedor.tienda().diasLeySeca().size());
+        });
+        // 4) Peor espacio: 1000 × 640, letra 20, táctil
+        Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
+        Sesion.iniciar(jefe, grande);
+        capturar(Vista.PANEL_ADMINISTRADOR, grande, "10e-jefe-configuracion-1000x640",
+                raiz -> navegar(raiz, "Configuración"), 1000, 640);
+        // Se deja el horario como estaba para otras pruebas
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        Contenedor.tienda().guardarHorarioAlcohol(java.time.LocalTime.of(10, 0), java.time.LocalTime.of(22, 0));
+    }
+
     private static long categoria(String nombre) {
         return Contenedor.categorias().listar(true).stream().filter(c -> c.nombre().equals(nombre)).findFirst()
                 .map(com.pos.core.model.Inventario.Categoria::id)

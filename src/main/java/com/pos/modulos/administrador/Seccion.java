@@ -10,12 +10,12 @@ public enum Seccion {
     PRODUCTOS("Productos", "Alta, precios y estado", null),
     INVENTARIO("Inventario", "Entradas y ajustes", null),
     CATEGORIAS("Categorías", "Agrupa tus productos", null),
-    PROVEEDORES("Proveedores", "Directorio de proveedores", "la siguiente etapa"),
-    CLIENTES("Clientes", "Directorio de clientes", "la siguiente etapa"),
-    USUARIOS("Usuarios", "Cajeros y jefes", "la siguiente etapa"),
+    PROVEEDORES("Proveedores", "Directorio de proveedores", null),
+    CLIENTES("Clientes", "Directorio de clientes", null),
+    USUARIOS("Usuarios", "Cajeros y jefes", null),
     REPORTES("Reportes", "Día, semana, mes y más vendidos", "la etapa de reportes"),
     CORTES("Cortes de caja", "Historial con diferencias", "la etapa de reportes"),
-    CONFIGURACION("Configuración", "Tienda y horario de alcohol", "la siguiente etapa");
+    CONFIGURACION("Configuración", "Tienda y horario de alcohol", null);
 
     private final String titulo;
     private final String descripcion;

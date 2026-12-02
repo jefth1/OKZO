@@ -4,6 +4,7 @@ import com.pos.core.dao.AparienciaDAOSQLite;
 import com.pos.core.dao.BitacoraDAOSQLite;
 import com.pos.core.dao.CategoriaDAOSQLite;
 import com.pos.core.dao.DevolucionDAOSQLite;
+import com.pos.core.dao.DirectorioDAOSQLite;
 import com.pos.core.dao.ProductoDAOSQLite;
 import com.pos.core.dao.ProveedorDAOSQLite;
 import com.pos.core.dao.ReglaAlcoholDAOSQLite;
@@ -21,6 +22,8 @@ import com.pos.core.service.InventarioService;
 import com.pos.core.service.ProductoService;
 import com.pos.core.service.ConfiguracionService;
 import com.pos.core.service.DevolucionService;
+import com.pos.core.service.DirectorioService;
+import com.pos.core.service.TiendaService;
 import com.pos.core.service.ReglaAlcoholService;
 import com.pos.core.service.TurnoService;
 import com.pos.core.service.VentaService;
@@ -46,6 +49,9 @@ public final class Contenedor {
     private static CategoriaService categorias;
     private static ProductoService productos;
     private static InventarioService inventario;
+    private static DirectorioService proveedores;
+    private static DirectorioService clientes;
+    private static TiendaService tienda;
     private static VentaService ventas;
     private static DevolucionService devoluciones;
     private static ReglaAlcoholService alcohol;
@@ -83,6 +89,21 @@ public final class Contenedor {
         categorias = new CategoriaService(bd, categoriaDAO, permisos);
         productos = new ProductoService(bd, productoDAO, categoriaDAO, proveedorDAO, permisos, bitacoraDAO, reloj);
         inventario = new InventarioService(bd, productoDAO, proveedorDAO, permisos, bitacoraDAO, reloj);
+        proveedores = new DirectorioService(bd, DirectorioDAOSQLite.proveedores(bd), permisos, "proveedor");
+        clientes = new DirectorioService(bd, DirectorioDAOSQLite.clientes(bd), permisos, "cliente");
+        tienda = new TiendaService(bd, new TiendaDAOSQLite(bd), new ReglaAlcoholDAOSQLite(bd), permisos, bitacoraDAO, reloj);
+    }
+
+    public static DirectorioService proveedores() {
+        return requerir(proveedores);
+    }
+
+    public static DirectorioService clientes() {
+        return requerir(clientes);
+    }
+
+    public static TiendaService tienda() {
+        return requerir(tienda);
     }
 
     public static CategoriaService categorias() {

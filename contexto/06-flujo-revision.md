@@ -24,6 +24,10 @@ Los revisores **solo leen**: no modifican archivos. Reportan a Opus.
    Si un desacuerdo con un revisor no se resuelve, se le pregunta al dueño.
 6. Sección aprobada → commit.
 
+**Ahorro de uso (decisión del dueño):** los tres revisores trabajan en **nivel medio** (Codex con
+`model_reasoning_effort="medium"`, Sonnet con esfuerzo medio) y a Codex solo se le adjuntan las capturas de la
+sección (`CAPTURAS='10-*' scripts/revisar.sh …`).
+
 **Mientras un revisor corre pruebas, Opus no corre Maven ni cambia archivos**: comparten `target/` y el árbol de
 trabajo, y un `mvn clean` simultáneo produce fallos falsos (`NoClassDefFoundError`). Los cambios esperan a que
 lleguen los reportes.
