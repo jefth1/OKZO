@@ -29,11 +29,6 @@ public class UsuarioService {
         return usuarios.listarActivos();
     }
 
-    /** Versión de sesión del usuario (el login la guarda en la sesión). No revela nada sensible. */
-    public int versionSesion(int id) {
-        return usuarios.versionSesion(id);
-    }
-
     /** Todos los usuarios, activos y desactivados (sección Usuarios del jefe). */
     public List<Usuario> listarTodos() {
         permisos.exigirJefe();

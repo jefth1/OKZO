@@ -43,12 +43,27 @@ public class AuthService {
     }
 
     /**
+     * Usuario autenticado y su versión de sesión, leídas en la misma transacción que verificó la credencial:
+     * si el jefe lo desactiva y reactiva justo después, la sesión que nace con esta versión ya no vale.
+     */
+    public record Acceso(Usuario usuario, int versionSesion) {
+    }
+
+    /**
      * Verifica el PIN o la contraseña del usuario elegido en el login.
      *
      * @return el usuario autenticado
      * @throws ValidacionException con un mensaje listo para mostrar
      */
     public Usuario autenticar(int usuarioId, String secreto) {
+        return entrar(usuarioId, secreto).usuario();
+    }
+
+    /**
+     * Como {@link #autenticar}, pero devuelve también la versión de sesión para {@code Sesion.iniciar}.
+     * Es lo que usa el login.
+     */
+    public Acceso entrar(int usuarioId, String secreto) {
         Usuario usuario = usuarios.buscarPorId(usuarioId)
                 .filter(Usuario::activo)
                 .orElseThrow(() -> new ValidacionException("Este usuario no está disponible."));
@@ -63,24 +78,24 @@ public class AuthService {
         // Decisión completa en UNA transacción IMMEDIATE: comprobar bloqueo, verificar y
         // registrar el resultado. Así otra ventana no puede borrar un bloqueo recién puesto.
         Decision d = bd.enTransaccion(c -> {
-            // Se relee dentro de la transacción: pudo desactivarse justo antes de entrar
-            boolean sigueActivo = usuarios.buscarPorId(usuarioId).map(Usuario::activo).orElse(false);
-            if (!sigueActivo) {
+            // Se relee dentro de la transacción: pudo desactivarse, o cambiar su PIN o contraseña, justo antes
+            Usuario vigente = usuarios.buscarPorId(usuarioId).filter(Usuario::activo).orElse(null);
+            if (vigente == null) {
                 return Decision.NO_DISPONIBLE;
             }
-            Duration restante = restanteBloqueo(usuario);
+            Duration restante = restanteBloqueo(vigente);
             if (restante != null) {
                 return Decision.bloqueado(restante);
             }
-            if (coincide(usuario, secreto)) {
-                usuarios.guardarEstadoAcceso(usuario.id(), EstadoAcceso.LIMPIO);
-                return Decision.aceptado(usuario);
+            if (coincide(vigente, secreto)) {
+                usuarios.guardarEstadoAcceso(vigente.id(), EstadoAcceso.LIMPIO);
+                return Decision.aceptado(vigente, usuarios.versionSesion(vigente.id()));
             }
-            return registrarFallo(usuario) ? Decision.bloqueado(BLOQUEO) : Decision.RECHAZADO;
+            return registrarFallo(vigente) ? Decision.bloqueado(BLOQUEO) : Decision.RECHAZADO;
         });
         // El rechazo se comunica después de confirmar la escritura
         return switch (d.resultado()) {
-            case ACEPTADO -> d.usuario();
+            case ACEPTADO -> new Acceso(d.usuario(), d.version());
             case BLOQUEADO -> throw new ValidacionException(mensajeBloqueo(d.restante()));
             case RECHAZADO -> throw new ValidacionException(usuario.esJefe() ? "Contraseña incorrecta." : "PIN incorrecto.");
             case NO_DISPONIBLE -> throw new ValidacionException("Este usuario no está disponible.");
@@ -122,7 +137,7 @@ public class AuthService {
             for (Usuario jefe : disponibles) {
                 if (coincide(jefe, contrasena)) {
                     usuarios.guardarEstadoAcceso(jefe.id(), EstadoAcceso.LIMPIO);
-                    return Decision.aceptado(jefe);
+                    return Decision.aceptado(jefe, 0); // la autorización no abre sesión: sin versión
                 }
             }
             // Nadie coincide: cuenta como fallo para cada jefe y queda registrado
@@ -209,17 +224,17 @@ public class AuthService {
     }
 
     /** Resultado de un intento, decidido dentro de la transacción y comunicado después. */
-    private record Decision(Resultado resultado, Usuario usuario, Duration restante) {
+    private record Decision(Resultado resultado, Usuario usuario, int version, Duration restante) {
 
-        static final Decision RECHAZADO = new Decision(Resultado.RECHAZADO, null, null);
-        static final Decision NO_DISPONIBLE = new Decision(Resultado.NO_DISPONIBLE, null, null);
+        static final Decision RECHAZADO = new Decision(Resultado.RECHAZADO, null, 0, null);
+        static final Decision NO_DISPONIBLE = new Decision(Resultado.NO_DISPONIBLE, null, 0, null);
 
-        static Decision aceptado(Usuario u) {
-            return new Decision(Resultado.ACEPTADO, u, null);
+        static Decision aceptado(Usuario u, int version) {
+            return new Decision(Resultado.ACEPTADO, u, version, null);
         }
 
         static Decision bloqueado(Duration restante) {
-            return new Decision(Resultado.BLOQUEADO, null, restante);
+            return new Decision(Resultado.BLOQUEADO, null, 0, restante);
         }
     }
 

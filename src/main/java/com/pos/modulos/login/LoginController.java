@@ -191,9 +191,9 @@ public class LoginController {
         }
         String secreto = seleccionado.esJefe() ? campoContrasena.getText() : campoPin.getText();
         try {
-            Usuario usuario = auth.autenticar(seleccionado.id(), secreto);
-            Sesion.iniciar(usuario, apariencias.obtener(usuario.id()).orElse(null),
-                    Contenedor.usuarios().versionSesion(usuario.id()));
+            AuthService.Acceso acceso = auth.entrar(seleccionado.id(), secreto);
+            Usuario usuario = acceso.usuario();
+            Sesion.iniciar(usuario, apariencias.obtener(usuario.id()).orElse(null), acceso.versionSesion());
             Navegador.entrarTrasLogin();
         } catch (ValidacionException e) {
             mensaje.setText(e.getMessage());

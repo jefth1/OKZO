@@ -103,6 +103,13 @@ public class ConfiguracionSeccion extends VistaSeccion {
                 return d;
             }
         });
+        // Si el jefe vacía el campo a mano, ya no hay fecha rechazada que devolver. (Cuando lo vacía el DatePicker
+        // al perder el foco, el control ya no tiene el foco y se conserva.)
+        fecha.getEditor().textProperty().addListener((o, antes, ahora) -> {
+            if ((ahora == null || ahora.isBlank()) && fecha.isFocused()) {
+                fechaRechazada = null;
+            }
+        });
         fecha.focusedProperty().addListener((o, antes, ahora) -> {
             if (!ahora) {
                 // Después de que el DatePicker haya vaciado el campo
@@ -190,6 +197,10 @@ public class ConfiguracionSeccion extends VistaSeccion {
 
     @Override
     public void alMostrar() {
+        // Los valores se vuelven a cargar: los avisos de la visita anterior ya no aplican
+        for (Label m : new Label[] {mensajeTienda, mensajeHorario, mensajeLeySeca}) {
+            Controles.mostrarMensaje(m, null);
+        }
         intentar(() -> {
             nombre.setText(Contenedor.tienda().nombre());
             mostrarHorario(Contenedor.tienda().horarioAlcohol());
@@ -228,28 +239,59 @@ public class ConfiguracionSeccion extends VistaSeccion {
             mostrarHorario(h);
             decir(mensajeHorario, "Horario guardado: la venta de alcohol es " + ReglaAlcoholService.descripcion(h) + ".", false);
         } catch (HorarioDesactualizadoException e) {
-            // Se conserva la captura; el siguiente Guardar compara contra el horario que ya se avisó
-            horarioVisto = e.vigente();
-            horarioActual.setText("Ahora se permite " + ReglaAlcoholService.descripcion(e.vigente()) + ".");
-            decir(mensajeHorario, e.getMessage(), true);
+            // El límite que el jefe no tocó toma el valor nuevo (no se devuelve uno que el otro corrigió); el que
+            // sí tocó se conserva para que lo revise. El siguiente Guardar compara contra el horario avisado.
+            Horario anterior = horarioVisto;
+            Horario vigente = e.vigente();
+            java.util.List<String> revisar = new java.util.ArrayList<>();
+            sincronizarHora(inicio, anterior.inicio(), vigente.inicio(), "«desde»", revisar);
+            sincronizarHora(fin, anterior.fin(), vigente.fin(), "«hasta»", revisar);
+            horarioVisto = vigente;
+            horarioActual.setText("Ahora se permite " + ReglaAlcoholService.descripcion(vigente) + ".");
+            decir(mensajeHorario, e.getMessage() + (revisar.isEmpty()
+                    ? " Los campos ya muestran ese cambio; revisa y guarda otra vez."
+                    : " Tú también cambiaste " + String.join(" y ", revisar) + ": revisa y guarda otra vez."), true);
         } catch (ValidacionException e) {
             decir(mensajeHorario, e.getMessage(), true);
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // detalle técnico a la consola; al jefe, qué pasó y qué hacer
+            decir(mensajeHorario, "No se pudo guardar el horario. Intenta de nuevo; si sigue, reinicia la aplicación.", true);
         }
     }
 
-    /** "10", "10:00" o "9:30". */
+    /** Si el campo sigue con el valor que se vio y el otro jefe lo cambió, toma el nuevo; si no, lo anota. */
+    private static void sincronizarHora(TextField campo, LocalTime antes, LocalTime ahora, String cual,
+                                        java.util.List<String> revisar) {
+        if (antes.equals(ahora)) {
+            return;
+        }
+        if (antes.equals(horaOpcional(campo.getText()))) {
+            campo.setText(ahora.toString());
+        } else {
+            revisar.add(cual);
+        }
+    }
+
+    /** "10", "10:00" o "9:30". Sin segundos: lo que se escribe es lo que se guarda. */
     private static LocalTime leerHora(TextField campo, String cual) {
-        String texto = campo.getText().trim();
-        try {
-            if (texto.matches("\\d{1,2}")) {
-                return LocalTime.of(Integer.parseInt(texto), 0);
-            }
-            return LocalTime.parse(texto.length() == 4 ? "0" + texto : texto);
-        } catch (java.time.DateTimeException | NumberFormatException e) {
+        LocalTime hora = horaOpcional(campo.getText());
+        if (hora == null) {
             campo.requestFocus();
             campo.selectAll();
             throw new ValidacionException("Revisa la hora «" + cual + "»: escríbela como 10:00 o 22:30.");
         }
+        return hora;
+    }
+
+    /** La hora escrita, o null si no tiene la forma H, HH, H:mm o HH:mm (o no existe, como 25:00). */
+    private static LocalTime horaOpcional(String texto) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2})(?::(\\d{2}))?").matcher(texto.trim());
+        if (!m.matches()) {
+            return null;
+        }
+        int h = Integer.parseInt(m.group(1));
+        int min = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
+        return h < 24 && min < 60 ? LocalTime.of(h, min) : null;
     }
 
     /** null si está vacía o no es una fecha real. */

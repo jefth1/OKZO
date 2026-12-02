@@ -68,7 +68,7 @@ public class Permisos {
      * Usuario de la sesión aunque ya no esté activo: solo para conservar la venta en pantalla al cerrar
      * sesión (pausarla), para que una baja no la pierda ni deje a Caja sin salida.
      */
-    public Usuario usuarioParaSalir() {
+    Usuario usuarioParaSalir() {
         if (!Sesion.activa()) {
             throw new ValidacionException("Inicia sesión para hacer esto.");
         }

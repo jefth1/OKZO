@@ -78,12 +78,14 @@ public class TiendaService {
         if (inicio == null || fin == null) {
             throw new ValidacionException("Escribe la hora de inicio y la de fin, por ejemplo 10:00 y 22:00.");
         }
-        if (inicio.equals(fin)) {
+        // Se compara con la misma precisión que se guarda (minutos): 10:00:10 y 10:00:50 son la misma hora
+        Horario nuevo = new Horario(inicio.truncatedTo(java.time.temporal.ChronoUnit.MINUTES),
+                fin.truncatedTo(java.time.temporal.ChronoUnit.MINUTES));
+        if (nuevo.inicio().equals(nuevo.fin())) {
             // Para Caja, inicio igual a fin significa "sin venta": se evita por error; un día sin venta es ley seca
             throw new ValidacionException("La hora de inicio y la de fin son iguales: así no se vendería alcohol "
                     + "en todo el día. Para un día sin venta, agrega un día de ley seca.");
         }
-        Horario nuevo = new Horario(inicio.withSecond(0).withNano(0), fin.withSecond(0).withNano(0));
         return bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             Horario antes = alcohol.horario();
@@ -104,7 +106,7 @@ public class TiendaService {
 
         public HorarioDesactualizadoException(Horario vigente) {
             super("Mientras editabas, otro jefe cambió el horario de alcohol: ahora es "
-                    + ReglaAlcoholService.descripcion(vigente) + ". Revisa tu captura y guarda otra vez.");
+                    + ReglaAlcoholService.descripcion(vigente) + ".");
             this.vigente = vigente;
         }
 

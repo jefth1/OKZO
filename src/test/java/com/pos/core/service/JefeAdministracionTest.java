@@ -116,7 +116,7 @@ class JefeAdministracionTest {
     void reactivarNoReviveUnaSesionAbiertaAntesDeLaBaja() {
         int rosa = usuarios().crearJefe("Doña Rosa", "tamarindo26", "tamarindo26");
         Usuario rosaUsuario = caja.datos.usuarios.buscarPorId(rosa).orElseThrow();
-        int versionAlEntrar = usuarios().versionSesion(rosa);
+        int versionAlEntrar = caja.datos.usuarios.versionSesion(rosa);
         // Don Beto la desactiva y la reactiva
         usuarios().cambiarActivo(rosa, false);
         usuarios().cambiarActivo(rosa, true);
@@ -124,8 +124,28 @@ class JefeAdministracionTest {
         Sesion.iniciar(rosaUsuario, null, versionAlEntrar);
         ValidacionException e = assertThrows(ValidacionException.class, () -> usuarios().listarTodos());
         assertTrue(e.getMessage().contains("Vuelve a iniciar sesión"), e.getMessage());
-        Sesion.iniciar(rosaUsuario, null, usuarios().versionSesion(rosa));
+        Sesion.iniciar(rosaUsuario, null, caja.datos.usuarios.versionSesion(rosa));
         assertFalse(usuarios().listarTodos().isEmpty());
+    }
+
+    @Test
+    void laVersionDeSesionSeLeeConLaCredencialYUnaBajaPosteriorLaInvalida() {
+        int rosa = usuarios().crearJefe("Doña Rosa", "tamarindo26", "tamarindo26");
+        AuthService.Acceso acceso = caja.auth.entrar(rosa, "tamarindo26");
+        // Entre autenticar y abrir la sesión, Don Beto la desactiva y la reactiva
+        usuarios().cambiarActivo(rosa, false);
+        usuarios().cambiarActivo(rosa, true);
+        Sesion.iniciar(acceso.usuario(), null, acceso.versionSesion());
+        assertThrows(ValidacionException.class, () -> usuarios().listarTodos(), "La sesión nació vieja: no vale");
+    }
+
+    @Test
+    void elJefeCambiaElPinDeUnCajeroDesactivadoAntesDeReactivarlo() {
+        usuarios().cambiarActivo(caja.ana.id(), false);
+        usuarios().cambiarPin(caja.ana.id(), "7319");
+        usuarios().cambiarActivo(caja.ana.id(), true);
+        assertThrows(ValidacionException.class, () -> caja.auth.autenticar(caja.ana.id(), "4821"), "El PIN viejo ya no entra");
+        assertEquals(caja.ana.id(), caja.auth.autenticar(caja.ana.id(), "7319").id());
     }
 
     @Test
@@ -218,6 +238,13 @@ class JefeAdministracionTest {
                 () -> caja.tienda.guardarHorarioAlcohol(visto, LocalTime.of(11, 0), LocalTime.of(22, 0)));
         assertEquals(LocalTime.of(20, 0), e.vigente().fin());
         assertEquals(LocalTime.of(20, 0), caja.tienda.horarioAlcohol().fin(), "Se conservó el cierre a las 20:00");
+    }
+
+    @Test
+    void dosHorasQueSoloDifierenEnSegundosSonIguales() {
+        ValidacionException e = assertThrows(ValidacionException.class, () -> caja.tienda.guardarHorarioAlcohol(
+                caja.tienda.horarioAlcohol(), LocalTime.of(10, 0, 10), LocalTime.of(10, 0, 50)));
+        assertTrue(e.getMessage().contains("iguales"), e.getMessage());
     }
 
     @Test

@@ -107,7 +107,8 @@ public class UsuariosSeccion extends VistaSeccion {
 
     private void actualizarBotones() {
         Usuario u = seleccionado();
-        cambiar.setDisable(u == null || !u.activo());
+        // También para desactivados: el jefe puede cambiar la credencial antes de reactivar (la vieja no vuelve)
+        cambiar.setDisable(u == null);
         cambiar.setText(u != null && u.esJefe() ? "Cambiar contraseña  Enter" : "Cambiar PIN  Enter");
         // Uno mismo no se puede desactivar (lo impide también el servicio): el botón ni se ofrece
         boolean yoMismo = u != null && com.pos.core.session.Sesion.activa() && u.id() == com.pos.core.session.Sesion.usuario().id();
@@ -129,7 +130,7 @@ public class UsuariosSeccion extends VistaSeccion {
 
     private void cambiarSecreto() {
         Usuario u = seleccionado();
-        if (u == null || !u.activo()) {
+        if (u == null) {
             return;
         }
         panel.mostrar(UsuarioDialogo.cambiarSecreto(u), r -> confirmar(recargar(), r.aviso()));

@@ -924,6 +924,17 @@ class VistasTest {
             hasta.setText("21:30");
             hasta.fireEvent(new javafx.event.ActionEvent());
             assertEquals(java.time.LocalTime.of(21, 30), Contenedor.tienda().horarioAlcohol().fin());
+            // Otro jefe adelanta el cierre; aquí solo se cambia la apertura: el cierre no tocado toma el nuevo valor
+            Contenedor.tienda().guardarHorarioAlcohol(Contenedor.tienda().horarioAlcohol(),
+                    java.time.LocalTime.of(11, 0), java.time.LocalTime.of(20, 0));
+            desde.setText("12");
+            hasta.fireEvent(new javafx.event.ActionEvent());
+            assertEquals("20:00", hasta.getText(), "El cierre que no se tocó toma el del otro jefe");
+            assertEquals("12", desde.getText(), "La apertura capturada se conserva");
+            assertEquals(java.time.LocalTime.of(11, 0), Contenedor.tienda().horarioAlcohol().inicio(), "No se guardó aún");
+            hasta.fireEvent(new javafx.event.ActionEvent());
+            assertEquals(new com.pos.core.dao.ReglaAlcoholDAO.Horario(java.time.LocalTime.of(12, 0), java.time.LocalTime.of(20, 0)),
+                    Contenedor.tienda().horarioAlcohol());
             javafx.scene.control.DatePicker fecha = (javafx.scene.control.DatePicker) raiz.lookup(".date-picker");
             // Una fecha imposible no se "corrige" a otra: se rechaza junto a la tarjeta
             fecha.getEditor().setText("30/02/2027");
