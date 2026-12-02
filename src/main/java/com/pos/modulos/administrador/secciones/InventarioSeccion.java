@@ -109,8 +109,8 @@ public class InventarioSeccion extends VistaSeccion {
         busqueda.getStyleClass().add("fila");
         busqueda.setAlignment(Pos.CENTER_LEFT);
         Button excel = new Button("Exportar a Excel");
-        excel.setOnAction(e -> exportar("inventario", destino ->
-                "Se exportó el inventario de " + com.pos.app.Contenedor.excel().exportarInventario(destino) + " productos."));
+        excel.setOnAction(e -> exportar("inventario", destino -> com.pos.app.Contenedor.excel().exportarInventario(destino),
+                n -> "Se exportó el inventario de " + n + " productos."));
         Button importar = new Button("Importar desde Excel…");
         importar.setOnAction(e -> importar());
         javafx.scene.layout.FlowPane acciones = new javafx.scene.layout.FlowPane(entrada, ajuste, importar, excel);

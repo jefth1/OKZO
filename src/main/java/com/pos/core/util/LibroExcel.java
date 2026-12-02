@@ -155,42 +155,79 @@ public final class LibroExcel implements AutoCloseable {
         }
     }
 
-    /** Guarda el libro de una vez: {@link #prepararTemporal} y {@link #publicar}. */
+    /**
+     * Dónde publicar el libro.
+     *
+     * @param reemplazar true solo si el jefe confirmó ese nombre exacto (el diálogo del sistema ya preguntó si
+     *                   reemplazarlo). Un nombre que armó OKZO (le agregó «.xlsx») nunca reemplaza: si existe,
+     *                   se publica como «nombre (2).xlsx».
+     */
+    public record Destino(Path ruta, boolean reemplazar) {
+    }
+
+    /** Guarda el libro de una vez (reemplazando: solo pruebas y archivos que el jefe confirmó). */
     public void guardar(Path destino) throws IOException {
-        Path temporal = prepararTemporal(destino);
+        guardar(new Destino(destino, true));
+    }
+
+    /** Guarda el libro de una vez: {@link #prepararTemporal} y {@link #publicar}. @return dónde quedó */
+    public Path guardar(Destino destino) throws IOException {
+        Path temporal = prepararTemporal(destino.ruta());
         try {
-            publicar(temporal, destino);
+            return publicar(temporal, destino);
         } finally {
             Files.deleteIfExists(temporal);
         }
     }
 
     /**
-     * Escribe el libro a un temporal en la carpeta del destino (aún no aparece con el nombre elegido). Quien
-     * llama lo publica con {@link #publicar} o lo borra.
+     * Escribe el libro a un temporal privado en la carpeta del destino (aún no aparece con el nombre elegido).
+     * Si la escritura falla, el temporal se borra. Quien llama lo publica con {@link #publicar} o lo borra.
      */
     public Path prepararTemporal(Path destino) throws IOException {
         terminarHoja();
         Path temporal = Files.createTempFile(destino.toAbsolutePath().getParent(), ".okzo-", ".xlsx.tmp");
         try (OutputStream salida = Files.newOutputStream(temporal)) {
             libro.write(salida);
-        }
-        try {
-            // Como cualquier documento del jefe (el temporal nace solo para su dueño)
-            Files.setPosixFilePermissions(temporal, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
-        } catch (UnsupportedOperationException noEsPosix) {
-            // Windows: los permisos los hereda de la carpeta
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(temporal); // nunca un temporal a medio escribir
+            throw e;
         }
         return temporal;
     }
 
-    /** Mueve el temporal al nombre elegido de un solo paso: nunca queda un archivo cortado con ese nombre. */
-    public static void publicar(Path temporal, Path destino) throws IOException {
-        try {
-            Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING);
+    /**
+     * Publica el temporal con el nombre elegido de un solo paso (nunca queda un archivo cortado con ese nombre).
+     *
+     * @return dónde quedó (puede ser «nombre (2).xlsx» si el nombre no se podía reemplazar)
+     */
+    public static Path publicar(Path temporal, Destino destino) throws IOException {
+        Path ruta = destino.ruta();
+        if (destino.reemplazar()) {
+            try {
+                Files.move(temporal, ruta, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temporal, ruta, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } else {
+            String nombre = ruta.getFileName().toString();
+            String base = nombre.toLowerCase().endsWith(".xlsx") ? nombre.substring(0, nombre.length() - 5) : nombre;
+            for (int n = 2; ; n++) {
+                try {
+                    Files.move(temporal, ruta); // sin reemplazar: si ya existe, falla y se prueba el siguiente
+                    break;
+                } catch (java.nio.file.FileAlreadyExistsException ocupado) {
+                    ruta = ruta.resolveSibling(base + " (" + n + ").xlsx");
+                }
+            }
         }
+        try {
+            // Ya publicado: como cualquier documento del jefe (el temporal nació solo para su dueño)
+            Files.setPosixFilePermissions(ruta, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+        } catch (UnsupportedOperationException | IOException sinPermisosPosix) {
+            // Windows, memoria USB o carpeta de red: se quedan los permisos que dé ese disco
+        }
+        return ruta;
     }
 
     @Override

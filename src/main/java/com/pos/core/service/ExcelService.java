@@ -26,6 +26,7 @@ import com.pos.core.model.Reportes.VentasDetalladas;
 import com.pos.core.model.Usuario;
 import com.pos.core.util.LibroExcel;
 import com.pos.core.util.LibroExcel.Cantidad;
+import com.pos.core.util.LibroExcel.Destino;
 import com.pos.core.util.LibroExcel.Momento;
 import com.pos.core.util.LibroExcel.Pesos;
 import java.io.IOException;
@@ -42,6 +43,20 @@ import java.util.stream.Collectors;
  * la bitácora con qué se exportó y a qué archivo (los datos de la tienda salen de la computadora).
  */
 public class ExcelService {
+
+    /**
+     * Resultado de una exportación.
+     *
+     * @param archivo            dónde quedó (puede ser «nombre (2).xlsx»)
+     * @param registros          cuántos renglones principales llevó (productos, tickets, turnos…)
+     * @param constanciaCompleta false si el archivo quedó pero no se pudo anotar el final en la bitácora
+     */
+    public record Exportacion(Path archivo, int registros, boolean constanciaCompleta) {
+
+        Exportacion conRegistros(int n) {
+            return new Exportacion(archivo, n, constanciaCompleta);
+        }
+    }
 
     /** Cuántos movimientos de inventario (los más recientes) entran en la exportación. */
     public static final int MAX_MOVIMIENTOS = 20_000;
@@ -80,9 +95,9 @@ public class ExcelService {
     }
 
     /** Todos los productos (activos y desactivados) con sus datos. @return cuántos se exportaron */
-    public int exportarProductos(Path destino) {
+    public Exportacion exportarProductos(Destino destino) {
         Catalogo cat = catalogo();
-        exportar(destino, "Productos (" + cat.productos().size() + ")", libro -> {
+        Exportacion hecha = exportar(destino, "Productos (" + cat.productos().size() + ")", libro -> {
             libro.hoja("Productos", "Código de barras", "Nombre", "Categoría", "Unidad", "Precio", "Costo",
                     "Existencia", "Stock mínimo", "Alcohol", "Proveedor", "Activo");
             for (Producto p : cat.productos()) {
@@ -92,11 +107,11 @@ public class ExcelService {
                         p.esAlcohol(), nombre(cat.proveedores(), p.proveedorId()), p.activo());
             }
         });
-        return cat.productos().size();
+        return hecha.conRegistros(cat.productos().size());
     }
 
     /** Existencias con su estado y valor, y los movimientos más recientes. @return cuántos productos */
-    public int exportarInventario(Path destino) {
+    public Exportacion exportarInventario(Destino destino) {
         record Datos(List<Producto> productos, List<Movimiento> movimientos) {
         }
         Datos d = bd.enLectura(c -> {
@@ -104,7 +119,7 @@ public class ExcelService {
             return new Datos(productos.listar(new FiltroProductos("", null, false, false)),
                     productos.movimientos(null, MAX_MOVIMIENTOS, null));
         });
-        exportar(destino, "Inventario (" + d.productos().size() + " productos, " + d.movimientos().size() + " movimientos)", libro -> {
+        Exportacion hecha = exportar(destino, "Inventario (" + d.productos().size() + " productos, " + d.movimientos().size() + " movimientos)", libro -> {
             libro.hoja("Existencias", "Producto", "Unidad", "Existencia", "Stock mínimo", "Estado", "Costo",
                     "Valor al costo");
             for (Producto p : d.productos()) {
@@ -122,15 +137,15 @@ public class ExcelService {
                         m.usuario());
             }
         });
-        return d.productos().size();
+        return hecha.conRegistros(d.productos().size());
     }
 
     // ---------- Ventas, reporte y cortes ----------
 
     /** Tickets del periodo y sus renglones, en dos hojas. @return cuántos tickets */
-    public int exportarVentas(Periodo periodo, Path destino) {
+    public Exportacion exportarVentas(Periodo periodo, Destino destino) {
         VentasDetalladas v = reportes.ventasDetalladas(periodo);
-        exportar(destino, "Ventas " + rango(periodo) + " (" + v.tickets().size() + " tickets)", libro -> {
+        Exportacion hecha = exportar(destino, "Ventas " + rango(periodo) + " (" + v.tickets().size() + " tickets)", libro -> {
             libro.hoja("Tickets", "Folio", "Fecha", "Cajero", "Total", "Cambio", "Formas de pago");
             for (TicketFila t : v.tickets()) {
                 libro.fila(t.folio(), new Momento(t.cobradaEn()), t.cajero(), new Pesos(t.totalCentavos()),
@@ -142,13 +157,12 @@ public class ExcelService {
                         new Pesos(r.precioUnitarioCentavos()), new Pesos(r.importeCentavos()));
             }
         });
-        return v.tickets().size();
+        return hecha.conRegistros(v.tickets().size());
     }
 
     /** El reporte que el jefe está viendo, una hoja por lista. */
-    public void exportarReporte(Reporte r, Path destino) {
-        permisos.exigirJefe(); // el reporte ya lo leyó el jefe; se confirma antes de escribirlo a disco
-        exportar(destino, "Reporte " + rango(r.periodo()), libro -> {
+    public Exportacion exportarReporte(Reporte r, Destino destino) {
+        Exportacion hecha = exportar(destino, "Reporte " + rango(r.periodo()), libro -> {
             libro.hoja("Resumen", "Concepto", "Valor");
             libro.fila("Periodo", rango(r.periodo()));
             libro.fila("Vendido", new Pesos(r.vendidoCentavos()));
@@ -179,12 +193,13 @@ public class ExcelService {
                         !p.sinCosto() ? "Sí" : p.conCosto() ? "Parcial" : "No");
             }
         });
+        return hecha.conRegistros(r.masVendidos().size());
     }
 
     /** Historial de cortes del periodo. @return cuántos turnos */
-    public int exportarCortes(Periodo periodo, Path destino) {
+    public Exportacion exportarCortes(Periodo periodo, Destino destino) {
         List<CorteHistorial> cortes = reportes.cortes(periodo);
-        exportar(destino, "Cortes " + rango(periodo) + " (" + cortes.size() + " turnos)", libro -> {
+        Exportacion hecha = exportar(destino, "Cortes " + rango(periodo) + " (" + cortes.size() + " turnos)", libro -> {
             libro.hoja("Cortes", "Abierto", "Abrió", "Cerrado", "Cerró", "Fondo", "Ventas", "Vendido", "Esperado",
                     "Contado", "Diferencia", "Resultado");
             for (CorteHistorial c : cortes) {
@@ -198,7 +213,7 @@ public class ExcelService {
                                 : t.diferenciaCentavos() < 0 ? "Faltante" : "Sobrante");
             }
         });
-        return cortes.size();
+        return hecha.conRegistros(cortes.size());
     }
 
     // ---------- Apoyo ----------
@@ -209,45 +224,68 @@ public class ExcelService {
     }
 
     /** Escribe un libro sin bitácora (la plantilla vacía, que no lleva datos de la tienda). */
-    static void escribir(Path destino, Contenido contenido) {
+    static Path escribir(Destino destino, Contenido contenido) {
         try (LibroExcel libro = new LibroExcel()) {
             contenido.llenar(libro);
-            libro.guardar(destino);
+            return libro.guardar(destino);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
     /**
-     * Exporta con constancia: el libro se prepara en un temporal y se <b>publica dentro de la misma
-     * transacción</b> que registra la bitácora (y vuelve a exigir al jefe). Si la bitácora no se puede escribir,
-     * el archivo no aparece; si no se puede mover, la bitácora se revierte. Nunca salen datos sin registro.
+     * Exporta con constancia, en tres pasos:
+     * <ol>
+     *   <li>El libro se prepara en un temporal privado (el jefe se comprueba al leer los datos).</li>
+     *   <li>Se <b>confirma en la bitácora</b> «Exportación iniciada» (otra vez con el jefe y su sesión vigente).
+     *       Si no se puede anotar, el archivo no aparece.</li>
+     *   <li>Se publica y se anota el resultado («lista» o «fallida»). Si lo único que falla es anotar el final,
+     *       el archivo ya está y el inicio quedó anotado: se le dice al jefe.</li>
+     * </ol>
      */
-    private void exportar(Path destino, String que, Contenido contenido) {
+    private Exportacion exportar(Destino destino, String que, Contenido contenido) {
         Path temporal;
         try (LibroExcel libro = new LibroExcel()) {
             contenido.llenar(libro);
-            temporal = libro.prepararTemporal(destino);
+            temporal = libro.prepararTemporal(destino.ruta());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         try {
-            bd.enTransaccion(c -> {
-                Usuario jefe = permisos.exigirJefe();
-                bitacora.registrar(jefe.id(), Evento.EXPORTACION_EXCEL, que + " → " + destino.getFileName());
-                try {
-                    LibroExcel.publicar(temporal, destino);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-                return null;
+            int jefe = bd.enTransaccion(c -> {
+                Usuario u = permisos.exigirJefe();
+                bitacora.registrar(u.id(), Evento.EXPORTACION_EXCEL, "Iniciada: " + que + " → " + destino.ruta().getFileName());
+                return u.id();
             });
+            Path publicado;
+            try {
+                publicado = LibroExcel.publicar(temporal, destino);
+            } catch (IOException e) {
+                anotar(jefe, "Fallida (no se pudo guardar el archivo): " + que);
+                throw new UncheckedIOException(e);
+            }
+            boolean anotado = anotar(jefe, "Lista: " + que + " → " + publicado.getFileName());
+            return new Exportacion(publicado, 0, anotado);
         } finally {
             try {
                 java.nio.file.Files.deleteIfExists(temporal);
             } catch (IOException ignorada) {
                 // un temporal oculto que quedó: no afecta al jefe
             }
+        }
+    }
+
+    /** Anota el resultado de una exportación ya autorizada. @return false si no se pudo anotar */
+    private boolean anotar(int jefe, String detalle) {
+        try {
+            bd.enTransaccion(c -> {
+                bitacora.registrar(jefe, Evento.EXPORTACION_EXCEL, detalle);
+                return null;
+            });
+            return true;
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            return false;
         }
     }
 

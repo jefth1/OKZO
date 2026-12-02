@@ -44,6 +44,10 @@ public final class SegundoPlano {
                 Platform.runLater(() -> alTerminar.accept(resultado));
             } catch (RuntimeException e) {
                 Platform.runLater(() -> alFallar.accept(e));
+            } catch (Throwable grave) {
+                // Sin memoria u otro error grave: la pantalla no se queda "ocupada" para siempre
+                RuntimeException envuelto = new RuntimeException(grave);
+                Platform.runLater(() -> alFallar.accept(envuelto));
             }
         }, "okzo-segundo-plano");
         hilo.setDaemon(true);

@@ -4,8 +4,11 @@ import com.pos.modulos.administrador.dialogos.ImportarDialogo;
 import com.pos.modulos.comun.Archivos;
 import com.pos.modulos.comun.SegundoPlano;
 import java.io.UncheckedIOException;
-import java.nio.file.Path;
+import com.pos.core.service.ExcelService;
+import com.pos.core.service.Permisos;
+import com.pos.core.util.LibroExcel.Destino;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
 import com.pos.modulos.administrador.PanelJefe;
@@ -93,16 +96,20 @@ public abstract class VistaSeccion extends VBox {
      * Exportar a Excel: pide dónde guardar y avisa dónde quedó. Si el jefe cancela, no pasa nada.
      *
      * @param que     qué se exporta, para el nombre sugerido ("productos" → "OKZO productos 2026-12-01.xlsx")
-     * @param accion  escribe el archivo y devuelve el aviso de éxito
+     * @param accion  escribe el archivo (con lo que el jefe veía al pulsar, ya capturado por quien llama)
+     * @param texto   el aviso de éxito según cuántos renglones llevó
      */
-    protected void exportar(String que, Function<Path, String> accion) {
-        Path destino = Archivos.guardarExcel(this, "Guardar como Excel", ImportarDialogo.nombreSugerido(que));
+    protected void exportar(String que, Function<Destino, ExcelService.Exportacion> accion, IntFunction<String> texto) {
+        Destino destino = Archivos.guardarExcel(this, "Guardar como Excel", ImportarDialogo.nombreSugerido(que));
         if (destino == null) {
             return;
         }
         aviso("Exportando " + que + "…");
-        // Fuera del hilo de la pantalla: con mucho inventario, la ventana sigue respondiendo
-        SegundoPlano.ejecutar(() -> accion.apply(destino), texto -> aviso(texto + " Guardado en " + destino + "."), e -> {
+        // Fuera del hilo de la pantalla (la ventana sigue respondiendo), ligado a ESTA sesión
+        String sesion = com.pos.core.session.Sesion.id();
+        SegundoPlano.ejecutar(() -> Permisos.enSesion(sesion, () -> accion.apply(destino)), hecha -> aviso(
+                texto.apply(hecha.registros()) + " Guardado en " + hecha.archivo() + "." + (hecha.constanciaCompleta() ? ""
+                        : " Ojo: no se pudo anotar el final en la bitácora (sí quedó anotado el inicio).")), e -> {
             if (e instanceof ValidacionException) {
                 error(e.getMessage());
             } else if (e instanceof UncheckedIOException) {

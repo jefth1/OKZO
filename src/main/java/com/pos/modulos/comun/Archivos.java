@@ -1,6 +1,7 @@
 package com.pos.modulos.comun;
 
 import java.io.File;
+import com.pos.core.util.LibroExcel.Destino;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javafx.scene.Node;
@@ -33,24 +34,19 @@ public final class Archivos {
     }
 
     /**
-     * Dónde guardar un .xlsx (con la extensión aunque no la escriba). null si se canceló. Si hubo que agregar
-     * «.xlsx» y ese archivo ya existe, se usa «nombre (2).xlsx»: el sistema solo confirmó reemplazar el nombre
-     * que el jefe escribió, no otro.
+     * Dónde guardar un .xlsx. null si se canceló. Si el jefe escribió el nombre con «.xlsx», el sistema ya le
+     * preguntó si reemplazarlo: se puede reemplazar. Si OKZO tuvo que agregar la extensión, ese nombre nadie lo
+     * confirmó: al publicar nunca reemplaza (queda «nombre (2).xlsx», resuelto en el momento de guardar).
      */
-    public static Path guardarExcel(Node desde, String titulo, String nombreSugerido) {
+    public static Destino guardarExcel(Node desde, String titulo, String nombreSugerido) {
         Path p = elector.guardar(ventana(desde), titulo, nombreSugerido);
         if (p == null) {
             return null;
         }
         if (p.getFileName().toString().toLowerCase().endsWith(".xlsx")) {
-            return p;
+            return new Destino(p, true);
         }
-        String base = p.getFileName().toString();
-        Path conExtension = p.resolveSibling(base + ".xlsx");
-        for (int n = 2; Files.exists(conExtension); n++) {
-            conExtension = p.resolveSibling(base + " (" + n + ").xlsx");
-        }
-        return conExtension;
+        return new Destino(p.resolveSibling(p.getFileName() + ".xlsx"), false);
     }
 
     /** Qué .xlsx abrir. null si se canceló. */

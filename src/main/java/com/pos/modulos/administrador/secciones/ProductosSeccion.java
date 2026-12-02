@@ -108,8 +108,8 @@ public class ProductosSeccion extends VistaSeccion {
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarBotones());
 
         Button excel = new Button("Exportar a Excel");
-        excel.setOnAction(e -> exportar("productos", destino ->
-                "Se exportaron " + com.pos.app.Contenedor.excel().exportarProductos(destino) + " productos."));
+        excel.setOnAction(e -> exportar("productos", destino -> com.pos.app.Contenedor.excel().exportarProductos(destino),
+                n -> "Se exportaron " + n + " productos."));
         HBox acciones = new HBox(editar, estado, excel);
         acciones.getStyleClass().add("fila");
         getChildren().addAll(busqueda, filtros, tabla, acciones);

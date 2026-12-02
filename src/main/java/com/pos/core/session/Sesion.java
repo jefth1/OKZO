@@ -12,15 +12,16 @@ import java.util.UUID;
  * <p><b>Solo se usa desde el hilo de JavaFX</b> (no está sincronizada). Si un módulo hace trabajo
  * en segundo plano (p. ej. exportar a Excel), debe tomar los datos de la sesión antes de lanzarlo.
  */
+/* Campos volatile: los trabajos en segundo plano (exportar, importar) leen la sesión desde otro hilo. */
 public final class Sesion {
 
-    private static Usuario usuario;
+    private static volatile Usuario usuario;
     /** Identificador de este inicio de sesión: cambia cada vez, aunque entre el mismo usuario. */
-    private static String id;
-    private static Apariencia apariencia;
-    private static boolean aparienciaGuardada;
+    private static volatile String id;
+    private static volatile Apariencia apariencia;
+    private static volatile boolean aparienciaGuardada;
     /** Versión de sesión del usuario al entrar; si el jefe lo desactiva o reactiva, deja de coincidir. */
-    private static Integer versionSesion;
+    private static volatile Integer versionSesion;
 
     private Sesion() {
     }

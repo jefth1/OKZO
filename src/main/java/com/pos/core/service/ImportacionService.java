@@ -78,8 +78,10 @@ public class ImportacionService {
      * Un renglón del archivo: número de fila de Excel (desde 2), producto, acción y explicación.
      *
      * @param productoId a qué producto existente va (entrada o sin cambios); null en altas y errores
+     * @param unidad     en qué unidad se cuenta la cantidad (la del producto); null en errores
      */
-    public record Renglon(int fila, String codigo, String nombre, Accion accion, String detalle, Long productoId) {
+    public record Renglon(int fila, String codigo, String nombre, Accion accion, String detalle, Long productoId,
+                          Unidad unidad) {
     }
 
     /**
@@ -128,10 +130,10 @@ public class ImportacionService {
 
     // ---------- Plantilla ----------
 
-    /** Plantilla vacía con sus columnas y una hoja de instrucciones con un ejemplo. */
-    public void plantilla(Path destino) {
+    /** Plantilla vacía con sus columnas y una hoja de instrucciones con un ejemplo. @return dónde quedó */
+    public Path plantilla(com.pos.core.util.LibroExcel.Destino destino) {
         permisos.exigirJefe();
-        ExcelService.escribir(destino, libro -> {
+        return ExcelService.escribir(destino, libro -> {
             libro.hoja("Inventario", COLUMNAS.toArray(String[]::new)).columnaDeTexto(0);
             libro.hoja("Instrucciones", "Columna", "Qué escribir");
             libro.fila("Código de barras", "Opcional. Si ya existe un producto con ese código, se le suma la cantidad.");
@@ -193,7 +195,8 @@ public class ImportacionService {
                 Renglon ahora = r.get(i);
                 Renglon antes = i < vista.renglones().size() ? vista.renglones().get(i) : null;
                 if (antes == null || antes.fila() != ahora.fila() || antes.accion() != ahora.accion()
-                        || !java.util.Objects.equals(antes.productoId(), ahora.productoId())) {
+                        || !java.util.Objects.equals(antes.productoId(), ahora.productoId())
+                        || antes.unidad() != ahora.unidad()) { // 5 piezas aprobadas nunca se vuelven 5 kg
                     throw new ValidacionException("No se importó nada: el inventario cambió desde la vista previa (fila "
                             + ahora.fila() + ": ahora sería «" + ahora.accion().etiqueta() + "» para «" + ahora.nombre() + "»).");
                 }
@@ -258,8 +261,10 @@ public class ImportacionService {
                 for (Categoria cat : categoriasDAO.listar(true)) {
                     categoriasPorNombre.put(Textos.normalizar(cat.nombre()), cat.id());
                 }
-                renglones.add(new Renglon(f.numero(), f.valor("Código de barras"), f.valor("Nombre"), Accion.ERROR,
-                        e instanceof ValidacionException ? e.getMessage() : "Revisa este renglón: " + e.getMessage(), null));
+                String nombre = ERROR_EXCEL.equals(f.valor("Nombre")) ? "(celda con error)" : f.valor("Nombre");
+                String codigo = ERROR_EXCEL.equals(f.valor("Código de barras")) ? "" : f.valor("Código de barras");
+                renglones.add(new Renglon(f.numero(), codigo, nombre, Accion.ERROR,
+                        e instanceof ValidacionException ? e.getMessage() : "Revisa este renglón: " + e.getMessage(), null, null));
             }
         }
         return renglones;
@@ -303,6 +308,11 @@ public class ImportacionService {
         String textoCantidad = f.valor("Cantidad que entra");
         String textoCosto = f.valor("Costo");
         Long costo = textoCosto.isEmpty() ? null : dinero(textoCosto, "El costo");
+        // Un costo de 0 es "no se sabe" (como en Entradas): no cambia el costo del producto
+        boolean costoCero = costo != null && costo == 0;
+        if (costoCero) {
+            costo = null;
+        }
 
         if (existente != null) {
             if (!existente.activo()) {
@@ -318,16 +328,17 @@ public class ImportacionService {
                     ? " El precio no se cambia (sigue en " + Dinero.formato(existente.precioCentavos()) + ")." : "";
             if (cantidad == 0) {
                 return new Renglon(f.numero(), codigo, existente.nombre(), Accion.SIN_CAMBIO,
-                        "Ya existe y no trae cantidad: no se hace nada." + notaPrecio, existente.id());
+                        "Ya existe y no trae cantidad: no se hace nada." + notaPrecio, existente.id(), existente.unidad());
             }
             var cambio = inventario.entrada(existente.id(), existente.unidad(), cantidad, costo, null, NOTA);
             Producto actualizado = productos.buscar(existente.id());
             indexar(actualizado, porCodigo, porNombre, repetidos);
             String notaCosto = costo != null && costo != existente.costoCentavos()
-                    ? " Costo: " + Dinero.formato(existente.costoCentavos()) + " → " + Dinero.formato(costo) + "." : "";
+                    ? " Costo: " + Dinero.formato(existente.costoCentavos()) + " → " + Dinero.formato(costo) + "."
+                    : costoCero ? " Costo 0: se conserva el del producto (" + Dinero.formato(existente.costoCentavos()) + ")." : "";
             return new Renglon(f.numero(), codigo, existente.nombre(), Accion.ENTRADA,
                     "Suma " + existente.unidad().formato(cantidad) + " (queda en " + cambio.unidad().formato(cambio.despues()) + ")."
-                            + notaCosto + notaPrecio, existente.id());
+                            + notaCosto + notaPrecio, existente.id(), existente.unidad());
         }
 
         // Producto nuevo
@@ -359,7 +370,7 @@ public class ImportacionService {
                 "Alta a " + Dinero.formato(creado.precioCentavos()) + " por " + unidad.abreviatura()
                         + (cantidad > 0 ? ", con " + unidad.formato(cantidad) + " en existencia." : ", sin existencia.")
                         + (creado.costoCentavos() > 0 ? " Costo: " + Dinero.formato(creado.costoCentavos()) + "." : " Sin costo.")
-                        + " Alcohol: " + (creado.esAlcohol() ? "Sí." : "No.") + notaCategoria, null);
+                        + " Alcohol: " + (creado.esAlcohol() ? "Sí." : "No.") + notaCategoria, null, unidad);
     }
 
     // ---------- Lectura de valores ----------
@@ -439,8 +450,15 @@ public class ImportacionService {
             Map<Integer, String> columnas = new HashMap<>();
             for (Cell c : encabezados) {
                 String titulo = Textos.normalizar(formato.formatCellValue(c));
-                COLUMNAS.stream().filter(nombre -> Textos.normalizar(nombre).equals(titulo)).findFirst()
-                        .ifPresent(nombre -> columnas.put(c.getColumnIndex(), nombre));
+                for (String nombre : COLUMNAS) {
+                    if (Textos.normalizar(nombre).equals(titulo)) {
+                        if (columnas.containsValue(nombre)) {
+                            // Dos «Alcohol»: una podría tapar a la otra con un vacío. No se adivina cuál vale
+                            throw new ValidacionException("La columna «" + nombre + "» aparece dos veces en el archivo: deja solo una.");
+                        }
+                        columnas.put(c.getColumnIndex(), nombre);
+                    }
+                }
             }
             if (!columnas.containsValue("Nombre")) {
                 throw new ValidacionException("No es la plantilla de OKZO: falta la columna «Nombre». Usa «Descargar plantilla».");

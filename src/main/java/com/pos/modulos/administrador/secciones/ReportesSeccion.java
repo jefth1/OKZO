@@ -96,21 +96,20 @@ public class ReportesSeccion extends VistaSeccion {
 
         javafx.scene.control.Button excelReporte = new javafx.scene.control.Button("Exportar reporte a Excel");
         excelReporte.setOnAction(e -> {
-            if (actual == null) {
-                return;
+            Reporte visto = actual; // el que el jefe ve al pulsar (aunque luego cambie de periodo)
+            if (visto != null) {
+                exportar("reporte", destino -> com.pos.app.Contenedor.excel().exportarReporte(visto, destino),
+                        n -> "Se exportó el reporte del periodo que estabas viendo.");
             }
-            exportar("reporte", destino -> {
-                com.pos.app.Contenedor.excel().exportarReporte(actual, destino);
-                return "Se exportó el reporte.";
-            });
         });
         javafx.scene.control.Button excelVentas = new javafx.scene.control.Button("Exportar tickets a Excel");
         excelVentas.setOnAction(e -> {
-            if (actual == null) {
-                return;
+            Reporte visto = actual;
+            if (visto != null) {
+                Periodo periodo = visto.periodo();
+                exportar("ventas", destino -> com.pos.app.Contenedor.excel().exportarVentas(periodo, destino),
+                        n -> "Se exportaron " + n + " tickets.");
             }
-            exportar("ventas", destino -> "Se exportaron "
-                    + com.pos.app.Contenedor.excel().exportarVentas(actual.periodo(), destino) + " tickets.");
         });
         FlowPane exportaciones = new FlowPane(excelReporte, excelVentas);
         exportaciones.getStyleClass().add("opciones");

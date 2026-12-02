@@ -65,7 +65,8 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         tabla.getStyleClass().add("tabla-importacion");
         // El detalle completo del renglón elegido (en la tabla un texto largo se corta con «…»)
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, r) -> detalleElegido.setText(r == null ? ""
-                : "Fila " + r.fila() + " · " + r.accion().etiqueta() + ": " + r.detalle()));
+                : "Fila " + r.fila() + (r.nombre().isEmpty() ? "" : " · " + r.nombre()) + " · " + r.accion().etiqueta()
+                + ": " + r.detalle()));
 
         // Archivo, resumen y detalle juntos: lo que se va a importar siempre se ve junto a su estado
         resultado = new VBox(archivo, resumen, detalleElegido, tabla);
@@ -119,15 +120,16 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     }
 
     private void descargarPlantilla() {
-        Path destino = Archivos.guardarExcel(tabla, "Guardar plantilla de inventario", "OKZO plantilla de inventario.xlsx");
+        com.pos.core.util.LibroExcel.Destino destino = Archivos.guardarExcel(tabla, "Guardar plantilla de inventario",
+                "OKZO plantilla de inventario.xlsx");
         if (destino == null) {
             return;
         }
         // Su aviso va junto al botón: no toca el archivo elegido ni los errores de su vista previa
         try {
-            Contenedor.importacion().plantilla(destino);
+            Path guardada = Contenedor.importacion().plantilla(destino);
             avisoPlantilla.getStyleClass().setAll("label", "texto-suave");
-            Controles.mostrarMensaje(avisoPlantilla, "Plantilla guardada en " + destino + ". Llénala y elígela con «Elegir archivo…».");
+            Controles.mostrarMensaje(avisoPlantilla, "Plantilla guardada en " + guardada + ". Llénala y elígela con «Elegir archivo…».");
         } catch (ValidacionException e) {
             avisoPlantilla.getStyleClass().setAll("label", "mensaje-error");
             Controles.mostrarMensaje(avisoPlantilla, e.getMessage());
@@ -157,7 +159,9 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         limpiarError();
         ocupar(true, "Revisando el archivo…");
         Path archivoElegido = elegido;
-        SegundoPlano.ejecutar(() -> Contenedor.importacion().analizar(archivoElegido), a -> {
+        String sesion = com.pos.core.session.Sesion.id();
+        SegundoPlano.ejecutar(() -> com.pos.core.service.Permisos.enSesion(sesion,
+                () -> Contenedor.importacion().analizar(archivoElegido)), a -> {
             vista = a;
             ocupar(false, null);
             mostrarVista(motivo);
@@ -170,10 +174,7 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     private void mostrarVista(String motivo) {
         tabla.getItems().setAll(vista.renglones());
         long errores = vista.cuantos(Accion.ERROR);
-        resumen.setText(cuantos(vista.cuantos(Accion.NUEVO), "producto nuevo", "productos nuevos") + " · "
-                + cuantos(vista.cuantos(Accion.ENTRADA), "entrada", "entradas") + " · "
-                + cuantos(vista.cuantos(Accion.SIN_CAMBIO), "sin cambios", "sin cambios") + " · "
-                + cuantos(errores, "con error", "con error"));
+        resumen.setText(textoResumen());
         if (errores > 0) {
             error((motivo == null ? "" : motivo + " ")
                     + "Revisa el detalle de cada fila con error, corrige esas filas en Excel y vuelve a elegir el archivo. "
@@ -200,11 +201,14 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         Path archivoElegido = elegido;
         limpiarError();
         ocupar(true, "Importando…");
-        SegundoPlano.ejecutar(() -> Contenedor.importacion().importar(archivoElegido, aprobada), r -> {
+        String sesion = com.pos.core.session.Sesion.id();
+        SegundoPlano.ejecutar(() -> com.pos.core.service.Permisos.enSesion(sesion,
+                () -> Contenedor.importacion().importar(archivoElegido, aprobada)), r -> {
             ocupar(false, null);
             aceptar(r);
         }, e -> {
             ocupar(false, null);
+            resumen.setText(textoResumen()); // no se queda en «Importando…»: vuelven los conteos del lote
             if (e instanceof ValidacionException) {
                 // El archivo o el inventario cambiaron: se vuelve a revisar para mostrar el estado de ahora
                 analizar(e.getMessage());
@@ -221,6 +225,16 @@ public class ImportarDialogo extends Dialogo<Analisis> {
             e.printStackTrace(); // detalle técnico a la consola; al jefe, qué hacer
             error(tecnico);
         }
+    }
+
+    private String textoResumen() {
+        if (vista == null) {
+            return "";
+        }
+        return cuantos(vista.cuantos(Accion.NUEVO), "producto nuevo", "productos nuevos") + " · "
+                + cuantos(vista.cuantos(Accion.ENTRADA), "entrada", "entradas") + " · "
+                + cuantos(vista.cuantos(Accion.SIN_CAMBIO), "sin cambios", "sin cambios") + " · "
+                + cuantos(vista.cuantos(Accion.ERROR), "con error", "con error");
     }
 
     private static String cuantos(long n, String uno, String varios) {

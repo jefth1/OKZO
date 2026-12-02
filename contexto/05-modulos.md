@@ -272,14 +272,17 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - **Apache POI 5.3.0** (`poi-ooxml`), solo `.xlsx`. `LibroExcel` (util) escribe hojas con encabezado fijo y filtro;
   dinero como número con formato de pesos, cantidades con sus decimales (pieza 0, kg 3) y fechas como fechas de
   Excel. **Los textos siempre se escriben como texto**: un nombre que empiece con "=" nunca se vuelve fórmula.
-  Se guarda a un temporal en la misma carpeta (permisos 644) y se mueve (nunca queda un archivo cortado). Si al
-  nombre elegido le falta «.xlsx», se agrega sin reemplazar otro archivo (usa «nombre (2).xlsx»).
+  Se escribe a un temporal privado en la misma carpeta (se borra si falla) y se publica de un paso (permisos 644
+  después, si el disco los admite). `Destino(ruta, reemplazar)`: solo se reemplaza un nombre que el jefe confirmó en
+  el diálogo; si OKZO agregó «.xlsx», al publicar nunca reemplaza (queda «nombre (2).xlsx»).
 - **Exportar** (`ExcelService`, solo jefe, lectura con `enLectura`): Productos (todos, con activo), Inventario
   (existencias con estado y valor al costo + los 20,000 movimientos más recientes), Ventas de un periodo (tickets y
   renglones), el Reporte que se ve (una hoja por lista) y Cortes. Cada exportación queda en la bitácora
-  (`EXPORTACION_EXCEL`: qué y a qué archivo), porque los datos salen de la computadora: el archivo se **publica dentro
-  de la misma transacción** que escribe la bitácora (sin registro no aparece el archivo). Exportar e importar corren
-  fuera del hilo de la pantalla (`SegundoPlano`; las pruebas lo vuelven síncrono). Botones en Productos,
+  (`EXPORTACION_EXCEL`), porque los datos salen de la computadora: primero se **confirma «Iniciada»** (con el jefe y su
+  sesión vigentes; si no se anota, el archivo no aparece), luego se publica y se anota «Lista» o «Fallida»; si solo
+  falla anotar el final, se le dice al jefe. Exportar e importar corren fuera del hilo de la pantalla (`SegundoPlano`;
+  las pruebas lo vuelven síncrono) y **ligados al inicio de sesión que los pidió** (`Permisos.enSesion`): si se cerró
+  o entró otra persona, no se guarda nada. La pantalla pasa al trabajo el reporte/periodo que se veía al pulsar. Botones en Productos,
   Inventario, Reportes (reporte y tickets) y Cortes; `Archivos` elige dónde guardar (Documentos por omisión) y la
   sección dice dónde quedó.
 - **Importar inventario** (`ImportacionService`, pedido por el dueño; decisiones de Opus, a confirmar con él):
@@ -296,8 +299,9 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   - **Vista previa obligatoria** y **todo o nada**: `analizar` y `importar` corren lo mismo (los servicios de
     siempre, mismas validaciones, permisos y bitácora) con un SAVEPOINT por renglón; la vista previa revierte todo.
     Con un solo error no se importa. `importar` exige la huella SHA-256 del archivo de la vista previa y vuelve a
-    revisar todo dentro de la transacción: si aparece un error **o alguna fila cambia de acción o de producto**
-    respecto de la vista aprobada, no guarda nada y el diálogo muestra la vista nueva.
+    revisar todo dentro de la transacción: si aparece un error **o alguna fila cambia de acción, de producto o de
+    unidad** respecto de la vista aprobada, no guarda nada y el diálogo muestra la vista nueva. Una columna repetida
+    en el archivo es error (no se adivina cuál vale). Un costo de 0 es "no se sabe": conserva el del producto.
   - Limitación conocida: la vista previa toma el candado de escritura mientras simula (segundos con 5,000
     renglones); Caja espera hasta 5 s antes de avisar.
   - Límites: 5 MB, 5,000 renglones, solo la primera hoja; números leídos sin notación científica (un código no se

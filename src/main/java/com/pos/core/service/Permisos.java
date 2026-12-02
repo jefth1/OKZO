@@ -76,8 +76,28 @@ public class Permisos {
                 .orElseThrow(() -> new ValidacionException("Tu usuario ya no existe."));
     }
 
+    /** Sesión que pidió el trabajo que corre en este hilo (segundo plano); null = la actual. */
+    private static final ThreadLocal<String> SESION_DEL_TRABAJO = new ThreadLocal<>();
+
+    /**
+     * Corre {@code trabajo} ligado al inicio de sesión que lo pidió: si mientras tanto se cerró esa sesión (o
+     * entró otra persona), toda comprobación de permisos falla y no se guarda nada a nombre de otro.
+     */
+    public static <T> T enSesion(String sesionId, java.util.function.Supplier<T> trabajo) {
+        SESION_DEL_TRABAJO.set(sesionId);
+        try {
+            return trabajo.get();
+        } finally {
+            SESION_DEL_TRABAJO.remove();
+        }
+    }
+
     /** Si el jefe desactivó o reactivó al usuario desde que entró, esta sesión ya no vale. */
     private void exigirSesionVigente(Usuario u) {
+        String delTrabajo = SESION_DEL_TRABAJO.get();
+        if (delTrabajo != null && !delTrabajo.equals(Sesion.id())) {
+            throw new ValidacionException("Se cerró la sesión que pidió esto mientras se hacía: no se guardó nada.");
+        }
         Integer version = Sesion.versionSesion();
         if (version != null && version != usuarios.versionSesion(u.id())) {
             throw new ValidacionException("Tu sesión ya no es válida (el jefe cambió tu acceso). Vuelve a iniciar sesión.");

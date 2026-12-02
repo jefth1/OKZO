@@ -48,6 +48,11 @@ class JefeExcelTest {
         Sesion.cerrar();
     }
 
+    /** Destino que el jefe confirmó (se puede reemplazar). */
+    private static com.pos.core.util.LibroExcel.Destino d(Path p) {
+        return new com.pos.core.util.LibroExcel.Destino(p, true);
+    }
+
     private Evento ultimoEvento() {
         return caja.datos.bitacora.ultimos(1).get(0).evento();
     }
@@ -70,7 +75,7 @@ class JefeExcelTest {
         caja.productosJefe.crear(new com.pos.core.model.Inventario.DatosProducto(null, "=SUMA(A1)", null, null,
                 com.pos.core.model.Unidad.PIEZA, 1000, 0, 0, false), 0);
         Path archivo = carpeta.resolve("productos.xlsx");
-        assertEquals(4, caja.excel.exportarProductos(archivo));
+        assertEquals(4, caja.excel.exportarProductos(d(archivo)).registros());
         try (Workbook libro = WorkbookFactory.create(archivo.toFile())) {
             Sheet hoja = libro.getSheet("Productos");
             assertEquals("Código de barras", hoja.getRow(0).getCell(0).getStringCellValue());
@@ -93,13 +98,13 @@ class JefeExcelTest {
         Sesion.iniciar(caja.jefe, null);
 
         Path inventario = carpeta.resolve("inventario.xlsx");
-        caja.excel.exportarInventario(inventario);
+        caja.excel.exportarInventario(d(inventario));
         Path ventas = carpeta.resolve("ventas.xlsx");
-        assertEquals(1, caja.excel.exportarVentas(caja.reportes.hoy(), ventas));
+        assertEquals(1, caja.excel.exportarVentas(caja.reportes.hoy(), d(ventas)).registros());
         Path reporte = carpeta.resolve("reporte.xlsx");
-        caja.excel.exportarReporte(caja.reportes.generar(caja.reportes.hoy()), reporte);
+        caja.excel.exportarReporte(caja.reportes.generar(caja.reportes.hoy()), d(reporte));
         Path cortes = carpeta.resolve("cortes.xlsx");
-        assertEquals(1, caja.excel.exportarCortes(caja.reportes.hoy(), cortes));
+        assertEquals(1, caja.excel.exportarCortes(caja.reportes.hoy(), d(cortes)).registros());
 
         try (Workbook libro = WorkbookFactory.create(inventario.toFile())) {
             assertEquals(18.0, fila(libro.getSheet("Existencias"), 0, "Leche entera 1 L").getCell(2).getNumericCellValue(), 0.001);
@@ -123,8 +128,8 @@ class JefeExcelTest {
     @Test
     void soloElJefeExportaEImporta() {
         Sesion.iniciar(caja.ana, null);
-        assertThrows(ValidacionException.class, () -> caja.excel.exportarProductos(carpeta.resolve("x.xlsx")));
-        assertThrows(ValidacionException.class, () -> caja.importacion.plantilla(carpeta.resolve("p.xlsx")));
+        assertThrows(ValidacionException.class, () -> caja.excel.exportarProductos(d(carpeta.resolve("x.xlsx"))));
+        assertThrows(ValidacionException.class, () -> caja.importacion.plantilla(d(carpeta.resolve("p.xlsx"))));
     }
 
     // ---------- Importar ----------
@@ -303,16 +308,64 @@ class JefeExcelTest {
             }
         });
         try {
-            assertEquals(carpeta.resolve("ventas (2).xlsx"), com.pos.modulos.comun.Archivos.guardarExcel(null, "x", "x"));
+            var destino = com.pos.modulos.comun.Archivos.guardarExcel(null, "x", "x");
+            assertFalse(destino.reemplazar(), "Ese nombre nadie lo confirmó");
+            var hecha = caja.excel.exportarProductos(destino);
+            assertEquals(carpeta.resolve("ventas (2).xlsx"), hecha.archivo());
+            assertEquals("del jefe", Files.readString(carpeta.resolve("ventas.xlsx")), "El archivo del jefe sigue igual");
+            assertTrue(hecha.constanciaCompleta());
         } finally {
             com.pos.modulos.comun.Archivos.usar(null);
         }
     }
 
     @Test
+    void unTrabajoDeOtraSesionNoPublicaNada() {
+        Path archivo = carpeta.resolve("ajeno.xlsx");
+        ValidacionException e = assertThrows(ValidacionException.class, () ->
+                Permisos.enSesion("sesion-anterior", () -> caja.excel.exportarProductos(d(archivo))));
+        assertTrue(e.getMessage().contains("Se cerró la sesión"), e.getMessage());
+        assertFalse(Files.exists(archivo), "Sin constancia no hay archivo");
+        assertEquals(caja.excel.exportarProductos(d(archivo)).archivo(),
+                Permisos.enSesion(Sesion.id(), () -> caja.excel.exportarProductos(d(archivo))).archivo(), "Con la suya, sí");
+    }
+
+    @Test
+    void unaColumnaRepetidaSeRechaza() throws IOException {
+        Path p = carpeta.resolve("doble.xlsx");
+        try (LibroExcel libro = new LibroExcel()) {
+            libro.hoja("Inventario", "Nombre", "Unidad", "Precio", "Alcohol", "alcohol");
+            libro.fila("Tequila", "Pieza", "300", "Sí", "");
+            libro.guardar(p);
+        }
+        assertTrue(assertThrows(ValidacionException.class, () -> caja.importacion.analizar(p)).getMessage()
+                .contains("«Alcohol» aparece dos veces"));
+    }
+
+    @Test
+    void siCambiaLaUnidadDelProductoDespuesDeLaVistaPreviaNoSeImporta() throws IOException {
+        Producto nuevo = caja.productosJefe.crear(new com.pos.core.model.Inventario.DatosProducto("7502222", "Azúcar",
+                null, null, com.pos.core.model.Unidad.PIEZA, 3000, 0, 0, false), 0);
+        Path p = archivo("unidad.xlsx", new Object[] {"7502222", "Azúcar", null, null, null, null, null, "5", null});
+        Analisis vista = caja.importacion.analizar(p); // 5 piezas
+        caja.datos.bd.usar(c -> c.createStatement().executeUpdate("UPDATE productos SET unidad = 'KG' WHERE id = " + nuevo.id()));
+        assertThrows(ValidacionException.class, () -> caja.importacion.importar(p, vista), "5 piezas no se vuelven 5 kg");
+        assertEquals(0, buscar("Azúcar").existencia());
+    }
+
+    @Test
+    void unCostoDeCeroNoPrometeCambiarElCosto() throws IOException {
+        Path p = archivo("cero.xlsx", new Object[] {7501000000011L, "Leche entera 1 L", null, null, null, "0", null, "2", null});
+        ImportacionService.Renglon r = caja.importacion.analizar(p).renglones().get(0);
+        assertEquals(Accion.ENTRADA, r.accion());
+        assertTrue(r.detalle().contains("se conserva el del producto ($14.75)"), r.detalle());
+        assertFalse(r.detalle().contains("→ $0.00"), r.detalle());
+    }
+
+    @Test
     void laPlantillaSeLeeDeVuelta() throws IOException {
         Path p = carpeta.resolve("plantilla.xlsx");
-        caja.importacion.plantilla(p);
+        caja.importacion.plantilla(d(p));
         try (Workbook libro = WorkbookFactory.create(p.toFile())) {
             assertEquals("Nombre", libro.getSheet("Inventario").getRow(0).getCell(1).getStringCellValue());
             assertTrue(libro.getSheet("Instrucciones").getLastRowNum() >= 9);

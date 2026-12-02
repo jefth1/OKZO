@@ -66,11 +66,11 @@ public class CortesSeccion extends VistaSeccion {
 
         javafx.scene.control.Button excel = new javafx.scene.control.Button("Exportar a Excel");
         excel.setOnAction(e -> {
-            if (selector.actualParaRecargar() == null) {
-                return;
+            Periodo visto = selector.actualParaRecargar(); // el que se ve al pulsar
+            if (visto != null) {
+                exportar("cortes", destino -> Contenedor.excel().exportarCortes(visto, destino),
+                        n -> "Se exportaron " + n + " turnos.");
             }
-            exportar("cortes", destino -> "Se exportaron "
-                    + Contenedor.excel().exportarCortes(selector.actualParaRecargar(), destino) + " turnos.");
         });
         getChildren().addAll(selector, resumen, tabla, detalle, excel);
     }
