@@ -295,11 +295,14 @@ public class ConfiguracionSeccion extends VistaSeccion {
             })) {
                 decir(mensajeLeySeca, "Se quitó la ley seca del " + d.fecha().format(DIA_LARGO) + ".", false);
             } else {
-                // Si otro jefe lo cambió o ya lo quitó, la lista se pone al día (el aviso se queda)
+                // Si otro jefe lo cambió o ya lo quitó, se recarga la lista; el aviso dice si de verdad quedó al día
+                String aviso = mensajeLeySeca.getText();
                 try {
                     dias.getItems().setAll(Contenedor.tienda().diasLeySeca());
-                } catch (RuntimeException ignorada) {
-                    // el aviso de la tarjeta ya explica el fallo
+                    decir(mensajeLeySeca, aviso + " La lista ya muestra lo vigente.", true);
+                } catch (RuntimeException e) {
+                    decir(mensajeLeySeca, aviso + " Además no se pudo recargar la lista: sal de Configuración y vuelve "
+                            + "a entrar para verla al día.", true);
                 }
             }
         });

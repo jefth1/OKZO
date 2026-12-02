@@ -20,7 +20,11 @@ public interface ReglaAlcoholDAO {
     /** @return true si existía */
     boolean quitarLeySeca(LocalDate fecha);
 
-    record DiaLeySeca(LocalDate fecha, String motivo) {
+    /**
+     * @param revision cambia cada vez que el día se agrega o se edita (aunque quede con el mismo motivo): sirve
+     *                 para saber si lo que el jefe confirmó sigue siendo lo vigente
+     */
+    record DiaLeySeca(LocalDate fecha, String motivo, String revision) {
     }
 
     /** Motivo si la fecha es día de ley seca. */

@@ -59,12 +59,12 @@ public class ReglaAlcoholDAOSQLite implements ReglaAlcoholDAO {
     public java.util.List<DiaLeySeca> diasLeySeca(LocalDate desde) {
         return bd.usar(c -> {
             try (PreparedStatement ps = c.prepareStatement(
-                    "SELECT fecha, motivo FROM dias_ley_seca WHERE fecha >= ? ORDER BY fecha")) {
+                    "SELECT fecha, motivo, revision FROM dias_ley_seca WHERE fecha >= ? ORDER BY fecha")) {
                 ps.setString(1, desde.toString());
                 try (ResultSet rs = ps.executeQuery()) {
                     java.util.List<DiaLeySeca> dias = new java.util.ArrayList<>();
                     while (rs.next()) {
-                        dias.add(new DiaLeySeca(LocalDate.parse(rs.getString(1)), rs.getString(2)));
+                        dias.add(new DiaLeySeca(LocalDate.parse(rs.getString(1)), rs.getString(2), rs.getString(3)));
                     }
                     return dias;
                 }
@@ -76,8 +76,8 @@ public class ReglaAlcoholDAOSQLite implements ReglaAlcoholDAO {
     public void guardarLeySeca(LocalDate fecha, String motivo) {
         bd.usar(c -> {
             try (PreparedStatement ps = c.prepareStatement(
-                    "INSERT INTO dias_ley_seca (fecha, motivo) VALUES (?, ?) "
-                            + "ON CONFLICT (fecha) DO UPDATE SET motivo = excluded.motivo")) {
+                    "INSERT INTO dias_ley_seca (fecha, motivo, revision) VALUES (?, ?, lower(hex(randomblob(8)))) "
+                            + "ON CONFLICT (fecha) DO UPDATE SET motivo = excluded.motivo, revision = excluded.revision")) {
                 ps.setString(1, fecha.toString());
                 ps.setString(2, motivo);
                 return ps.executeUpdate();

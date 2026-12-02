@@ -268,9 +268,17 @@ class JefeAdministracionTest {
         assertTrue(cambio.getMessage().contains("Elecciones federales"), cambio.getMessage());
         ReglaAlcoholDAO.DiaLeySeca vigente = caja.tienda.diasLeySeca().stream()
                 .filter(d -> d.fecha().equals(hoy.plusDays(5))).findFirst().orElseThrow();
+        // Otro jefe lo quita y lo vuelve a registrar con el MISMO motivo: la confirmación vieja ya no vale
         caja.tienda.quitarLeySeca(vigente);
+        caja.tienda.agregarLeySeca(hoy.plusDays(5), "Elecciones federales");
+        ValidacionException recreado = assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(vigente));
+        assertTrue(recreado.getMessage().contains("volvió a registrar"), recreado.getMessage());
+        ReglaAlcoholDAO.DiaLeySeca nuevo = caja.tienda.diasLeySeca().stream()
+                .filter(d -> d.fecha().equals(hoy.plusDays(5))).findFirst().orElseThrow();
+        caja.tienda.quitarLeySeca(nuevo);
         regla.validar(true, "Cerveza", LocalDateTime.of(2026, 12, 6, 12, 0));
-        assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(vigente), "Ya no estaba");
+        ValidacionException yaNo = assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(nuevo), "Ya no estaba");
+        assertTrue(yaNo.getMessage().contains("ya lo quitó"), yaNo.getMessage());
     }
 
     @Test

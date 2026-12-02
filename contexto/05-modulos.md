@@ -211,7 +211,8 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   que había en pantalla (`HorarioDesactualizadoException`). Si otro jefe cambió algo, no se pisa: se avisa qué cambió,
   lo no tocado toma el valor nuevo y lo capturado se conserva para revisarlo (en el horario, límite por límite:
   «desde» y «hasta»). Quitar un día de ley seca compara el día confirmado (fecha y motivo) con el vigente: si otro
-  jefe lo cambió, no se quita y la lista se pone al día.
+  jefe lo cambió o lo volvió a registrar (V7: `dias_ley_seca.revision`, nueva en cada alta o edición), no se quita;
+  la lista se recarga y el aviso solo dice que está al día si la recarga salió bien.
 - **Configuración en pantalla**: cada tarjeta (Tienda, Venta de alcohol, Días de ley seca) muestra sus errores y
   confirmaciones junto a sus controles. Las fechas se leen estrictas (`dd/MM/uuuu`, `ResolverStyle.STRICT`): "30/02"
   se rechaza y la captura se conserva aunque el DatePicker la haya vaciado al perder el foco. Renombrar la tienda

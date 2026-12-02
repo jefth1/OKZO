@@ -143,8 +143,9 @@ public class TiendaService {
     }
 
     /**
-     * Quita el día de ley seca que el jefe confirmó. Si mientras tanto otro jefe lo cambió (otro motivo), no se
-     * quita: lo confirmado ya no es lo que hay y Caja volvería a vender alcohol ese día sin que nadie lo decidiera.
+     * Quita el día de ley seca que el jefe confirmó. Si mientras tanto otro jefe lo cambió o lo volvió a registrar
+     * (otra revisión, aunque tenga el mismo motivo), no se quita: lo confirmado ya no es lo que hay y Caja volvería
+     * a vender alcohol ese día sin que nadie lo decidiera.
      *
      * @param visto el día como estaba en la lista al confirmar
      */
@@ -153,9 +154,9 @@ public class TiendaService {
             Usuario jefe = permisos.exigirJefe();
             LocalDate fecha = visto.fecha();
             DiaLeySeca vigente = alcohol.diasLeySeca(fecha).stream().filter(d -> d.fecha().equals(fecha)).findFirst()
-                    .orElseThrow(() -> new ValidacionException("Ese día ya no estaba como ley seca. La lista ya está al día."));
-            if (!vigente.motivo().equals(visto.motivo())) {
-                throw new ValidacionException("Mientras confirmabas, otro jefe cambió ese día"
+                    .orElseThrow(() -> new ValidacionException("Ese día ya no estaba como ley seca: otro jefe ya lo quitó."));
+            if (!vigente.revision().equals(visto.revision())) {
+                throw new ValidacionException("Mientras confirmabas, otro jefe cambió o volvió a registrar ese día"
                         + (vigente.motivo().isEmpty() ? "" : " (ahora: «" + vigente.motivo() + "»)")
                         + ". No se quitó: revisa la lista y quítalo otra vez si sigue haciendo falta.");
             }
