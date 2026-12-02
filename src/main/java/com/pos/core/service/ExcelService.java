@@ -82,7 +82,7 @@ public class ExcelService {
     /** Todos los productos (activos y desactivados) con sus datos. @return cuántos se exportaron */
     public int exportarProductos(Path destino) {
         Catalogo cat = catalogo();
-        escribir(destino, libro -> {
+        exportar(destino, "Productos (" + cat.productos().size() + ")", libro -> {
             libro.hoja("Productos", "Código de barras", "Nombre", "Categoría", "Unidad", "Precio", "Costo",
                     "Existencia", "Stock mínimo", "Alcohol", "Proveedor", "Activo");
             for (Producto p : cat.productos()) {
@@ -92,7 +92,6 @@ public class ExcelService {
                         p.esAlcohol(), nombre(cat.proveedores(), p.proveedorId()), p.activo());
             }
         });
-        registrar("Productos (" + cat.productos().size() + ")", destino);
         return cat.productos().size();
     }
 
@@ -105,7 +104,7 @@ public class ExcelService {
             return new Datos(productos.listar(new FiltroProductos("", null, false, false)),
                     productos.movimientos(null, MAX_MOVIMIENTOS, null));
         });
-        escribir(destino, libro -> {
+        exportar(destino, "Inventario (" + d.productos().size() + " productos, " + d.movimientos().size() + " movimientos)", libro -> {
             libro.hoja("Existencias", "Producto", "Unidad", "Existencia", "Stock mínimo", "Estado", "Costo",
                     "Valor al costo");
             for (Producto p : d.productos()) {
@@ -123,7 +122,6 @@ public class ExcelService {
                         m.usuario());
             }
         });
-        registrar("Inventario (" + d.productos().size() + " productos, " + d.movimientos().size() + " movimientos)", destino);
         return d.productos().size();
     }
 
@@ -132,7 +130,7 @@ public class ExcelService {
     /** Tickets del periodo y sus renglones, en dos hojas. @return cuántos tickets */
     public int exportarVentas(Periodo periodo, Path destino) {
         VentasDetalladas v = reportes.ventasDetalladas(periodo);
-        escribir(destino, libro -> {
+        exportar(destino, "Ventas " + rango(periodo) + " (" + v.tickets().size() + " tickets)", libro -> {
             libro.hoja("Tickets", "Folio", "Fecha", "Cajero", "Total", "Cambio", "Formas de pago");
             for (TicketFila t : v.tickets()) {
                 libro.fila(t.folio(), new Momento(t.cobradaEn()), t.cajero(), new Pesos(t.totalCentavos()),
@@ -144,14 +142,13 @@ public class ExcelService {
                         new Pesos(r.precioUnitarioCentavos()), new Pesos(r.importeCentavos()));
             }
         });
-        registrar("Ventas " + rango(periodo) + " (" + v.tickets().size() + " tickets)", destino);
         return v.tickets().size();
     }
 
     /** El reporte que el jefe está viendo, una hoja por lista. */
     public void exportarReporte(Reporte r, Path destino) {
         permisos.exigirJefe(); // el reporte ya lo leyó el jefe; se confirma antes de escribirlo a disco
-        escribir(destino, libro -> {
+        exportar(destino, "Reporte " + rango(r.periodo()), libro -> {
             libro.hoja("Resumen", "Concepto", "Valor");
             libro.fila("Periodo", rango(r.periodo()));
             libro.fila("Vendido", new Pesos(r.vendidoCentavos()));
@@ -182,13 +179,12 @@ public class ExcelService {
                         !p.sinCosto() ? "Sí" : p.conCosto() ? "Parcial" : "No");
             }
         });
-        registrar("Reporte " + rango(r.periodo()), destino);
     }
 
     /** Historial de cortes del periodo. @return cuántos turnos */
     public int exportarCortes(Periodo periodo, Path destino) {
         List<CorteHistorial> cortes = reportes.cortes(periodo);
-        escribir(destino, libro -> {
+        exportar(destino, "Cortes " + rango(periodo) + " (" + cortes.size() + " turnos)", libro -> {
             libro.hoja("Cortes", "Abierto", "Abrió", "Cerrado", "Cerró", "Fondo", "Ventas", "Vendido", "Esperado",
                     "Contado", "Diferencia", "Resultado");
             for (CorteHistorial c : cortes) {
@@ -202,7 +198,6 @@ public class ExcelService {
                                 : t.diferenciaCentavos() < 0 ? "Faltante" : "Sobrante");
             }
         });
-        registrar("Cortes " + rango(periodo) + " (" + cortes.size() + " turnos)", destino);
         return cortes.size();
     }
 
@@ -213,6 +208,7 @@ public class ExcelService {
         void llenar(LibroExcel libro);
     }
 
+    /** Escribe un libro sin bitácora (la plantilla vacía, que no lleva datos de la tienda). */
     static void escribir(Path destino, Contenido contenido) {
         try (LibroExcel libro = new LibroExcel()) {
             contenido.llenar(libro);
@@ -222,13 +218,37 @@ public class ExcelService {
         }
     }
 
-    /** Queda en la bitácora qué salió de la computadora y a dónde (después de escribir el archivo). */
-    private void registrar(String que, Path destino) {
-        bd.enTransaccion(c -> {
-            Usuario jefe = permisos.exigirJefe();
-            bitacora.registrar(jefe.id(), Evento.EXPORTACION_EXCEL, que + " → " + destino.getFileName());
-            return null;
-        });
+    /**
+     * Exporta con constancia: el libro se prepara en un temporal y se <b>publica dentro de la misma
+     * transacción</b> que registra la bitácora (y vuelve a exigir al jefe). Si la bitácora no se puede escribir,
+     * el archivo no aparece; si no se puede mover, la bitácora se revierte. Nunca salen datos sin registro.
+     */
+    private void exportar(Path destino, String que, Contenido contenido) {
+        Path temporal;
+        try (LibroExcel libro = new LibroExcel()) {
+            contenido.llenar(libro);
+            temporal = libro.prepararTemporal(destino);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        try {
+            bd.enTransaccion(c -> {
+                Usuario jefe = permisos.exigirJefe();
+                bitacora.registrar(jefe.id(), Evento.EXPORTACION_EXCEL, que + " → " + destino.getFileName());
+                try {
+                    LibroExcel.publicar(temporal, destino);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                return null;
+            });
+        } finally {
+            try {
+                java.nio.file.Files.deleteIfExists(temporal);
+            } catch (IOException ignorada) {
+                // un temporal oculto que quedó: no afecta al jefe
+            }
+        }
     }
 
     private static String nombre(Map<Long, String> nombres, Long id) {

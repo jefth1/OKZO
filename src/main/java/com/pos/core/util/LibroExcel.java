@@ -155,25 +155,41 @@ public final class LibroExcel implements AutoCloseable {
         }
     }
 
-    /**
-     * Guarda el libro. Se escribe primero a un archivo temporal en la misma carpeta y luego se mueve: si algo
-     * falla a la mitad, no queda un archivo cortado con el nombre que eligió el jefe.
-     */
+    /** Guarda el libro de una vez: {@link #prepararTemporal} y {@link #publicar}. */
     public void guardar(Path destino) throws IOException {
-        terminarHoja();
-        Path carpeta = destino.toAbsolutePath().getParent();
-        Path temporal = Files.createTempFile(carpeta, ".okzo-", ".xlsx.tmp");
+        Path temporal = prepararTemporal(destino);
         try {
-            try (OutputStream salida = Files.newOutputStream(temporal)) {
-                libro.write(salida);
-            }
-            try {
-                Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING);
-            }
+            publicar(temporal, destino);
         } finally {
             Files.deleteIfExists(temporal);
+        }
+    }
+
+    /**
+     * Escribe el libro a un temporal en la carpeta del destino (aún no aparece con el nombre elegido). Quien
+     * llama lo publica con {@link #publicar} o lo borra.
+     */
+    public Path prepararTemporal(Path destino) throws IOException {
+        terminarHoja();
+        Path temporal = Files.createTempFile(destino.toAbsolutePath().getParent(), ".okzo-", ".xlsx.tmp");
+        try (OutputStream salida = Files.newOutputStream(temporal)) {
+            libro.write(salida);
+        }
+        try {
+            // Como cualquier documento del jefe (el temporal nace solo para su dueño)
+            Files.setPosixFilePermissions(temporal, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+        } catch (UnsupportedOperationException noEsPosix) {
+            // Windows: los permisos los hereda de la carpeta
+        }
+        return temporal;
+    }
+
+    /** Mueve el temporal al nombre elegido de un solo paso: nunca queda un archivo cortado con ese nombre. */
+    public static void publicar(Path temporal, Path destino) throws IOException {
+        try {
+            Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

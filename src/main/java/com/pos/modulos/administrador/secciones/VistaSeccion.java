@@ -1,5 +1,11 @@
 package com.pos.modulos.administrador.secciones;
 
+import com.pos.modulos.administrador.dialogos.ImportarDialogo;
+import com.pos.modulos.comun.Archivos;
+import com.pos.modulos.comun.SegundoPlano;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.function.Function;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
 import com.pos.modulos.administrador.PanelJefe;
@@ -89,24 +95,24 @@ public abstract class VistaSeccion extends VBox {
      * @param que     qué se exporta, para el nombre sugerido ("productos" → "OKZO productos 2026-12-01.xlsx")
      * @param accion  escribe el archivo y devuelve el aviso de éxito
      */
-    protected void exportar(String que, java.util.function.Function<java.nio.file.Path, String> accion) {
-        java.nio.file.Path destino = com.pos.modulos.comun.Archivos.guardarExcel(this, "Guardar como Excel",
-                com.pos.modulos.administrador.dialogos.ImportarDialogo.nombreSugerido(que));
+    protected void exportar(String que, Function<Path, String> accion) {
+        Path destino = Archivos.guardarExcel(this, "Guardar como Excel", ImportarDialogo.nombreSugerido(que));
         if (destino == null) {
             return;
         }
-        try {
-            limpiarMensaje();
-            aviso(accion.apply(destino) + " Guardado en " + destino + ".");
-        } catch (java.io.UncheckedIOException e) {
-            e.printStackTrace();
-            error("No se pudo guardar el archivo. Revisa que no esté abierto en Excel y que la carpeta exista.");
-        } catch (ValidacionException e) {
-            error(e.getMessage());
-        } catch (RuntimeException e) {
-            e.printStackTrace();
-            error("No se pudo exportar. Intenta de nuevo; si sigue, reinicia la aplicación.");
-        }
+        aviso("Exportando " + que + "…");
+        // Fuera del hilo de la pantalla: con mucho inventario, la ventana sigue respondiendo
+        SegundoPlano.ejecutar(() -> accion.apply(destino), texto -> aviso(texto + " Guardado en " + destino + "."), e -> {
+            if (e instanceof ValidacionException) {
+                error(e.getMessage());
+            } else if (e instanceof UncheckedIOException) {
+                e.printStackTrace();
+                error("No se pudo guardar el archivo. Revisa que no esté abierto en Excel y que la carpeta exista.");
+            } else {
+                e.printStackTrace();
+                error("No se pudo exportar. Intenta de nuevo; si sigue, reinicia la aplicación.");
+            }
+        });
     }
 
     /** Ejecuta y muestra el error de negocio, si lo hay. @return true si salió bien */

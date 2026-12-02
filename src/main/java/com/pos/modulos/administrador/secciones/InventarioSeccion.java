@@ -113,8 +113,8 @@ public class InventarioSeccion extends VistaSeccion {
                 "Se exportó el inventario de " + com.pos.app.Contenedor.excel().exportarInventario(destino) + " productos."));
         Button importar = new Button("Importar desde Excel…");
         importar.setOnAction(e -> importar());
-        HBox acciones = new HBox(entrada, ajuste, importar, excel);
-        acciones.getStyleClass().add("fila");
+        javafx.scene.layout.FlowPane acciones = new javafx.scene.layout.FlowPane(entrada, ajuste, importar, excel);
+        acciones.getStyleClass().add("opciones");
         tituloHistorial.getStyleClass().add("subtitulo");
         alcanceHistorial.getStyleClass().add("texto-suave");
         HBox cabeceraHistorial = new HBox(tituloHistorial, todos);

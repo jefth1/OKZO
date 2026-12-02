@@ -5,8 +5,10 @@ import com.pos.core.service.ImportacionService.Accion;
 import com.pos.core.service.ImportacionService.Analisis;
 import com.pos.core.service.ImportacionService.Renglon;
 import com.pos.core.service.ValidacionException;
+import com.pos.core.util.Controles;
 import com.pos.modulos.comun.Archivos;
 import com.pos.modulos.comun.Dialogo;
+import com.pos.modulos.comun.SegundoPlano;
 import com.pos.modulos.comun.Tablas;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -19,57 +21,66 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 
 /**
  * Importar inventario desde Excel: descargar la plantilla, elegir el archivo y revisar la vista previa
  * renglón por renglón (qué pasará con cada uno) antes de importar. Se importa todo o nada: con un solo
- * renglón con error, el botón «Importar» no se habilita y se explica qué corregir.
+ * renglón con error, «Importar» no se habilita y se explica qué corregir. La lectura y la importación corren
+ * fuera del hilo de la pantalla; mientras tanto los botones se desactivan y se dice qué está pasando.
  */
 public class ImportarDialogo extends Dialogo<Analisis> {
 
-    private final Label archivo = new Label("Aún no eliges un archivo.");
-    private final Label resumen = new Label();
+    private final Label avisoPlantilla = etiqueta(null);
+    private final Label archivo = etiqueta("Aún no eliges un archivo.");
+    private final Label resumen = etiqueta(null);
+    private final Label detalleElegido = etiqueta(null);
     private final TableView<Renglon> tabla = Tablas.nueva("Elige un archivo para ver qué se importará.");
-    private final Label detalleElegido = new Label();
+    private final VBox resultado;
+    private final Button plantilla = new Button("Descargar plantilla");
+    private final Button elegir = new Button("Elegir archivo…");
+    private final Button cancelar;
     private final Button importar;
     private Path elegido;
     private Analisis vista;
+    private boolean ocupado;
 
     public ImportarDialogo() {
         super("Importar inventario desde Excel");
         tarjeta.getStyleClass().add("dialogo-ancho"); // la columna «Qué pasará» necesita espacio
-        Label ayuda = new Label("Llena la plantilla (un producto por renglón) y elígela. Antes de guardar verás qué "
+        Label ayuda = etiqueta("Llena la plantilla (un producto por renglón) y elígela. Antes de guardar verás qué "
                 + "pasará con cada renglón: los productos que ya existen suman su cantidad como entrada; los nuevos se dan de alta.");
-        ayuda.setWrapText(true);
-        ayuda.setMinHeight(Region.USE_PREF_SIZE);
         ayuda.getStyleClass().add("texto-suave");
-        Button plantilla = new Button("Descargar plantilla");
         plantilla.setOnAction(e -> descargarPlantilla());
-        Button elegir = new Button("Elegir archivo…");
         elegir.setOnAction(e -> elegir());
         FlowPane acciones = new FlowPane(plantilla, elegir);
         acciones.getStyleClass().add("opciones");
-        archivo.setWrapText(true);
-        resumen.setWrapText(true);
-        resumen.setMinHeight(Region.USE_PREF_SIZE);
+        Controles.mostrarMensaje(avisoPlantilla, null);
         resumen.getStyleClass().add("cifra");
 
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Fila", (Renglon r) -> Integer.toString(r.fila()), true), 4));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Producto", Renglon::nombre, false), 12));
         tabla.getColumns().add(Tablas.anchoMinimo(accion(), 9));
-        TableColumn<Renglon, String> detalle = Tablas.columna("Qué pasará", Renglon::detalle, false);
-        tabla.getColumns().add(Tablas.anchoMinimo(detalle, 22));
-        tabla.setPrefHeight(260);
-
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Qué pasará", Renglon::detalle, false), 22));
+        tabla.getStyleClass().add("tabla-importacion");
         // El detalle completo del renglón elegido (en la tabla un texto largo se corta con «…»)
-        detalleElegido.setWrapText(true);
-        detalleElegido.setMinHeight(Region.USE_PREF_SIZE);
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, r) -> detalleElegido.setText(r == null ? ""
                 : "Fila " + r.fila() + " · " + r.accion().etiqueta() + ": " + r.detalle()));
-        cuerpo.getChildren().addAll(ayuda, acciones, archivo, resumen, detalleElegido, tabla);
-        botonCancelar();
+
+        // Archivo, resumen y detalle juntos: lo que se va a importar siempre se ve junto a su estado
+        resultado = new VBox(archivo, resumen, detalleElegido, tabla);
+        resultado.getStyleClass().add("grupo");
+        cuerpo.getChildren().addAll(ayuda, acciones, avisoPlantilla, resultado);
+        cancelar = botonCancelar();
         importar = boton("Importar", true, this::importar);
         importar.setDisable(true);
+    }
+
+    private static Label etiqueta(String texto) {
+        Label l = new Label(texto);
+        l.setWrapText(true);
+        l.setMinHeight(Region.USE_PREF_SIZE);
+        return l;
     }
 
     /** La acción en palabras; un error, además, en negritas y color de error (el texto basta para entenderlo). */
@@ -90,19 +101,39 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         return col;
     }
 
+    /** Mientras se lee o se importa: sin botones (ni Esc) para no lanzar dos cosas a la vez. */
+    private void ocupar(boolean valor, String estado) {
+        ocupado = valor;
+        plantilla.setDisable(valor);
+        elegir.setDisable(valor);
+        cancelar.setDisable(valor);
+        importar.setDisable(valor || vista == null || !vista.sePuedeImportar());
+        if (estado != null) {
+            resumen.setText(estado);
+        }
+    }
+
+    @Override
+    protected boolean cerrablePorEsc() {
+        return !ocupado;
+    }
+
     private void descargarPlantilla() {
         Path destino = Archivos.guardarExcel(tabla, "Guardar plantilla de inventario", "OKZO plantilla de inventario.xlsx");
         if (destino == null) {
             return;
         }
+        // Su aviso va junto al botón: no toca el archivo elegido ni los errores de su vista previa
         try {
-            limpiarError();
             Contenedor.importacion().plantilla(destino);
-            archivo.setText("Plantilla guardada en " + destino + ". Llénala y elígela con «Elegir archivo…».");
+            avisoPlantilla.getStyleClass().setAll("label", "texto-suave");
+            Controles.mostrarMensaje(avisoPlantilla, "Plantilla guardada en " + destino + ". Llénala y elígela con «Elegir archivo…».");
         } catch (ValidacionException e) {
-            error(e.getMessage());
+            avisoPlantilla.getStyleClass().setAll("label", "mensaje-error");
+            Controles.mostrarMensaje(avisoPlantilla, e.getMessage());
         } catch (UncheckedIOException e) {
-            error("No se pudo guardar la plantilla. Revisa que no esté abierta en Excel y que la carpeta exista.");
+            avisoPlantilla.getStyleClass().setAll("label", "mensaje-error");
+            Controles.mostrarMensaje(avisoPlantilla, "No se pudo guardar la plantilla. Revisa que no esté abierta en Excel y que la carpeta exista.");
         }
     }
 
@@ -110,24 +141,33 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         Path p = Archivos.abrirExcel(tabla, "Elegir archivo de inventario");
         if (p != null) {
             elegido = p;
-            analizar();
+            analizar(null);
         }
     }
 
-    /** Lee el archivo elegido y muestra la vista previa (no guarda nada). */
-    private void analizar() {
+    /**
+     * Lee el archivo elegido y muestra la vista previa (no guarda nada).
+     *
+     * @param motivo un aviso que debe quedar a la vista después (p. ej. por qué no se importó)
+     */
+    private void analizar(String motivo) {
         vista = null;
-        importar.setDisable(true);
         tabla.getItems().clear();
-        resumen.setText("");
         archivo.setText("Archivo: " + elegido.getFileName());
-        try {
-            limpiarError();
-            vista = Contenedor.importacion().analizar(elegido);
-        } catch (ValidacionException e) {
-            error(e.getMessage());
-            return;
-        }
+        limpiarError();
+        ocupar(true, "Revisando el archivo…");
+        Path archivoElegido = elegido;
+        SegundoPlano.ejecutar(() -> Contenedor.importacion().analizar(archivoElegido), a -> {
+            vista = a;
+            ocupar(false, null);
+            mostrarVista(motivo);
+        }, e -> {
+            ocupar(false, "");
+            fallo(e, "No se pudo revisar el archivo. Vuelve a elegirlo para intentar de nuevo.");
+        });
+    }
+
+    private void mostrarVista(String motivo) {
         tabla.getItems().setAll(vista.renglones());
         long errores = vista.cuantos(Accion.ERROR);
         resumen.setText(cuantos(vista.cuantos(Accion.NUEVO), "producto nuevo", "productos nuevos") + " · "
@@ -135,7 +175,8 @@ public class ImportarDialogo extends Dialogo<Analisis> {
                 + cuantos(vista.cuantos(Accion.SIN_CAMBIO), "sin cambios", "sin cambios") + " · "
                 + cuantos(errores, "con error", "con error"));
         if (errores > 0) {
-            error("Corrige en el archivo los renglones con error (columna «Qué pasará») y vuelve a elegirlo. "
+            error((motivo == null ? "" : motivo + " ")
+                    + "Revisa el detalle de cada fila con error, corrige esas filas en Excel y vuelve a elegir el archivo. "
                     + "No se importa nada mientras haya errores.");
             vista.renglones().stream().filter(r -> r.accion() == Accion.ERROR).findFirst().ifPresent(r -> {
                 tabla.getSelectionModel().select(r);
@@ -143,22 +184,42 @@ public class ImportarDialogo extends Dialogo<Analisis> {
             });
         } else if (!vista.sePuedeImportar()) {
             error("El archivo no trae nada que importar (ningún producto nuevo ni cantidad que sumar).");
+        } else if (motivo != null) {
+            error(motivo + " Revisa la nueva vista previa y, si está bien, vuelve a importar.");
         }
         importar.setDisable(!vista.sePuedeImportar());
+        // Lo que hay que leer (resumen y primer error) queda a la vista aunque la pantalla sea chica
+        desplazarHasta(resultado);
     }
 
     private void importar() {
-        if (vista == null || !vista.sePuedeImportar()) {
+        if (vista == null || !vista.sePuedeImportar() || ocupado) {
             return;
         }
-        try {
-            limpiarError();
-            aceptar(Contenedor.importacion().importar(elegido, vista.huella()));
-        } catch (ValidacionException e) {
-            // El archivo o el inventario cambiaron: se vuelve a revisar para mostrar el estado de ahora
-            String motivo = e.getMessage();
-            analizar();
-            error(motivo);
+        Analisis aprobada = vista;
+        Path archivoElegido = elegido;
+        limpiarError();
+        ocupar(true, "Importando…");
+        SegundoPlano.ejecutar(() -> Contenedor.importacion().importar(archivoElegido, aprobada), r -> {
+            ocupar(false, null);
+            aceptar(r);
+        }, e -> {
+            ocupar(false, null);
+            if (e instanceof ValidacionException) {
+                // El archivo o el inventario cambiaron: se vuelve a revisar para mostrar el estado de ahora
+                analizar(e.getMessage());
+            } else {
+                fallo(e, "No se pudo importar; no se guardó nada. Intenta de nuevo; si sigue, reinicia la aplicación.");
+            }
+        });
+    }
+
+    private void fallo(RuntimeException e, String tecnico) {
+        if (e instanceof ValidacionException) {
+            error(e.getMessage());
+        } else {
+            e.printStackTrace(); // detalle técnico a la consola; al jefe, qué hacer
+            error(tecnico);
         }
     }
 
@@ -168,7 +229,7 @@ public class ImportarDialogo extends Dialogo<Analisis> {
 
     @Override
     protected Node enfoqueInicial() {
-        return importar.isDisabled() ? cuerpo.getChildren().get(1) : importar;
+        return elegir;
     }
 
     /** Nombre sugerido para exportaciones: "OKZO productos 2026-12-01.xlsx". */

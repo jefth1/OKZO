@@ -32,13 +32,25 @@ public final class Archivos {
         elector = nuevo == null ? new DelSistema() : nuevo;
     }
 
-    /** Dónde guardar un .xlsx (con la extensión aunque no la escriba). null si se canceló. */
+    /**
+     * Dónde guardar un .xlsx (con la extensión aunque no la escriba). null si se canceló. Si hubo que agregar
+     * «.xlsx» y ese archivo ya existe, se usa «nombre (2).xlsx»: el sistema solo confirmó reemplazar el nombre
+     * que el jefe escribió, no otro.
+     */
     public static Path guardarExcel(Node desde, String titulo, String nombreSugerido) {
         Path p = elector.guardar(ventana(desde), titulo, nombreSugerido);
         if (p == null) {
             return null;
         }
-        return p.getFileName().toString().toLowerCase().endsWith(".xlsx") ? p : p.resolveSibling(p.getFileName() + ".xlsx");
+        if (p.getFileName().toString().toLowerCase().endsWith(".xlsx")) {
+            return p;
+        }
+        String base = p.getFileName().toString();
+        Path conExtension = p.resolveSibling(base + ".xlsx");
+        for (int n = 2; Files.exists(conExtension); n++) {
+            conExtension = p.resolveSibling(base + " (" + n + ").xlsx");
+        }
+        return conExtension;
     }
 
     /** Qué .xlsx abrir. null si se canceló. */

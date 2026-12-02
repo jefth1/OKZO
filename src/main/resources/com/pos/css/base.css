@@ -749,3 +749,8 @@
 .table-cell.diferencia-sobrante {
     -fx-font-weight: bold;
 }
+
+/* Vista previa de la importación: alto en em (sigue a la letra del jefe) */
+.tabla-importacion {
+    -fx-pref-height: 16em;
+}

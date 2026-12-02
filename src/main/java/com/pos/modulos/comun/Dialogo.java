@@ -241,6 +241,15 @@ public abstract class Dialogo<T> {
         return capas;
     }
 
+    /** Lleva el cuerpo desplazable hasta {@code nodo} (después de acomodar la pantalla). */
+    protected void desplazarHasta(Node nodo) {
+        javafx.application.Platform.runLater(() -> {
+            tarjeta.applyCss();
+            tarjeta.layout();
+            Controles.desplazarHasta(desplazable, nodo);
+        });
+    }
+
     protected void error(String texto) {
         Controles.mostrarMensaje(mensaje, texto);
     }

@@ -1093,6 +1093,7 @@ class VistasTest {
         ElectorDePrueba elector = new ElectorDePrueba();
         elector.guardarEn = carpeta;
         com.pos.modulos.comun.Archivos.usar(elector);
+        com.pos.modulos.comun.SegundoPlano.usarSincrono(true); // el resultado se comprueba en el acto
         try {
             elector.abrir = inventarioExcel(carpeta, "con-error.xlsx",
                     new Object[] {"9901", "Galletas surtidas 600 g", null, "Pieza", null, "41.00", null, "6", null},
@@ -1152,6 +1153,7 @@ class VistasTest {
             }, 1000, 640);
         } finally {
             com.pos.modulos.comun.Archivos.usar(null);
+            com.pos.modulos.comun.SegundoPlano.usarSincrono(false);
             Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
         }
     }

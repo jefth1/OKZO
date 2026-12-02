@@ -171,7 +171,7 @@ class JefeExcelTest {
         assertTrue(caja.productosJefe.listar(new FiltroProductos("Café", null, true, false)).isEmpty());
         assertTrue(caja.categorias.listar(true).stream().noneMatch(c -> c.nombre().equals("Abarrotes")));
         // Con un error, importar no guarda nada
-        assertThrows(ValidacionException.class, () -> caja.importacion.importar(p, a.huella()));
+        assertThrows(ValidacionException.class, () -> caja.importacion.importar(p, a));
         assertEquals(lecheAntes, caja.existencia(caja.leche));
     }
 
@@ -183,7 +183,7 @@ class JefeExcelTest {
         Analisis vista = caja.importacion.analizar(p);
         assertTrue(vista.sePuedeImportar());
 
-        Analisis hecho = caja.importacion.importar(p, vista.huella());
+        Analisis hecho = caja.importacion.importar(p, vista);
 
         assertEquals(1, hecho.cuantos(Accion.NUEVO));
         assertEquals(30_000, caja.existencia(caja.leche));
@@ -199,7 +199,7 @@ class JefeExcelTest {
         Path p = archivo("cambia.xlsx", new Object[] {null, "Leche entera 1 L", null, null, null, null, null, "1", null});
         Analisis vista = caja.importacion.analizar(p);
         archivo("cambia.xlsx", new Object[] {null, "Leche entera 1 L", null, null, null, null, null, "100", null});
-        ValidacionException e = assertThrows(ValidacionException.class, () -> caja.importacion.importar(p, vista.huella()));
+        ValidacionException e = assertThrows(ValidacionException.class, () -> caja.importacion.importar(p, vista));
         assertTrue(e.getMessage().contains("cambió"), e.getMessage());
         assertEquals(20_000, caja.existencia(caja.leche));
     }
@@ -218,6 +218,95 @@ class JefeExcelTest {
         Files.writeString(texto, "esto no es un Excel");
         assertTrue(assertThrows(ValidacionException.class, () -> caja.importacion.analizar(texto)).getMessage()
                 .contains("No se pudo leer como Excel"));
+    }
+
+    @Test
+    void unaCeldaConErrorDeExcelEsErrorYNoUnVacio() throws IOException {
+        Path p = carpeta.resolve("formula.xlsx");
+        try (var libro = new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
+            var hoja = libro.createSheet("Inventario");
+            var enc = hoja.createRow(0);
+            for (int i = 0; i < ImportacionService.COLUMNAS.size(); i++) {
+                enc.createCell(i).setCellValue(ImportacionService.COLUMNAS.get(i));
+            }
+            var r = hoja.createRow(1);
+            r.createCell(1).setCellValue("Tequila");
+            r.createCell(3).setCellValue("Pieza");
+            r.createCell(4).setCellValue(300);
+            r.createCell(8).setCellErrorValue(org.apache.poi.ss.usermodel.FormulaError.NA.getCode()); // «Alcohol» = #N/A
+            try (var salida = Files.newOutputStream(p)) {
+                libro.write(salida);
+            }
+        }
+        ImportacionService.Renglon r = caja.importacion.analizar(p).renglones().get(0);
+        assertEquals(Accion.ERROR, r.accion());
+        assertTrue(r.detalle().contains("«Alcohol»"), r.detalle());
+    }
+
+    @Test
+    void sinCodigoYConVariosProductosDelMismoNombreNoSeAdivina() throws IOException {
+        caja.productosJefe.crear(new com.pos.core.model.Inventario.DatosProducto("7509876", "Leche entera 1 L", null, null,
+                com.pos.core.model.Unidad.PIEZA, 3000, 0, 0, false), 0);
+        Path p = archivo("repetido.xlsx", new Object[] {null, "leche entera 1 l", null, null, null, null, null, "5", null});
+        ImportacionService.Renglon r = caja.importacion.analizar(p).renglones().get(0);
+        assertEquals(Accion.ERROR, r.accion());
+        assertTrue(r.detalle().contains("código de barras"), r.detalle());
+    }
+
+    @Test
+    void siCambiaElDestinoDeUnaFilaDespuesDeLaVistaPreviaNoSeImporta() throws IOException {
+        Path p = archivo("destino.xlsx", new Object[] {"7501888", "Galletas", null, "Pieza", "20", null, null, "5", null});
+        Analisis vista = caja.importacion.analizar(p); // «Producto nuevo»
+        assertEquals(Accion.NUEVO, vista.renglones().get(0).accion());
+        // Otra ventana da de alta ese código antes de importar: ahora sería una entrada a otro producto
+        caja.productosJefe.crear(new com.pos.core.model.Inventario.DatosProducto("7501888", "Galletas María", null, null,
+                com.pos.core.model.Unidad.PIEZA, 2000, 0, 0, false), 0);
+        ValidacionException e = assertThrows(ValidacionException.class, () -> caja.importacion.importar(p, vista));
+        assertTrue(e.getMessage().contains("cambió desde la vista previa"), e.getMessage());
+        assertEquals(0, buscar("Galletas María").existencia(), "No se sumó nada");
+    }
+
+    @Test
+    void unaCategoriaCreadaEnUnRenglonQueFallaNoQuedaYElSiguienteLaCrea() throws IOException {
+        Path p = archivo("categoria.xlsx",
+                new Object[] {null, "Atún", "Enlatados", "Pieza", "precio-malo", null, null, "3", null},
+                new Object[] {null, "Sardina", "Enlatados", "Pieza", "18.00", null, null, "4", null});
+        Analisis a = caja.importacion.analizar(p);
+        assertEquals(Accion.ERROR, a.renglones().get(0).accion());
+        assertEquals(Accion.NUEVO, a.renglones().get(1).accion());
+        assertTrue(a.renglones().get(1).detalle().contains("Categoría nueva «Enlatados»"), a.renglones().get(1).detalle());
+    }
+
+    @Test
+    void masDeCincoMilRenglonesSeRechazan() throws IOException {
+        Object[][] filas = new Object[ImportacionService.MAX_RENGLONES + 1][];
+        for (int i = 0; i < filas.length; i++) {
+            filas[i] = new Object[] {null, "Producto " + i, null, "Pieza", "10", null, null, "1", null};
+        }
+        Path p = archivo("enorme.xlsx", filas);
+        assertTrue(assertThrows(ValidacionException.class, () -> caja.importacion.analizar(p)).getMessage()
+                .contains("5000 renglones"));
+    }
+
+    @Test
+    void agregarLaExtensionNuncaReemplazaUnArchivoQueNoSeEligio() throws IOException {
+        Files.writeString(carpeta.resolve("ventas.xlsx"), "del jefe");
+        com.pos.modulos.comun.Archivos.usar(new com.pos.modulos.comun.Archivos.Elector() {
+            @Override
+            public Path guardar(javafx.stage.Window v, String t, String s) {
+                return carpeta.resolve("ventas"); // escribió el nombre sin extensión
+            }
+
+            @Override
+            public Path abrir(javafx.stage.Window v, String t) {
+                return null;
+            }
+        });
+        try {
+            assertEquals(carpeta.resolve("ventas (2).xlsx"), com.pos.modulos.comun.Archivos.guardarExcel(null, "x", "x"));
+        } finally {
+            com.pos.modulos.comun.Archivos.usar(null);
+        }
     }
 
     @Test
