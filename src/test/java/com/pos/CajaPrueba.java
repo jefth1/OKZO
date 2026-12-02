@@ -57,6 +57,8 @@ public final class CajaPrueba {
     public final DirectorioService clientes;
     public final TiendaService tienda;
     public final ReporteService reportes;
+    public final com.pos.core.service.ExcelService excel;
+    public final com.pos.core.service.ImportacionService importacion;
     public final Usuario ana;
     public final Usuario jefe;
     public final Producto leche;
@@ -88,6 +90,10 @@ public final class CajaPrueba {
         tienda = new TiendaService(datos.bd, new TiendaDAOSQLite(datos.bd), new ReglaAlcoholDAOSQLite(datos.bd),
                 datos.permisos, datos.bitacora, reloj);
         reportes = new ReporteService(datos.bd, new ReporteDAOSQLite(datos.bd), datos.permisos, reloj);
+        excel = new com.pos.core.service.ExcelService(datos.bd, productos, categoriaDAO, proveedorDAO, reportes,
+                datos.permisos, datos.bitacora);
+        importacion = new com.pos.core.service.ImportacionService(datos.bd, productos, categoriaDAO, productosJefe,
+                inventario, categorias, datos.permisos, datos.bitacora);
 
         ana = datos.cajero("Ana López", "4821");
         jefe = datos.jefe("Don Beto", CONTRASENA_JEFE);

@@ -64,7 +64,15 @@ public class CortesSeccion extends VistaSeccion {
         detalle = new VBox(tituloDetalle, cifras);
         detalle.getStyleClass().addAll("tarjeta", "detalle-corte");
 
-        getChildren().addAll(selector, resumen, tabla, detalle);
+        javafx.scene.control.Button excel = new javafx.scene.control.Button("Exportar a Excel");
+        excel.setOnAction(e -> {
+            if (selector.actualParaRecargar() == null) {
+                return;
+            }
+            exportar("cortes", destino -> "Se exportaron "
+                    + Contenedor.excel().exportarCortes(selector.actualParaRecargar(), destino) + " turnos.");
+        });
+        getChildren().addAll(selector, resumen, tabla, detalle, excel);
     }
 
     /** "Faltante $5.00", "Sobrante $2.00", "Exacto" o "—" si sigue abierto; el faltante va en rojo y en negritas. */

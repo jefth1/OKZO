@@ -108,7 +108,12 @@ public class InventarioSeccion extends VistaSeccion {
         HBox busqueda = new HBox(buscar, soloBajo);
         busqueda.getStyleClass().add("fila");
         busqueda.setAlignment(Pos.CENTER_LEFT);
-        HBox acciones = new HBox(entrada, ajuste);
+        Button excel = new Button("Exportar a Excel");
+        excel.setOnAction(e -> exportar("inventario", destino ->
+                "Se exportó el inventario de " + com.pos.app.Contenedor.excel().exportarInventario(destino) + " productos."));
+        Button importar = new Button("Importar desde Excel…");
+        importar.setOnAction(e -> importar());
+        HBox acciones = new HBox(entrada, ajuste, importar, excel);
         acciones.getStyleClass().add("fila");
         tituloHistorial.getStyleClass().add("subtitulo");
         alcanceHistorial.getStyleClass().add("texto-suave");
@@ -138,6 +143,15 @@ public class InventarioSeccion extends VistaSeccion {
     @Override
     public Node enfoqueTrasDialogo() {
         return seleccionado() != null ? productos : buscar;
+    }
+
+    private void importar() {
+        panel.mostrar(new com.pos.modulos.administrador.dialogos.ImportarDialogo(), r -> {
+            long nuevos = r.cuantos(com.pos.core.service.ImportacionService.Accion.NUEVO);
+            long entradas = r.cuantos(com.pos.core.service.ImportacionService.Accion.ENTRADA);
+            confirmar(recargarProductos(), "Importación lista: " + nuevos + (nuevos == 1 ? " producto nuevo" : " productos nuevos")
+                    + " y " + entradas + (entradas == 1 ? " entrada." : " entradas."));
+        });
     }
 
     @Override

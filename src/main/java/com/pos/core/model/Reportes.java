@@ -121,6 +121,16 @@ public final class Reportes {
         }
     }
 
+    /** Tickets cobrados en un periodo con sus renglones (para exportar las ventas a Excel). */
+    public record VentasDetalladas(Periodo periodo, List<com.pos.core.dao.ReporteDAO.TicketFila> tickets,
+                                   List<com.pos.core.dao.ReporteDAO.RenglonTicketFila> renglones) {
+
+        public VentasDetalladas {
+            tickets = List.copyOf(tickets);
+            renglones = List.copyOf(renglones);
+        }
+    }
+
     /** Un renglón del historial de cortes: el turno, quién abrió y cerró, y cuánto se vendió en él. */
     public record CorteHistorial(Turno turno, String abrio, String cerro, int ventas, long vendidoCentavos) {
     }

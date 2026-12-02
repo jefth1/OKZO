@@ -94,7 +94,28 @@ public class ReportesSeccion extends VistaSeccion {
         Controles.evitarDeseleccion(vistas);
         vistas.getToggles().get(0).setSelected(true);
 
-        getChildren().addAll(selector, indicadores, explicacion, notaCosto, botonesVista, listas);
+        javafx.scene.control.Button excelReporte = new javafx.scene.control.Button("Exportar reporte a Excel");
+        excelReporte.setOnAction(e -> {
+            if (actual == null) {
+                return;
+            }
+            exportar("reporte", destino -> {
+                com.pos.app.Contenedor.excel().exportarReporte(actual, destino);
+                return "Se exportó el reporte.";
+            });
+        });
+        javafx.scene.control.Button excelVentas = new javafx.scene.control.Button("Exportar tickets a Excel");
+        excelVentas.setOnAction(e -> {
+            if (actual == null) {
+                return;
+            }
+            exportar("ventas", destino -> "Se exportaron "
+                    + com.pos.app.Contenedor.excel().exportarVentas(actual.periodo(), destino) + " tickets.");
+        });
+        FlowPane exportaciones = new FlowPane(excelReporte, excelVentas);
+        exportaciones.getStyleClass().add("opciones");
+
+        getChildren().addAll(selector, indicadores, explicacion, notaCosto, botonesVista, listas, exportaciones);
     }
 
     private static <T> TableColumn<T, String> dinero(String titulo, ToLongFunction<T> valor) {
@@ -148,6 +169,7 @@ public class ReportesSeccion extends VistaSeccion {
     }
 
     private void limpiar() {
+        actual = null;
         for (Indicador i : new Indicador[] {vendido, tickets, promedio, devoluciones, neto, ganancia}) {
             i.poner("—", null);
         }
@@ -158,7 +180,11 @@ public class ReportesSeccion extends VistaSeccion {
         masVendidos.getItems().clear();
     }
 
+    /** El reporte que se está viendo (null si la última carga falló): es el que se exporta. */
+    private Reporte actual;
+
     private void mostrar(Reporte r) {
+        actual = r;
         vendido.poner(Dinero.formato(r.vendidoCentavos()), null);
         tickets.poner(Integer.toString(r.tickets()), null);
         promedio.poner(Dinero.formato(r.promedioCentavos()), null);

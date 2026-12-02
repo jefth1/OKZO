@@ -267,3 +267,31 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   ventas. Enter en el último día del rango lo aplica. Los indicadores toman el ancho de su cifra.
 - `CampoFecha` (comun) reúne la lectura estricta de fechas y la conservación de una captura inválida; la usan
   Configuración y Reportes/Cortes.
+
+### Decisiones técnicas (Sección E2: Excel — exportar e importar inventario)
+- **Apache POI 5.3.0** (`poi-ooxml`), solo `.xlsx`. `LibroExcel` (util) escribe hojas con encabezado fijo y filtro;
+  dinero como número con formato de pesos, cantidades con sus decimales (pieza 0, kg 3) y fechas como fechas de
+  Excel. **Los textos siempre se escriben como texto**: un nombre que empiece con "=" nunca se vuelve fórmula.
+  Se guarda a un temporal en la misma carpeta y se mueve (nunca queda un archivo cortado).
+- **Exportar** (`ExcelService`, solo jefe, lectura con `enLectura`): Productos (todos, con activo), Inventario
+  (existencias con estado y valor al costo + los 20,000 movimientos más recientes), Ventas de un periodo (tickets y
+  renglones), el Reporte que se ve (una hoja por lista) y Cortes. Cada exportación queda en la bitácora
+  (`EXPORTACION_EXCEL`: qué y a qué archivo), porque los datos salen de la computadora. Botones en Productos,
+  Inventario, Reportes (reporte y tickets) y Cortes; `Archivos` elige dónde guardar (Documentos por omisión) y la
+  sección dice dónde quedó.
+- **Importar inventario** (`ImportacionService`, pedido por el dueño; decisiones de Opus, a confirmar con él):
+  - Plantilla de OKZO ("Descargar plantilla") con columnas Código de barras, Nombre, Categoría, Unidad, Precio,
+    Costo, Stock mínimo, Cantidad que entra, Alcohol, y una hoja de instrucciones. Columnas por encabezado (sin
+    importar acentos ni orden); "Nombre" es obligatoria.
+  - Cada renglón: si el producto existe (por código; sin código, por nombre sin acentos) se le **suma la cantidad
+    como entrada** (con su costo, que pasa a ser el costo del producto); su **precio no se cambia** (se avisa si el
+    archivo trae otro). Si no existe, se **da de alta** con esa existencia; la categoría se crea si no existe.
+    Desactivado o con otra unidad → error. Sin cantidad → "Sin cambios".
+  - **Vista previa obligatoria** y **todo o nada**: `analizar` y `importar` corren lo mismo (los servicios de
+    siempre, mismas validaciones, permisos y bitácora) con un SAVEPOINT por renglón; la vista previa revierte todo.
+    Con un solo error no se importa. `importar` exige la huella SHA-256 del archivo de la vista previa y vuelve a
+    revisar todo dentro de la transacción (si el inventario cambió y aparece un error, no guarda nada).
+  - Límites: 5 MB, 5,000 renglones, solo la primera hoja; números leídos sin notación científica (un código no se
+    vuelve 7.5E+12). Bitácora `IMPORTACION_INVENTARIO` con cuántos nuevos y entradas.
+  - Pantalla: `ImportarDialogo` (ancho) con resumen, tabla Fila/Producto/Acción/Qué pasará y el detalle completo del
+    renglón elegido (el primer error queda elegido).

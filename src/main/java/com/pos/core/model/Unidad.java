@@ -9,16 +9,23 @@ import java.math.BigDecimal;
  */
 public enum Unidad {
 
-    PIEZA("pza"),
-    KG("kg");
+    PIEZA("pza", "Pieza"),
+    KG("kg", "Kg");
 
     /** Milésimas en una unidad completa. */
     public static final long MIL = 1000;
 
     private final String abreviatura;
+    private final String etiqueta;
 
-    Unidad(String abreviatura) {
+    Unidad(String abreviatura, String etiqueta) {
         this.abreviatura = abreviatura;
+        this.etiqueta = etiqueta;
+    }
+
+    /** "Pieza" o "Kg" (Excel y la plantilla de importación). */
+    public String etiqueta() {
+        return etiqueta;
     }
 
     public String abreviatura() {

@@ -240,6 +240,16 @@ public class ReporteService {
                 : Math.min(deLaLinea, l.unidad().importe(l.costoUnitarioCentavos(), cantidad));
     }
 
+    /** Tickets cobrados en el periodo con sus renglones, leídos juntos (para exportar a Excel). */
+    public com.pos.core.model.Reportes.VentasDetalladas ventasDetalladas(Periodo p) {
+        validar(p);
+        return bd.enLectura(c -> {
+            permisos.exigirJefe();
+            return new com.pos.core.model.Reportes.VentasDetalladas(p, dao.tickets(inicio(p), fin(p)),
+                    dao.renglonesDeTickets(inicio(p), fin(p)));
+        });
+    }
+
     // ---------- Cortes ----------
 
     /** Turnos abiertos en el periodo, del más reciente al más antiguo. */

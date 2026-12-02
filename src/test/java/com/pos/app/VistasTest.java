@@ -1056,6 +1056,106 @@ class VistasTest {
         Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
     }
 
+    /** Elector de archivos de prueba: guarda y abre en una carpeta temporal, sin el diálogo del sistema. */
+    private static final class ElectorDePrueba implements com.pos.modulos.comun.Archivos.Elector {
+        java.nio.file.Path guardarEn;
+        java.nio.file.Path abrir;
+
+        @Override
+        public java.nio.file.Path guardar(javafx.stage.Window v, String titulo, String sugerido) {
+            return guardarEn.resolve(sugerido);
+        }
+
+        @Override
+        public java.nio.file.Path abrir(javafx.stage.Window v, String titulo) {
+            return abrir;
+        }
+    }
+
+    private static java.nio.file.Path inventarioExcel(java.nio.file.Path carpeta, String nombre, Object[]... renglones)
+            throws java.io.IOException {
+        java.nio.file.Path p = carpeta.resolve(nombre);
+        try (com.pos.core.util.LibroExcel libro = new com.pos.core.util.LibroExcel()) {
+            libro.hoja("Inventario", com.pos.core.service.ImportacionService.COLUMNAS.toArray(String[]::new));
+            for (Object[] r : renglones) {
+                libro.fila(r);
+            }
+            libro.guardar(p);
+        }
+        return p;
+    }
+
+    @Test
+    void jefeExcelImportarYExportar() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        productoJefe("9901", "Galletas surtidas 600 g", null, com.pos.core.model.Unidad.PIEZA, 5800, 4100, 0, 4_000, false);
+        java.nio.file.Path carpeta = java.nio.file.Files.createTempDirectory("okzo-excel");
+        ElectorDePrueba elector = new ElectorDePrueba();
+        elector.guardarEn = carpeta;
+        com.pos.modulos.comun.Archivos.usar(elector);
+        try {
+            elector.abrir = inventarioExcel(carpeta, "con-error.xlsx",
+                    new Object[] {"9901", "Galletas surtidas 600 g", null, "Pieza", null, "41.00", null, "6", null},
+                    new Object[] {null, "Arroz a granel", "Granos", "Kg", "28.00", "19.50", "2", "10.5", null},
+                    new Object[] {null, "Atún en agua 140 g", null, null, null, null, null, "12", null});
+            // 1) Vista previa con un renglón con error: no se puede importar y se explica qué corregir
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "12-jefe-importar-vista-previa", raiz -> {
+                navegar(raiz, "Inventario");
+                boton((Parent) raiz, "Importar desde Excel…").fire();
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                capas.applyCss();
+                Parent dialogo = (Parent) capas.getChildren().get(1);
+                boton(dialogo, "Elegir archivo…").fire();
+                dialogo.applyCss();
+                dialogo.layout();
+                assertTrue(boton(dialogo, "Importar").isDisabled(), "Con un error no se importa");
+                assertTrue(dialogo.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                        .anyMatch(t -> t.contains("1 producto nuevo · 1 entrada · 0 sin cambios · 1 con error")));
+            });
+            // 2) Sin errores: se importa y la sección avisa
+            elector.abrir = inventarioExcel(carpeta, "bueno.xlsx",
+                    new Object[] {"9901", "Galletas surtidas 600 g", null, "Pieza", null, "41.00", null, "6", null},
+                    new Object[] {null, "Arroz a granel", "Granos", "Kg", "28.00", "19.50", "2", "10.5", null});
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "12b-jefe-importar-listo", raiz -> {
+                navegar(raiz, "Inventario");
+                boton((Parent) raiz, "Importar desde Excel…").fire();
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                capas.applyCss();
+                Parent dialogo = (Parent) capas.getChildren().get(1);
+                boton(dialogo, "Elegir archivo…").fire();
+                assertFalse(boton(dialogo, "Importar").isDisabled());
+                boton(dialogo, "Importar").fire();
+                assertEquals(1, capas.getChildren().size(), "Se cerró al importar");
+                assertTrue(raiz.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                        .anyMatch(t -> t.startsWith("Importación lista: 1 producto nuevo y 1 entrada")));
+            });
+            assertEquals(10_000, Contenedor.productos().listar(new com.pos.core.model.Inventario.FiltroProductos(
+                    "Galletas surtidas", null, true, false)).get(0).existencia());
+            // 3) Exportar productos: el archivo queda donde se eligió y la sección lo dice
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "12c-jefe-exportar-productos", raiz -> {
+                navegar(raiz, "Productos");
+                boton((Parent) raiz, "Exportar a Excel").fire();
+                assertTrue(raiz.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                        .anyMatch(t -> t.startsWith("Se exportaron ") && t.contains("Guardado en ")));
+            });
+            assertTrue(java.nio.file.Files.list(carpeta).anyMatch(f -> f.getFileName().toString().startsWith("OKZO productos ")));
+            // 4) Peor espacio: el diálogo con la vista previa a 1000 × 640, letra 20, táctil
+            elector.abrir = carpeta.resolve("con-error.xlsx");
+            Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
+            Sesion.iniciar(jefe, grande);
+            capturar(Vista.PANEL_ADMINISTRADOR, grande, "12d-jefe-importar-1000x640", raiz -> {
+                navegar(raiz, "Inventario");
+                boton((Parent) raiz, "Importar desde Excel…").fire();
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                capas.applyCss();
+                boton((Parent) capas.getChildren().get(1), "Elegir archivo…").fire();
+            }, 1000, 640);
+        } finally {
+            com.pos.modulos.comun.Archivos.usar(null);
+            Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        }
+    }
+
     private static long categoria(String nombre) {
         return Contenedor.categorias().listar(true).stream().filter(c -> c.nombre().equals(nombre)).findFirst()
                 .map(com.pos.core.model.Inventario.Categoria::id)

@@ -83,6 +83,32 @@ public abstract class VistaSeccion extends VBox {
         Controles.mostrarMensaje(mensaje, null);
     }
 
+    /**
+     * Exportar a Excel: pide dónde guardar y avisa dónde quedó. Si el jefe cancela, no pasa nada.
+     *
+     * @param que     qué se exporta, para el nombre sugerido ("productos" → "OKZO productos 2026-12-01.xlsx")
+     * @param accion  escribe el archivo y devuelve el aviso de éxito
+     */
+    protected void exportar(String que, java.util.function.Function<java.nio.file.Path, String> accion) {
+        java.nio.file.Path destino = com.pos.modulos.comun.Archivos.guardarExcel(this, "Guardar como Excel",
+                com.pos.modulos.administrador.dialogos.ImportarDialogo.nombreSugerido(que));
+        if (destino == null) {
+            return;
+        }
+        try {
+            limpiarMensaje();
+            aviso(accion.apply(destino) + " Guardado en " + destino + ".");
+        } catch (java.io.UncheckedIOException e) {
+            e.printStackTrace();
+            error("No se pudo guardar el archivo. Revisa que no esté abierto en Excel y que la carpeta exista.");
+        } catch (ValidacionException e) {
+            error(e.getMessage());
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            error("No se pudo exportar. Intenta de nuevo; si sigue, reinicia la aplicación.");
+        }
+    }
+
     /** Ejecuta y muestra el error de negocio, si lo hay. @return true si salió bien */
     protected boolean intentar(Runnable accion) {
         try {

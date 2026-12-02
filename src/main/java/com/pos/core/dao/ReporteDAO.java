@@ -38,6 +38,20 @@ public interface ReporteDAO {
     record TurnoFila(Turno turno, String abrio, String cerro, int ventas, long vendidoCentavos) {
     }
 
+    /** Ticket cobrado en el rango, para exportar: folio, quién, total, cambio y formas de pago ("Efectivo, Tarjeta"). */
+    record TicketFila(long folio, String cobradaEn, String cajero, long totalCentavos, long cambioCentavos,
+                      String formasPago) {
+    }
+
+    /** Renglón de un ticket cobrado en el rango (nombre y precio congelados al venderse). */
+    record RenglonTicketFila(long folio, String producto, Unidad unidad, long cantidad, long precioUnitarioCentavos,
+                             long importeCentavos) {
+    }
+
+    List<TicketFila> tickets(String desde, String hasta);
+
+    List<RenglonTicketFila> renglonesDeTickets(String desde, String hasta);
+
     List<VentaFila> ventas(String desde, String hasta);
 
     List<DevolucionFila> devoluciones(String desde, String hasta);

@@ -24,6 +24,8 @@ import com.pos.core.service.ProductoService;
 import com.pos.core.service.ConfiguracionService;
 import com.pos.core.service.DevolucionService;
 import com.pos.core.service.DirectorioService;
+import com.pos.core.service.ExcelService;
+import com.pos.core.service.ImportacionService;
 import com.pos.core.service.ReporteService;
 import com.pos.core.service.TiendaService;
 import com.pos.core.service.ReglaAlcoholService;
@@ -55,6 +57,8 @@ public final class Contenedor {
     private static DirectorioService clientes;
     private static TiendaService tienda;
     private static ReporteService reportes;
+    private static ExcelService excel;
+    private static ImportacionService importacion;
     private static VentaService ventas;
     private static DevolucionService devoluciones;
     private static ReglaAlcoholService alcohol;
@@ -96,6 +100,17 @@ public final class Contenedor {
         clientes = new DirectorioService(bd, DirectorioDAOSQLite.clientes(bd), permisos, "cliente");
         tienda = new TiendaService(bd, new TiendaDAOSQLite(bd), new ReglaAlcoholDAOSQLite(bd), permisos, bitacoraDAO, reloj);
         reportes = new ReporteService(bd, new ReporteDAOSQLite(bd), permisos, reloj);
+        excel = new ExcelService(bd, productoDAO, categoriaDAO, proveedorDAO, reportes, permisos, bitacoraDAO);
+        importacion = new ImportacionService(bd, productoDAO, categoriaDAO, productos, inventario, categorias,
+                permisos, bitacoraDAO);
+    }
+
+    public static ExcelService excel() {
+        return requerir(excel);
+    }
+
+    public static ImportacionService importacion() {
+        return requerir(importacion);
     }
 
     public static ReporteService reportes() {

@@ -52,6 +52,25 @@ public class ReporteDAOSQLite implements ReporteDAO {
     }
 
     @Override
+    public List<TicketFila> tickets(String desde, String hasta) {
+        return consultar("SELECT v.folio, v.cobrada_en, u.nombre, v.total_centavos, v.cambio_centavos, "
+                        + "(SELECT GROUP_CONCAT(DISTINCT p.metodo) FROM pagos p WHERE p.venta_id = v.id) "
+                        + "FROM ventas v JOIN usuarios u ON u.id = v.usuario_id "
+                        + "WHERE v.estado = 'COBRADA' AND v.cobrada_en >= ? AND v.cobrada_en < ? ORDER BY v.folio",
+                desde, hasta, rs -> new TicketFila(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4),
+                        rs.getLong(5), rs.getString(6) == null ? "" : rs.getString(6)));
+    }
+
+    @Override
+    public List<RenglonTicketFila> renglonesDeTickets(String desde, String hasta) {
+        return consultar("SELECT v.folio, l.nombre, l.unidad, l.cantidad, l.precio_unitario_centavos, l.importe_centavos "
+                        + "FROM venta_lineas l JOIN ventas v ON v.id = l.venta_id "
+                        + "WHERE v.estado = 'COBRADA' AND v.cobrada_en >= ? AND v.cobrada_en < ? ORDER BY v.folio, l.renglon",
+                desde, hasta, rs -> new RenglonTicketFila(rs.getLong(1), rs.getString(2), Unidad.valueOf(rs.getString(3)),
+                        rs.getLong(4), rs.getLong(5), rs.getLong(6)));
+    }
+
+    @Override
     public List<DevolucionFila> devoluciones(String desde, String hasta) {
         return consultar("SELECT d.usuario_id, u.nombre, d.creada_en, d.total_centavos "
                         + "FROM devoluciones d JOIN usuarios u ON u.id = d.usuario_id "
