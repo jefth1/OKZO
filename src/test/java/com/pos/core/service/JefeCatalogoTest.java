@@ -443,6 +443,19 @@ class JefeCatalogoTest {
     }
 
     @Test
+    void loAgotadoSeResurteAunqueNoTengaMinimo() {
+        // Cerveza sin mínimo y en 0: se resurte, después de lo negativo y antes de lo que está en su mínimo
+        ajustar(caja.cerveza, MotivoAjuste.CONTEO, 0, "");
+        editar(caja.leche, new DatosProducto(caja.leche.codigoBarras(), caja.leche.nombre(), null, null, Unidad.PIEZA,
+                caja.leche.precioCentavos(), 0, 25 * PIEZA, false));
+        List<Producto> bajo = caja.inventario.stockBajo();
+        assertEquals(List.of("Cerveza lata 355 ml", "Leche entera 1 L"), bajo.stream().map(Producto::nombre).toList());
+        assertEquals("Agotado", bajo.get(0).marcaResurtir());
+        assertEquals("Bajo", bajo.get(1).marcaResurtir());
+        assertEquals(2, caja.productosJefe.listar(new FiltroProductos("", null, false, true)).size());
+    }
+
+    @Test
     void elStockBajoMuestraPrimeroLoMasUrgente() {
         // leche 20 (mín 25: 80 %), queso 5 kg (mín 10: 50 %)
         editar(caja.leche, new DatosProducto(caja.leche.codigoBarras(), caja.leche.nombre(), null, null, Unidad.PIEZA,

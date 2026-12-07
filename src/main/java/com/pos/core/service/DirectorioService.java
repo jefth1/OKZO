@@ -20,22 +20,35 @@ public class DirectorioService {
     /** "proveedor" o "cliente", para los mensajes. */
     private final String singular;
 
-    public DirectorioService(ConexionBD bd, DirectorioDAO directorio, Permisos permisos, String singular) {
+    /** Permiso con el que un cajero ve y agrega (proveedores); null = solo el jefe (clientes). */
+    private final com.pos.core.model.Permiso verYAgregar;
+
+    public DirectorioService(ConexionBD bd, DirectorioDAO directorio, Permisos permisos, String singular,
+                             com.pos.core.model.Permiso verYAgregar) {
         this.bd = bd;
         this.directorio = directorio;
         this.permisos = permisos;
         this.singular = singular;
+        this.verYAgregar = verYAgregar;
     }
 
+    /** Ver y agregar: el jefe, o un cajero con el permiso del directorio. Editar y desactivar siguen siendo del jefe. */
+    private com.pos.core.model.Usuario exigirVerYAgregar() {
+        return verYAgregar == null ? permisos.exigirJefe() : permisos.exigir(verYAgregar);
+    }
+
+    /** @param incluirInactivos solo para el jefe (un cajero ve los activos, que son con los que trabaja) */
     public List<Contacto> listar(boolean incluirInactivos) {
-        permisos.exigirJefe();
-        return directorio.listar(incluirInactivos);
+        return bd.enLectura(c -> {
+            com.pos.core.model.Usuario u = exigirVerYAgregar();
+            return directorio.listar(incluirInactivos && u.esJefe());
+        });
     }
 
     public Contacto crear(String nombre, String telefono, String notas) {
         Datos d = validar(nombre, telefono, notas);
         return bd.enTransaccion(c -> {
-            permisos.exigirJefe();
+            exigirVerYAgregar();
             exigirNombreLibre(d.nombre(), null);
             return directorio.buscarPorId(directorio.insertar(d.nombre(), d.telefono(), d.notas())).orElseThrow();
         });

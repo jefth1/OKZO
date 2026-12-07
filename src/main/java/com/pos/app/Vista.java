@@ -4,6 +4,9 @@ package com.pos.app;
 public enum Vista {
 
     CONFIGURACION_INICIAL("login/configuracion-inicial.fxml"),
+    RECUPERACION("login/recuperacion.fxml"),
+    AVISO_ARRANQUE("login/aviso-arranque.fxml"),
+    RESTAURAR_RESPALDO("login/restaurar-respaldo.fxml"),
     LOGIN("login/login.fxml"),
     ASISTENTE_APARIENCIA("login/asistente-apariencia.fxml"),
     PANEL_TRABAJADOR("trabajador/panel-trabajador.fxml"),

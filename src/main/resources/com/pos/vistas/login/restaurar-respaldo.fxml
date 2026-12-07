@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  Restaurar un respaldo (1.0.1 · G1c). Se llega desde Configuración (jefe), la configuración inicial (computadora
+  nueva) o la recuperación. Tres pasos: elegir el respaldo, revisar y confirmar, listo (OKZO se cierra).
+-->
+
+<?import com.pos.core.tema.EscenaOcaso?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<HBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.pos.modulos.login.RestaurarRespaldoController">
+
+    <StackPane styleClass="panel-paisaje" minWidth="0" HBox.hgrow="SOMETIMES">
+        <EscenaOcaso fx:id="escena" estacion="INVIERNO" modo="CLARO"/>
+        <VBox styleClass="marca-escena" StackPane.alignment="TOP_LEFT" pickOnBounds="false">
+            <Label text="OKZO" styleClass="marca"/>
+            <Label text="Restaurar un respaldo" styleClass="subtitulo, texto-cielo"/>
+        </VBox>
+    </StackPane>
+
+    <ScrollPane fx:id="desplazamiento" fitToWidth="true" HBox.hgrow="ALWAYS">
+        <HBox alignment="TOP_CENTER">
+            <VBox styleClass="pagina, columna-formulario" HBox.hgrow="ALWAYS">
+
+                <Label text="Restaurar un respaldo" styleClass="titulo" wrapText="true"/>
+                <Label fx:id="explicacion" styleClass="texto-suave" wrapText="true"/>
+
+                <!-- Paso 1: elegir -->
+                <VBox fx:id="pasoEleccion" styleClass="tarjeta">
+                    <Label text="Elige el respaldo" styleClass="subtitulo"/>
+                    <Label text="Respaldos guardados por OKZO en esta computadora, del más nuevo al más viejo."
+                           styleClass="texto-suave" wrapText="true"/>
+                    <ListView fx:id="lista" styleClass="lista-respaldos"/>
+                    <HBox styleClass="fila">
+                        <Button fx:id="usarElegido" text="Usar el elegido" styleClass="primario" onAction="#usarElegido"/>
+                        <Button fx:id="buscarArchivo" text="Buscar otro archivo…" onAction="#buscarArchivo"/>
+                    </HBox>
+                    <Label fx:id="mensajeEleccion" styleClass="mensaje-error" wrapText="true"
+                           managed="false" visible="false"/>
+                </VBox>
+
+                <!-- Paso 2: revisar y confirmar -->
+                <VBox fx:id="pasoConfirmacion" styleClass="tarjeta" managed="false" visible="false">
+                    <Label text="Revisa antes de restaurar" styleClass="subtitulo"/>
+                    <Label fx:id="resumenArchivo" wrapText="true"/>
+                    <Label fx:id="resumenTienda" wrapText="true"/>
+                    <Label fx:id="resumenMovimiento" wrapText="true"/>
+                    <Label fx:id="resumenFolio" wrapText="true"/>
+                    <Label fx:id="resumenTurno" wrapText="true"/>
+                    <Label text="Se pierde todo lo que pasó después de esa copia: ventas, movimientos de inventario y cambios de cuentas. Vuelven las cuentas y los PIN que había en esa fecha."
+                           styleClass="mensaje-error" wrapText="true"/>
+
+                    <VBox fx:id="confirmarTienda" styleClass="grupo" managed="false" visible="false">
+                        <Label fx:id="etiquetaTienda" wrapText="true"/>
+                        <TextField fx:id="nombreTienda" promptText="Nombre de la tienda"/>
+                    </VBox>
+
+                    <Label fx:id="etiquetaJefe" styleClass="texto-suave" wrapText="true"/>
+                    <TextField fx:id="nombreJefe" promptText="Nombre del jefe"/>
+                    <PasswordField fx:id="contrasena" promptText="Contraseña"/>
+                    <Label fx:id="mensajeConfirmacion" styleClass="mensaje-error" wrapText="true"
+                           managed="false" visible="false"/>
+                    <HBox styleClass="fila">
+                        <Button fx:id="restaurar" text="Restaurar y cerrar OKZO" styleClass="primario"
+                                onAction="#restaurar"/>
+                        <Button fx:id="otroRespaldo" text="Elegir otro respaldo" onAction="#otroRespaldo"/>
+                    </HBox>
+                </VBox>
+
+                <!-- Paso 3: listo -->
+                <VBox fx:id="pasoListo" styleClass="tarjeta" managed="false" visible="false">
+                    <Label text="El respaldo quedó listo" styleClass="subtitulo"/>
+                    <Label text="Cierra OKZO y vuelve a abrirlo para instalar el respaldo. Si había datos en esta computadora, se guardarán aparte, sin borrarse."
+                           styleClass="texto-suave" wrapText="true"/>
+                    <Button fx:id="cerrarOkzo" text="Cerrar OKZO" styleClass="primario" maxWidth="Infinity"
+                            onAction="#cerrarOkzo"/>
+                </VBox>
+
+                <Button fx:id="volver" text="Volver" maxWidth="Infinity" onAction="#volver"/>
+            </VBox>
+        </HBox>
+    </ScrollPane>
+</HBox>

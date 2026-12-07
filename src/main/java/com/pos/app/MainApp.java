@@ -1,6 +1,5 @@
 package com.pos.app;
 
-import com.pos.core.db.ConexionBD;
 import com.pos.core.service.ValidacionException;
 import javafx.application.Application;
 import javafx.scene.control.Alert;
@@ -9,8 +8,8 @@ import javafx.stage.Stage;
 /**
  * Punto de entrada de OKZO.
  *
- * <p>Orden de arranque: base de datos → servicios → ventana → primera pantalla.
- * Si todavía no hay un jefe registrado se abre la configuración inicial; si no, el login.
+ * <p>Orden de arranque ({@link PuestaEnMarcha}): una sola instancia → qué base usar (traslado, versión, recuperación)
+ * → servicios → primera pantalla. Si todavía no hay un jefe registrado se abre la configuración inicial; si no, el login.
  */
 public class MainApp extends Application {
 
@@ -32,14 +31,50 @@ public class MainApp extends Application {
             alerta.show();
         });
 
-        Contenedor.inicializar(new ConexionBD(ConexionBD.rutaPredeterminada()));
+        java.util.Optional<java.nio.file.Path> comprobacion = archivoDeComprobacion();
+        if (comprobacion.isPresent() && (System.getProperty("okzo.db") != null || java.nio.file.Files.exists(
+                java.nio.file.Path.of(System.getProperty("user.home"), ".okzo")))) {
+            // La prueba solo corre en una carpeta de datos vacía y sin base elegida (-Dokzo.db): nunca traslada ni
+            // migra los datos de una tienda
+            terminarComprobacion(comprobacion.get(), "FALLA ya hay una carpeta .okzo en " + System.getProperty("user.home")
+                    + " o se eligió una base con -Dokzo.db", 3);
+            return;
+        }
         Navegador.iniciar(stage);
+        PuestaEnMarcha.iniciar(stage);
+        comprobacion.ifPresent(MainApp::comprobarArranque);
+    }
 
-        boolean primeraVez = Contenedor.configuracion().requiereConfiguracionInicial();
-        Navegador.mostrar(primeraVez ? Vista.CONFIGURACION_INICIAL : Vista.LOGIN);
+    /** El archivo de {@code --comprobar-arranque=<archivo>}, si se pidió la prueba del paquete. */
+    private java.util.Optional<java.nio.file.Path> archivoDeComprobacion() {
+        String prefijo = "--comprobar-arranque=";
+        return getParameters().getRaw().stream().filter(a -> a.startsWith(prefijo)).findFirst()
+                .map(a -> java.nio.file.Path.of(a.substring(prefijo.length())));
+    }
 
-        stage.setMaximized(true);
-        stage.show();
+    /**
+     * {@code --comprobar-arranque=<archivo>}: la prueba del paquete en el flujo de GitHub. Abre OKZO como siempre (con
+     * su Java incluido, sus módulos y una carpeta de datos nueva), espera 2 segundos, escribe en el archivo qué
+     * pantalla quedó («OK CONFIGURACION_INICIAL» en una computadora nueva) y cierra. Si el arranque falla, el archivo
+     * no dice OK.
+     */
+    private static void comprobarArranque(java.nio.file.Path archivo) {
+        javafx.animation.PauseTransition espera = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(2));
+        espera.setOnFinished(e -> {
+            Vista vista = Navegador.mostrada();
+            boolean bien = vista == Vista.CONFIGURACION_INICIAL;
+            terminarComprobacion(archivo, (bien ? "OK " : "FALLA ") + vista, bien ? 0 : 2);
+        });
+        espera.play();
+    }
+
+    private static void terminarComprobacion(java.nio.file.Path archivo, String resultado, int codigo) {
+        try {
+            java.nio.file.Files.writeString(archivo, resultado + System.lineSeparator());
+        } catch (java.io.IOException ex) {
+            ex.printStackTrace();
+        }
+        System.exit(codigo);
     }
 
     public static void main(String[] args) {

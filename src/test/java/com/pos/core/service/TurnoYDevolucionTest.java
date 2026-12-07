@@ -78,7 +78,7 @@ class TurnoYDevolucionTest {
         assertEquals(6_300, r.devolucionesCentavos());
         assertEquals(50_000 + 5_900 + 6_300 - 6_300, r.esperadoCentavos());
 
-        Turno cerrado = caja.turnos.cerrar(r.turnoId(), 55_400, r.esperadoCentavos());     // faltan $5.00
+        Turno cerrado = caja.turnos.cerrar(r, 55_400);     // faltan $5.00
         assertEquals(-500, cerrado.diferenciaCentavos());
         assertTrue(caja.datos.bitacora.ultimos(1).get(0).detalle().contains("faltante de $5.00"));
         assertTrue(caja.turnos.abierto().isEmpty());

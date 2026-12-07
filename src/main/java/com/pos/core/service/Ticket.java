@@ -68,7 +68,7 @@ public final class Ticket {
     }
 
     /** Registro guardado (estado REANUDADA) del que viene esta venta, o null. */
-    Long ventaReanudadaId() {
+    public Long ventaReanudadaId() {
         return ventaReanudadaId;
     }
 

@@ -1,0 +1,17 @@
+VEREDICTO: CAMBIOS
+
+## Hallazgos
+
+1. [MEDIA] `CajaController.java:376` — La instrucción «agrégalo otra vez con la misma cantidad (F3)» puede reducir la cantidad total si el ticket ya tiene un renglón del mismo producto al precio vigente. Con tres leches a $29.50 y dos a $31.00, escanear otra leche suma una al segundo renglón. F3 fija la cantidad de ese renglón completo. Si el cajero sigue el aviso, pone tres en F3 y quita el renglón de $29.50, quedan tres piezas de las cinco que tenía el ticket. [CajaController.java:229](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/trabajador/CajaController.java:229) · [CajaController.java:295](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/trabajador/CajaController.java:295) · [CajaController.java:376](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/trabajador/CajaController.java:376) · [Ticket.java:94](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/Ticket.java:94)  
+   Por qué importa: Si el cajero entrega las cinco piezas, el cobro y el descuento del inventario quedan registrados por tres.  
+   Sugerencia: Si ya existe un renglón al precio vigente, indicar que el cajero sume ahí las piezas del renglón anterior con F3 antes de quitarlo. Comprobar que el ejemplo termine con cinco piezas a $31.00.
+
+## Choques con el resto del proyecto
+
+La instrucción de G2c debe tener en cuenta que el escaneo acumula piezas en el renglón del mismo producto al mismo precio y que F3 fija la cantidad total del renglón. [05-modulos.md:47](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/contexto/05-modulos.md:47) · [05-modulos.md:512](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/contexto/05-modulos.md:512)
+
+## Lo que está bien
+
+- La confirmación directa y la ruta «Corregir → Cobrar → Quitar del ticket» conservan el aviso del refresco retirado y muestran ambos precios de la leche, como se ve en 16a2 y 16a3. La prueba comprueba el aviso en ambas rutas. [VistasTest.java:544](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/test/java/com/pos/app/VistasTest.java:544) · [VistasTest.java:561](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/test/java/com/pos/app/VistasTest.java:561)
+- Si falla la revisión previa a F12, Caja conserva el ticket, devuelve el foco al escaneo y muestra cómo reintentar. Los renglones se consultan en una sola transacción de lectura. Al finalizar el cobro, el servicio vuelve a validar disponibilidad, unidad y alcohol. [CajaController.java:490](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/trabajador/CajaController.java:490) · [CajaController.java:728](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/trabajador/CajaController.java:728) · [VentaService.java:223](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:223) · [VentaService.java:368](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/service/VentaService.java:368)
+- Revisión estática del commit `3acd303` con las capturas adjuntas. Sin ejecución de Maven.

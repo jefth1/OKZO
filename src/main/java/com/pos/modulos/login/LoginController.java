@@ -2,6 +2,7 @@ package com.pos.modulos.login;
 
 import com.pos.app.Contenedor;
 import com.pos.app.Navegador;
+import com.pos.app.PuestaEnMarcha;
 import com.pos.core.model.Usuario;
 import com.pos.core.service.AparienciaService;
 import com.pos.core.service.AuthService;
@@ -14,6 +15,7 @@ import com.pos.core.util.Controles;
 import com.pos.core.util.Fechas;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -48,6 +50,7 @@ public class LoginController {
     @FXML private VBox zonaContrasena;
     @FXML private PasswordField campoContrasena;
     @FXML private Label mensaje;
+    @FXML private Label avisoRestauracion;
 
     private final AuthService auth = Contenedor.auth();
     private final AparienciaService apariencias = Contenedor.apariencia();
@@ -60,13 +63,24 @@ public class LoginController {
         escena.setEstacion(Apariencia.PREDETERMINADA.estacion());
         escena.setModo(Apariencia.PREDETERMINADA.modo());
         nombreTienda.setText(Contenedor.configuracion().nombreTienda());
-        saludo.setText(Fechas.saludo(LocalTime.now()));
-        fecha.setText(Fechas.fechaLarga(LocalDate.now()));
+        saludo.setText(Fechas.saludo(LocalTime.now(com.pos.app.Contenedor.reloj())));
+        fecha.setText(Fechas.fechaLarga(LocalDate.now(com.pos.app.Contenedor.reloj())));
 
         prepararPin();
         campoContrasena.setOnAction(e -> entrar());
         construirTeclado();
         cargarUsuarios();
+        // Una restauración se resolvió al arrancar: se dice al abrir (una sola vez), aparte de los errores de acceso
+        // Y el aviso de la pantalla anterior (p. ej. «tu contraseña cambió»). Los dos se toman siempre (son de
+        // una vez); la etiqueta, compartida, muestra ambos si coincidieran
+        List<String> avisos = new ArrayList<>();
+        PuestaEnMarcha.tomarRestauracionInstalada().map(PuestaEnMarcha::avisoDeRestauracion).ifPresent(avisos::add);
+        Navegador.tomarAvisoParaElLogin().ifPresent(avisos::add);
+        if (!avisos.isEmpty()) {
+            avisoRestauracion.setText(String.join("\n\n", avisos));
+            avisoRestauracion.setVisible(true);
+            avisoRestauracion.setManaged(true);
+        }
     }
 
     /** Campo de PIN invisible (recibe el teclado) + cuatro puntos que muestran el avance. */

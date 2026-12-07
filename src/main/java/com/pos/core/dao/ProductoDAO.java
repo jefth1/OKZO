@@ -1,5 +1,6 @@
 package com.pos.core.dao;
 
+import com.pos.core.model.Inventario.AltaPendiente;
 import com.pos.core.model.Inventario.DatosProducto;
 import com.pos.core.model.Inventario.FiltroProductos;
 import com.pos.core.model.Inventario.Movimiento;
@@ -15,7 +16,7 @@ public interface ProductoDAO {
 
     Optional<Producto> buscarPorId(long id);
 
-    /** Productos activos cuyo nombre o código contiene el texto (sin distinguir mayúsculas). */
+    /** Productos a la venta (activos y aprobados) cuyo nombre o código contiene el texto (sin acentos ni mayúsculas). */
     List<Producto> buscarPorTexto(String texto, int limite);
 
     /**
@@ -49,6 +50,18 @@ public interface ProductoDAO {
     /** Productos según el filtro del jefe, por nombre. */
     List<Producto> listar(FiltroProductos filtro);
 
+    /** Marca el producto como por aprobar y guarda lo que propuso el cajero (G3c). */
+    void guardarAltaPendiente(AltaPendiente alta);
+
+    /** Lo que propuso el cajero, si el producto sigue por aprobar. */
+    Optional<AltaPendiente> altaPendiente(long productoId);
+
+    /** Quita la marca de por aprobar y lo pendiente (la mercancía se registra aparte, como ENTRADA). */
+    void aprobar(long productoId);
+
+    /** Productos activos por aprobar. */
+    int contarPorAprobar();
+
     /** Cambia los datos capturables; la existencia y el estado activo no se tocan aquí. */
     void actualizar(long id, DatosProducto datos);
 
@@ -74,7 +87,7 @@ public interface ProductoDAO {
     List<Movimiento> movimientos(Long productoId, int limite, Movimiento anteriorA);
 
     /**
-     * Activos que hay que resurtir (existencia negativa, o en su mínimo o por debajo), primero los más
+     * Activos que hay que resurtir (agotados, en negativo, o en su mínimo o por debajo), primero los más
      * urgentes. Misma regla que {@link Producto#requiereResurtir()}.
      */
     List<Producto> stockBajo();

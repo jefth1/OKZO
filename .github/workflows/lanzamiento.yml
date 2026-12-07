@@ -1,5 +1,6 @@
 # Construye los instaladores de OKZO (Windows y Linux) y los publica como un "Release" de GitHub.
-# Se dispara al subir una etiqueta de versión:   git tag v1.0.0 && git push origin v1.0.0
+# Antes corre todas las pruebas y, con cada paquete, una prueba de arranque: si algo falla, no se publica nada.
+# Se dispara al subir una etiqueta de versión:   git tag v1.0.1 && git push origin v1.0.1
 # (o a mano desde la pestaña Actions → "Lanzamiento" → Run workflow, indicando la etiqueta).
 name: Lanzamiento
 
@@ -9,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       etiqueta:
-        description: "Etiqueta de la versión (ej. v1.0.0)"
+        description: "Etiqueta de la versión (ej. v1.0.1)"
         required: true
 
 permissions:
@@ -19,8 +20,15 @@ env:
   ETIQUETA: ${{ github.event.inputs.etiqueta || github.ref_name }}
 
 jobs:
+  pruebas:
+    uses: ./.github/workflows/pruebas.yml
+    with:
+      ref: ${{ github.event.inputs.etiqueta || github.ref_name }}
+
   linux:
+    needs: pruebas
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,17 +38,36 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
-      - name: Herramientas para el .deb
-        run: sudo apt-get update && sudo apt-get install -y fakeroot
+      # La etiqueta debe ser la versión del pom.xml (v1.0.1 ↔ 1.0.1): así el Release y los paquetes dicen lo mismo
+      - name: La etiqueta coincide con la versión
+        run: |
+          version="$(./mvnw -q help:evaluate -Dexpression=project.version -DforceStdout)"
+          echo "Etiqueta $ETIQUETA · pom.xml $version"
+          test "$ETIQUETA" = "v$version"
+      - name: Herramientas para el .deb y pantalla virtual
+        run: sudo apt-get update && sudo apt-get install -y fakeroot xvfb
       - name: Empaquetar
         run: bash empaquetado/empaquetar.sh "$ETIQUETA"
+      # El portable tal como lo descarga una tienda: con su Java incluido, abre en una carpeta de datos vacía
+      # (user.home temporal) y debe llegar a la configuración inicial
+      - name: Prueba de arranque del paquete
+        run: |
+          prueba="$(mktemp -d)"
+          mkdir -p "$prueba/casa" "$prueba/app"
+          tar -xzf target/paquete/OKZO-*-linux.tar.gz -C "$prueba/app"
+          JAVA_TOOL_OPTIONS="-Duser.home=$prueba/casa" timeout 120 \
+            xvfb-run -a "$prueba/app/OKZO/bin/OKZO" --comprobar-arranque="$prueba/resultado.txt" || true
+          cat "$prueba/resultado.txt" 2>/dev/null || true
+          grep -qx "OK CONFIGURACION_INICIAL" "$prueba/resultado.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: okzo-linux
           path: target/paquete/*
 
   windows:
+    needs: pruebas
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,6 +90,20 @@ jobs:
       - name: Comprobar que salió el instalador
         shell: pwsh
         run: if (-not (Test-Path "target\paquete\*-windows-instalador.exe")) { throw "No se generó el instalador" }
+      # El portable tal como lo descarga una tienda: abre en una carpeta de datos vacía y llega a la configuración inicial
+      - name: Prueba de arranque del paquete
+        shell: pwsh
+        run: |
+          $prueba = Join-Path $env:RUNNER_TEMP "okzo-prueba"
+          New-Item -ItemType Directory -Force -Path "$prueba\casa" | Out-Null
+          $zip = Get-ChildItem "target\paquete\*-windows-portable.zip" | Select-Object -First 1
+          Expand-Archive -Path $zip.FullName -DestinationPath "$prueba\app"
+          $env:JAVA_TOOL_OPTIONS = "-Duser.home=$prueba\casa"
+          $p = Start-Process -FilePath "$prueba\app\OKZO\OKZO.exe" -ArgumentList "`"--comprobar-arranque=$prueba\resultado.txt`"" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "OKZO no terminó la prueba de arranque" }
+          $resultado = (Get-Content "$prueba\resultado.txt" -ErrorAction SilentlyContinue | Select-Object -First 1)
+          Write-Host "Resultado: $resultado"
+          if ($resultado -ne "OK CONFIGURACION_INICIAL") { throw "La prueba de arranque falló" }
       - uses: actions/upload-artifact@v4
         with:
           name: okzo-windows
@@ -71,6 +112,7 @@ jobs:
   publicar:
     needs: [linux, windows]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

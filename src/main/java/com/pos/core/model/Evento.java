@@ -25,5 +25,17 @@ public enum Evento {
     CAMBIO_CONFIGURACION,
     // Jefe · Excel (sección E2)
     EXPORTACION_EXCEL,
-    IMPORTACION_INVENTARIO
+    IMPORTACION_INVENTARIO,
+    // Datos seguros (1.0.1)
+    RESPALDO,
+    /** Respaldo manual iniciado, fallido o cancelado (el correcto es RESPALDO). */
+    RESPALDO_INTENTO,
+    /** Restauración de un respaldo: preparada (en la base que se reemplaza) e instalada (en la restaurada). */
+    RESTAURACION,
+    /** El jefe cambió los permisos de un cajero (G3). */
+    CAMBIO_PERMISOS,
+    /** Un cajero cambió datos de un producto (nombre, código, marca de alcohol...) con su permiso (G3c). */
+    PRODUCTO_EDITADO,
+    /** El jefe aprobó un producto que dio de alta un cajero: Caja ya lo vende (G3c). */
+    PRODUCTO_APROBADO
 }

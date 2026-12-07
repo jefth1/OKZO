@@ -22,17 +22,21 @@ public final class BaseDatosPrueba {
     public final AparienciaDAOSQLite apariencias;
     public final BitacoraDAOSQLite bitacora;
     public final Permisos permisos;
+    public final com.pos.core.dao.PermisoDAOSQLite permisosConcedidos;
     public final UsuarioService usuarioService;
 
     public BaseDatosPrueba(Path carpeta) {
         bd = new ConexionBD(carpeta.resolve("prueba.db"));
         Migraciones.aplicar(bd);
+        // Como una tienda que ya pasó la configuración inicial: el horario de alcohol está confirmado
+        bd.usar(c -> c.createStatement().executeUpdate("UPDATE regla_alcohol SET confirmada = 1"));
         usuarios = new UsuarioDAOSQLite(bd);
         tienda = new TiendaDAOSQLite(bd);
         apariencias = new AparienciaDAOSQLite(bd);
         bitacora = new BitacoraDAOSQLite(bd);
-        permisos = new Permisos(usuarios);
-        usuarioService = new UsuarioService(bd, usuarios, permisos, bitacora);
+        permisosConcedidos = new com.pos.core.dao.PermisoDAOSQLite(bd);
+        permisos = new Permisos(usuarios, permisosConcedidos);
+        usuarioService = new UsuarioService(bd, usuarios, permisos, bitacora, permisosConcedidos);
     }
 
     /** Inserta un cajero directo en la BD (atajo de pruebas, sin pasar por permisos). */

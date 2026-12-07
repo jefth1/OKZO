@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import org.sqlite.SQLiteConfig;
+import org.sqlite.SQLiteConnection;
 
 /**
  * Punto único de acceso a la base de datos SQLite.
@@ -21,6 +22,7 @@ public class ConexionBD {
     /** Conexión de la transacción activa en este hilo (null si no hay transacción). */
     private final ThreadLocal<Connection> transaccion = new ThreadLocal<>();
     private final String url;
+    private final Path archivo;
 
     /**
      * @param archivo ruta del archivo .db; sus carpetas se crean si no existen
@@ -34,18 +36,13 @@ public class ConexionBD {
         } catch (IOException e) {
             throw new DatosException("No se pudo crear la carpeta de datos: " + archivo, e);
         }
-        this.url = "jdbc:sqlite:" + archivo.toAbsolutePath();
+        this.archivo = archivo.toAbsolutePath();
+        this.url = "jdbc:sqlite:" + this.archivo;
     }
 
-    /**
-     * Ubicación del archivo de datos: {@code ~/.okzo/okzo.db}.
-     * Se puede cambiar con {@code -Dokzo.db=/otra/ruta.db} (útil para pruebas).
-     */
-    public static Path rutaPredeterminada() {
-        String personalizada = System.getProperty("okzo.db");
-        return personalizada != null
-                ? Path.of(personalizada)
-                : Path.of(System.getProperty("user.home"), ".okzo", "okzo.db");
+    /** Ruta absoluta del archivo de la base. */
+    public Path archivo() {
+        return archivo;
     }
 
     /** Ejecuta una operación con la transacción actual o, si no hay, con una conexión nueva. */
@@ -71,26 +68,79 @@ public class ConexionBD {
     /**
      * Ejecuta la operación dentro de una transacción: si algo falla (incluida una
      * validación de negocio), se revierte todo y nada queda a medias.
+     *
+     * <p>La transacción se abre y se confirma a mano ({@code BEGIN IMMEDIATE} … {@code COMMIT}) con la conexión en
+     * autocommit. El {@code commit()} de JDBC, en cambio, confirma y en seguida abre <i>otra</i> transacción
+     * IMMEDIATE: si otra ventana tomaba el candado justo en medio, fallaba <b>después</b> de guardar, y la pantalla
+     * decía «no se registró» de una venta que sí quedó (un reintento la cobraría dos veces). Aquí, una vez hecho el
+     * {@code COMMIT}, nada puede convertir lo guardado en un error: ni siquiera un fallo al cerrar la conexión.
+     *
+     * <p>Las tres sentencias de control van por {@link #control}, no por un {@code Statement}: en autocommit, el
+     * driver corre tras cada sentencia un {@code begin}/{@code commit} propio que podría fallar ya confirmado.
      */
     public <T> T enTransaccion(OperacionSQL<T> operacion) {
         if (transaccion.get() != null) {
             return usar(operacion); // ya estamos dentro de una transacción: se reutiliza
         }
-        try (Connection c = abrir()) {
-            c.setAutoCommit(false);
+        Connection c;
+        try {
+            c = abrir();
+        } catch (SQLException e) {
+            throw new DatosException("Error de base de datos", e);
+        }
+        boolean confirmada = false;
+        try {
+            control(c, "BEGIN IMMEDIATE"); // toma el candado de escritura (espera hasta 5 s si está ocupado)
             transaccion.set(c);
+            T resultado;
             try {
-                T resultado = operacion.ejecutar(c);
-                c.commit();
-                return resultado;
+                resultado = operacion.ejecutar(c);
+                control(c, "COMMIT"); // si falla, la transacción sigue abierta y se revierte abajo
+                confirmada = true;
             } catch (SQLException | RuntimeException e) {
-                c.rollback();
+                revertir(c, e);
                 throw e;
             } finally {
                 transaccion.remove();
             }
+            return resultado;
         } catch (SQLException e) {
             throw new DatosException("Error de base de datos", e); // el detalle técnico queda en la causa
+        } finally {
+            cerrar(c, confirmada);
+        }
+    }
+
+    /**
+     * Ejecuta una sentencia de control de la transacción directamente en SQLite. {@code DB.exec(sql, false)} es la
+     * ruta del propio driver para eso: no corre después su {@code begin}/{@code commit} de autocommit
+     * ({@code ensureAutoCommit}), que con el {@code COMMIT} ya hecho podría lanzar un error de algo guardado.
+     * Revisado en sqlite-jdbc 3.47.1.0 (la versión fijada en el pom).
+     */
+    private static void control(Connection c, String sql) throws SQLException {
+        c.unwrap(SQLiteConnection.class).getDatabase().exec(sql, false);
+    }
+
+    /** Deshace lo que haya quedado abierto; un fallo aquí no tapa el error original. */
+    private static void revertir(Connection c, Exception original) {
+        try {
+            if (!c.isClosed()) {
+                control(c, "ROLLBACK");
+            }
+        } catch (SQLException e) {
+            original.addSuppressed(e); // p. ej. «no transaction is active» si SQLite ya la deshizo
+        }
+    }
+
+    /** Cerrar la conexión es lo último: si falla con la transacción ya confirmada, lo guardado sigue valiendo. */
+    private static void cerrar(Connection c, boolean confirmada) {
+        try {
+            c.close();
+        } catch (SQLException e) {
+            if (confirmada) {
+                e.printStackTrace(); // detalle técnico a la consola; la operación sí quedó guardada
+            }
+            // Sin confirmar, el error que importa es el de la operación (ya se está lanzando)
         }
     }
 
@@ -121,7 +171,8 @@ public class ConexionBD {
         }
     }
 
-    private Connection abrir() throws SQLException {
+    /** Abre una conexión de escritura (visible para las pruebas, que la envuelven para provocar fallos). */
+    Connection abrir() throws SQLException {
         return DriverManager.getConnection(url, CONFIGURACION.toProperties());
     }
 

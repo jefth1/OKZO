@@ -9,7 +9,14 @@ public interface ReglaAlcoholDAO {
 
     Horario horario();
 
+    /** Guarda el horario y lo marca como confirmado por el jefe. */
     void guardarHorario(Horario horario);
+
+    /**
+     * ¿El jefe ya confirmó el horario (en la configuración inicial o en Configuración)? Una tienda que actualizó desde
+     * la 1.0.0 empieza sin confirmar: Caja no vende alcohol hasta entonces.
+     */
+    boolean horarioConfirmado();
 
     /** Días de ley seca desde {@code desde} (inclusive), por fecha. */
     java.util.List<DiaLeySeca> diasLeySeca(LocalDate desde);

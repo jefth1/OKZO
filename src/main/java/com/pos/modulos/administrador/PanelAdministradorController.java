@@ -11,7 +11,6 @@ import com.pos.modulos.administrador.secciones.UsuariosSeccion;
 import com.pos.modulos.administrador.secciones.InicioSeccion;
 import com.pos.modulos.administrador.secciones.InventarioSeccion;
 import com.pos.modulos.administrador.secciones.ProductosSeccion;
-import com.pos.modulos.administrador.secciones.ProximamenteSeccion;
 import com.pos.modulos.administrador.secciones.ReportesSeccion;
 import com.pos.modulos.administrador.secciones.CortesSeccion;
 import com.pos.modulos.administrador.secciones.VistaSeccion;
@@ -47,10 +46,17 @@ public class PanelAdministradorController implements PanelJefe {
     private final Map<Seccion, VistaSeccion> vistas = new EnumMap<>(Seccion.class);
     private Navegacion navegacion;
     private VistaSeccion actual;
+    /** Lo que ve quien tiene la sesión: el jefe todo; un cajero, las secciones que el jefe le permite. */
+    private java.util.List<Seccion> permitidas;
 
     @FXML
     private void initialize() {
+        boolean jefe = Sesion.usuario().esJefe();
+        permitidas = Seccion.permitidas(jefe, Contenedor.permisos().deLaSesion());
         navegacion = Sesion.apariencia() == null ? Navegacion.MENU_LATERAL : Sesion.apariencia().navegacion();
+        if (!jefe && navegacion == Navegacion.TARJETAS) {
+            navegacion = Navegacion.MENU_LATERAL; // las tarjetas viven en Inicio, que es del jefe
+        }
         if (navegacion != Navegacion.TARJETAS) {
             construirNavegacion();
         }
@@ -60,13 +66,28 @@ public class PanelAdministradorController implements PanelJefe {
                 e.consume();
             }
         });
-        irA(Seccion.INICIO);
+        if (!permitidas.isEmpty()) {
+            irA(permitidas.get(0)); // el jefe empieza en Inicio; un cajero, en su primera sección
+        } else {
+            javafx.scene.control.Label sinSecciones = new javafx.scene.control.Label("El jefe ya no te permite ver "
+                    + "productos, inventario ni proveedores. Vuelve a Caja con el botón de arriba.");
+            sinSecciones.setWrapText(true);
+            sinSecciones.getStyleClass().add("mensaje-error");
+            base.setCenter(sinSecciones);
+        }
+        // Al volver de la caja: lo que se vendió o cambió mientras tanto se ve en la sección actual
+        raiz.getProperties().put(com.pos.app.Navegador.AL_VOLVER, (Runnable) () -> {
+            if (actual != null) {
+                actual.alVolver();
+                Platform.runLater(() -> actual.enfoqueInicial().requestFocus());
+            }
+        });
     }
 
     private void construirNavegacion() {
         Pane contenedor = navegacion == Navegacion.MENU_LATERAL ? new VBox() : new HBox();
         contenedor.getStyleClass().add(navegacion == Navegacion.MENU_LATERAL ? "nav-lateral" : "nav-pestanas");
-        for (Seccion s : Seccion.values()) {
+        for (Seccion s : permitidas) {
             ToggleButton b = new ToggleButton(s.titulo());
             b.getStyleClass().add("nav-item");
             b.setToggleGroup(grupo);
@@ -94,7 +115,16 @@ public class PanelAdministradorController implements PanelJefe {
 
     @Override
     public void irA(Seccion seccion) {
+        irA(seccion, v -> { });
+    }
+
+    @Override
+    public void irA(Seccion seccion, Consumer<VistaSeccion> preparar) {
+        if (!permitidas.contains(seccion)) {
+            return; // una sección del jefe (p. ej. «Configuración» desde un aviso) no se abre en el panel del cajero
+        }
         VistaSeccion vista = vistas.computeIfAbsent(seccion, this::crear);
+        preparar.accept(vista);
         actual = vista;
         // Desplazable: con letra grande en un monitor chico la sección se desplaza en vez de aplastar sus
         // listas (fitToHeight deja que las tablas crezcan cuando sí hay espacio)
@@ -124,7 +154,6 @@ public class PanelAdministradorController implements PanelJefe {
             case CONFIGURACION -> new ConfiguracionSeccion(this);
             case REPORTES -> new ReportesSeccion(this);
             case CORTES -> new CortesSeccion(this);
-            default -> new ProximamenteSeccion(this, seccion);
         };
     }
 

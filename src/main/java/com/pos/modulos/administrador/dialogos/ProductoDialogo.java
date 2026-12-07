@@ -1,6 +1,7 @@
 package com.pos.modulos.administrador.dialogos;
 
 import com.pos.app.Contenedor;
+import com.pos.core.model.Inventario.AltaPendiente;
 import com.pos.core.model.Inventario.Categoria;
 import com.pos.core.model.Inventario.DatosProducto;
 import com.pos.core.model.Inventario.Proveedor;
@@ -30,10 +31,31 @@ import javafx.scene.layout.Priority;
 /**
  * Alta o edición de un producto. La existencia no se edita aquí: al dar de alta se captura la
  * existencia inicial (entra como movimiento ENTRADA); después cambia desde Inventario.
+ *
+ * <p>Un cajero (G3c) solo puede cambiar lo que el jefe le permite ({@link Alcance}); lo demás se ve en gris. Su alta
+ * queda por aprobar. El jefe abre un producto por aprobar en modo «Revisar y aprobar», con lo que llegó con el alta.
  */
 public class ProductoDialogo extends Dialogo<Producto> {
 
+    /**
+     * Qué puede cambiar quien abre el formulario. El servicio lo vuelve a exigir campo por campo.
+     *
+     * @param datos    nombre, código, categoría, proveedor y mínimo («Alta y edición de productos»)
+     * @param precios  precio, costo y unidad («Cambiar precios y costos»)
+     * @param veCostos ve el costo (sin él, el campo no se muestra y el servicio conserva el guardado)
+     * @param entradas captura lo que llegó con el alta («Registrar entradas»)
+     */
+    public record Alcance(boolean jefe, boolean datos, boolean precios, boolean veCostos, boolean entradas) {
+
+        public static final Alcance JEFE = new Alcance(true, true, true, true, true);
+    }
+
     private final Producto actual;
+    private final Alcance alcance;
+    /** Lo que propuso el cajero, si el jefe está revisando un producto por aprobar (null si no). */
+    private final AltaPendiente pendiente;
+    /** ¿Puede cambiar precio y unidad? Con su permiso o, en una propuesta (alta o por aprobar), con el de datos. */
+    private final boolean puedePrecio;
     /**
      * Datos del producto como estaban al abrir (o al último aviso de cambio). El servicio los compara con
      * lo guardado: si otra ventana lo cambió, no se pisa su cambio.
@@ -81,8 +103,21 @@ public class ProductoDialogo extends Dialogo<Producto> {
      * @param unidadFija   el producto ya tiene movimientos: su unidad no se puede cambiar
      */
     public ProductoDialogo(Producto actual, List<Categoria> categorias, List<Proveedor> proveedores, boolean unidadFija) {
-        super(actual == null ? "Nuevo producto" : "Editar producto");
+        this(actual, categorias, proveedores, unidadFija, Alcance.JEFE, null);
+    }
+
+    /**
+     * @param alcance   qué puede cambiar quien lo abre
+     * @param pendiente lo que propuso el cajero: el jefe revisa y aprueba (null para dar de alta o editar)
+     */
+    public ProductoDialogo(Producto actual, List<Categoria> categorias, List<Proveedor> proveedores, boolean unidadFija,
+                           Alcance alcance, AltaPendiente pendiente) {
+        super(pendiente != null ? "Revisar y aprobar producto" : actual == null ? "Nuevo producto" : "Editar producto");
         this.actual = actual;
+        this.alcance = Objects.requireNonNull(alcance, "alcance");
+        this.pendiente = actual == null ? null : pendiente;
+        this.puedePrecio = alcance.jefe() || alcance.precios()
+                || (alcance.datos() && (actual == null || actual.porAprobar()));
         this.original = actual == null ? null : DatosProducto.de(actual);
         tarjeta.getStyleClass().add("dialogo-ancho");
 
@@ -123,8 +158,12 @@ public class ProductoDialogo extends Dialogo<Producto> {
         precio.textProperty().addListener((o, a, n) -> actualizarMargen());
         costo.textProperty().addListener((o, a, n) -> actualizarMargen());
         // Lo que el jefe escribe está pensado en la unidad elegida en ese momento
+        if (this.pendiente != null && this.pendiente.cantidad() > 0) {
+            inicial.setText(Campos.cantidadParaEditar(this.pendiente.unidad(), this.pendiente.cantidad()));
+        }
         for (TextField campo : numericos()) {
-            unidadDe.put(campo, actual != null ? actual.unidad() : unidadElegida());
+            unidadDe.put(campo, campo == inicial && this.pendiente != null ? this.pendiente.unidad()
+                    : actual != null ? actual.unidad() : unidadElegida());
             campo.textProperty().addListener((o, a, n) -> {
                 if (!sincronizando) {
                     unidadDe.put(campo, unidadElegida());
@@ -155,39 +194,98 @@ public class ProductoDialogo extends Dialogo<Producto> {
             col.setHgrow(Priority.ALWAYS);
             rejilla.getColumnConstraints().add(col);
         }
+        Label explicacion = new Label(explicacion());
+        explicacion.setWrapText(true);
+        explicacion.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+        explicacion.getStyleClass().add(pendiente != null || (!alcance.jefe() && actual == null)
+                ? "mensaje-aviso" : "texto-suave");
+        if (!explicacion.getText().isEmpty()) {
+            cuerpo.getChildren().add(explicacion);
+        }
         rejilla.add(Campos.campo("Código de barras", codigo), 0, 0);
         rejilla.add(Campos.campo("Nombre", nombre), 1, 0);
         rejilla.add(Campos.campo("Categoría", categoria), 0, 1);
         rejilla.add(Campos.campo("Proveedor", proveedor, proveedores.isEmpty()
-                ? new Label("Los proveedores se dan de alta en su sección (próximamente).") : null), 1, 1);
+                ? new Label("Aún no hay proveedores: se agregan en la sección Proveedores.") : null), 1, 1);
         rejilla.add(Campos.campo("Se vende por", chips, ayudaUnidad), 0, 2, 2, 1);
         ayudaUnidad.setWrapText(true);
         rejilla.add(conEtiqueta(etiquetaPrecio, precio), 0, 3);
-        rejilla.add(conEtiqueta(etiquetaCosto, costo), 1, 3);
-        rejilla.add(margen, 0, 4, 2, 1);
+        if (alcance.veCostos()) { // sin costos: ni el campo ni la ganancia (el servicio conserva el costo guardado)
+            rejilla.add(conEtiqueta(etiquetaCosto, costo), 1, 3);
+            rejilla.add(margen, 0, 4, 2, 1);
+        }
         rejilla.add(conEtiqueta(etiquetaMinimo, minimo), 0, 5);
-        if (actual == null) {
+        if (pendiente != null) {
+            rejilla.add(Campos.campo("Lo que llegó con el alta", inicial, new Label(pendiente.cantidad() > 0
+                    ? "Lo capturó " + pendiente.propuestoPor() + ". Entra al inventario al aprobar."
+                    : "No capturó mercancía. Si llegó, escríbela: entra al inventario al aprobar.")), 1, 5);
+        } else if (actual == null && alcance.jefe()) {
             rejilla.add(Campos.campo("Existencia inicial", inicial,
                     new Label("Lo que tienes hoy en tienda. Después se cambia desde Inventario.")), 1, 5);
+        } else if (actual == null && alcance.entradas()) {
+            rejilla.add(Campos.campo("Lo que llegó", inicial,
+                    new Label("Queda pendiente: entra al inventario cuando el jefe apruebe el producto.")), 1, 5);
+        } else if (actual == null) {
+            Label sinEntradas = new Label("La mercancía la registra el jefe al aprobarlo.");
+            sinEntradas.getStyleClass().add("texto-suave");
+            sinEntradas.setWrapText(true);
+            rejilla.add(Campos.campo("Existencia", sinEntradas), 1, 5);
         } else {
             Label existencia = new Label(actual.unidad().formato(actual.existencia()));
             existencia.getStyleClass().add("cifra");
             rejilla.add(Campos.campo("Existencia", existencia, new Label("Se cambia desde Inventario.")), 1, 5);
         }
         rejilla.add(alcohol, 0, 6, 2, 1);
+        if (!alcance.datos()) {
+            alcohol.setDisable(true); // marcar alcohol es dato del producto («Alta y edición»)
+        }
+        if (!alcance.jefe() && actual != null && actual.esAlcohol()) {
+            // El cajero puede marcar un producto como alcohol, nunca quitar la marca
+            alcohol.setDisable(true);
+            Label soloJefe = new Label("Solo el jefe puede quitar esta marca.");
+            soloJefe.getStyleClass().add("texto-suave");
+            rejilla.add(soloJefe, 0, 7, 2, 1);
+        }
         cuerpo.getChildren().add(rejilla);
+        // Lo que no le toca se ve en gris (el servicio tampoco lo deja cambiar)
+        for (Node campo : List.of(codigo, nombre, categoria, proveedor, minimo)) {
+            campo.setDisable(!alcance.datos());
+        }
+        precio.setDisable(!puedePrecio);
 
         botonCancelar();
-        boton("Guardar  Enter", true, this::guardar);
+        boton(pendiente != null ? "Aprobar  Enter" : "Guardar  Enter", true, this::guardar);
     }
 
-    /** Con movimientos o en una venta en pausa, la unidad ya no se puede cambiar. */
+    /** Qué hace este formulario, según quién lo abre y para qué. */
+    private String explicacion() {
+        if (pendiente != null) {
+            return "Lo dio de alta " + pendiente.propuestoPor() + " el " + com.pos.core.util.Fechas.fechaLarga(
+                    java.time.LocalDate.parse(pendiente.fecha().substring(0, 10))).toLowerCase(com.pos.core.util.Fechas.ES_MX)
+                    + ". Revisa el precio, la unidad y si es bebida alcohólica: al aprobarlo, Caja ya lo puede vender.";
+        }
+        if (alcance.jefe()) {
+            return "";
+        }
+        if (actual == null) {
+            return "El jefe revisará el precio, la unidad y si es bebida alcohólica antes de que Caja lo venda.";
+        }
+        if (actual.porAprobar()) {
+            return "Está por aprobar: Caja lo venderá cuando el jefe lo revise.";
+        }
+        return !alcance.datos() || !puedePrecio ? "Lo que está en gris lo cambia el jefe." : "";
+    }
+
+    /** Con movimientos o en una venta en pausa, la unidad ya no se puede cambiar; sin permiso, la cambia el jefe. */
     private void fijarUnidad(boolean fija) {
         ayudaUnidad.setText(fija
                 ? "Ya tiene movimientos de inventario o está en una venta en pausa: la unidad no se puede cambiar."
-                : "Revísala bien: después del primer movimiento ya no se puede cambiar.");
-        pieza.setDisable(fija);
-        kilo.setDisable(fija);
+                : !puedePrecio ? "La unidad la cambia el jefe."
+                : pendiente != null && pendiente.cantidad() > 0
+                        ? "Revísala bien: lo que llegó con el alta entra en esta unidad."
+                        : "Revísala bien: después del primer movimiento ya no se puede cambiar.");
+        pieza.setDisable(fija || !puedePrecio);
+        kilo.setDisable(fija || !puedePrecio);
     }
 
     private static void llenar(ComboBox<Elegible> combo, String ninguna, List<Elegible> opciones, Long elegido) {
@@ -339,13 +437,16 @@ public class ProductoDialogo extends Dialogo<Producto> {
             long precioCentavos = Campos.leerMonto(precio, "el precio de venta", null);
             long costoCentavos = Campos.leerMonto(costo, "el costo", 0L);
             long minimoMilesimas = Campos.leerCantidad(minimo, u, "el stock mínimo");
-            long inicialMilesimas = actual == null ? Campos.leerCantidad(inicial, u, "la existencia inicial") : 0;
+            long inicialMilesimas = actual == null || pendiente != null
+                    ? Campos.leerCantidad(inicial, u, nombreDe(inicial)) : 0;
             DatosProducto datos = new DatosProducto(codigo.getText(), nombre.getText(),
                     categoria.getValue().id(), proveedor.getValue().id(), u, precioCentavos, costoCentavos,
                     minimoMilesimas, alcohol.isSelected());
             aceptar(actual == null
                     ? Contenedor.productos().crear(datos, inicialMilesimas)
-                    : Contenedor.productos().editar(actual.id(), original, datos));
+                    : pendiente != null
+                            ? Contenedor.productos().aprobar(actual.id(), original, datos, inicialMilesimas)
+                            : Contenedor.productos().editar(actual.id(), original, datos));
         } catch (CampoInvalido e) {
             error(e.getMessage());
             e.campo.requestFocus();
@@ -458,11 +559,13 @@ public class ProductoDialogo extends Dialogo<Producto> {
 
     /** Campos cuyo valor depende de la unidad: precio, costo, mínimo y, en un alta, la existencia inicial. */
     private List<TextField> numericos() {
-        return actual == null ? List.of(precio, costo, minimo, inicial) : List.of(precio, costo, minimo);
+        return actual == null || pendiente != null ? List.of(precio, costo, minimo, inicial) : List.of(precio, costo, minimo);
     }
 
     private String nombreDe(TextField c) {
-        return c == precio ? "el precio" : c == costo ? "el costo" : c == inicial ? "la existencia inicial" : "el stock mínimo";
+        return c == precio ? "el precio" : c == costo ? "el costo"
+                : c == inicial ? (actual == null && alcance.jefe() ? "la existencia inicial" : "lo que llegó")
+                : "el stock mínimo";
     }
 
     /** "a", "a y b", "a, b y c". */

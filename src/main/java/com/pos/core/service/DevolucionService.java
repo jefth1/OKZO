@@ -130,7 +130,7 @@ public class DevolucionService {
                 throw new ReembolsoDesactualizadoException(total);
             }
             // Todo validado: se confirma al jefe y se gasta la autorización justo antes de escribir
-            permisos.exigirJefeActivo(autorizacion.jefe().id());
+            permisos.exigirJefeActivo(autorizacion);
             Usuario jefe = autorizacion.consumir(Operacion.DEVOLUCION, reloj.instant());
             String fecha = Fechas.marca(reloj);
             devoluciones.guardar(venta.id(), turno.id(), usuario.id(), jefe.id(), fecha, total, lineas);
@@ -141,7 +141,7 @@ public class DevolucionService {
                         "Devolución folio " + folio, usuario.id(), fecha);
             }
             bitacora.registrar(usuario.id(), jefe.id(), Evento.DEVOLUCION,
-                    "Folio " + folio + ": " + Dinero.formato(total) + " en efectivo");
+                    "Folio " + folio + ": " + Dinero.formato(total) + " en efectivo" + autorizacion.notaBitacora());
             return total;
         });
     }

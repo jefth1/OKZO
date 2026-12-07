@@ -47,6 +47,26 @@ public final class Inventario {
         public static final FiltroProductos TODOS = new FiltroProductos("", null, false, false);
     }
 
+    /**
+     * Lo que propuso un cajero al dar de alta un producto, mientras el jefe no lo aprueba (G3c).
+     *
+     * @param propuestoPor nombre del cajero
+     * @param unidad       unidad en que se capturó la cantidad (si el jefe cambia la unidad, la revisa)
+     * @param cantidad     lo que llegó con el alta, en milésimas de {@code unidad}; 0 si no llegó nada. Sin movimiento
+     *                     hasta que se apruebe
+     * @param costoUnitarioCentavos costo de la factura, o null si no se capturó (o quien lo propuso no ve costos)
+     */
+    public record AltaPendiente(
+            long productoId,
+            int usuarioId,
+            String propuestoPor,
+            String fecha,
+            Unidad unidad,
+            long cantidad,
+            Long costoUnitarioCentavos,
+            Long proveedorId) {
+    }
+
     /** Por qué se ajusta la existencia. */
     public enum MotivoAjuste {
         /** Se perdió mercancía (caducó, se rompió): se indica cuánto sale. */

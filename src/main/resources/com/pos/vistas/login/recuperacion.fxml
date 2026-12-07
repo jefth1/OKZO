@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  Recuperación: se muestra al arrancar cuando OKZO no puede usar la base de datos (falta, está dañada o un traslado
+  quedó a medias). Nunca se crea sola una tienda vacía: el jefe restaura un respaldo o confirma empezar de cero.
+-->
+
+<?import com.pos.core.tema.EscenaOcaso?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<HBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.pos.modulos.login.RecuperacionController">
+
+    <StackPane styleClass="panel-paisaje" minWidth="0" HBox.hgrow="SOMETIMES">
+        <EscenaOcaso estacion="INVIERNO" modo="CLARO"/>
+        <VBox styleClass="marca-escena" StackPane.alignment="TOP_LEFT" pickOnBounds="false">
+            <Label text="OKZO" styleClass="marca"/>
+            <Label text="Recuperar la tienda" styleClass="subtitulo, texto-cielo"/>
+        </VBox>
+    </StackPane>
+
+    <ScrollPane fitToWidth="true" HBox.hgrow="ALWAYS">
+        <HBox alignment="TOP_CENTER">
+            <VBox styleClass="pagina, columna-formulario" HBox.hgrow="ALWAYS">
+
+                <Label fx:id="titulo" styleClass="titulo" wrapText="true"/>
+                <Label fx:id="explicacion" styleClass="texto-suave" wrapText="true"/>
+                <Label fx:id="carpeta" styleClass="texto-suave" wrapText="true"/>
+                <Label fx:id="avisoRestauracion" styleClass="mensaje-aviso" wrapText="true"
+                       managed="false" visible="false"/>
+
+                <VBox styleClass="tarjeta">
+                    <Label text="Restaurar un respaldo" styleClass="subtitulo"/>
+                    <Label text="Vuelve a abrir la tienda con un respaldo (los de OKZO o uno que tengas en una memoria USB). Se confirma con un jefe de ese respaldo."
+                           styleClass="texto-suave" wrapText="true"/>
+                    <Button fx:id="botonRestaurar" text="Restaurar un respaldo…" maxWidth="Infinity"
+                            onAction="#restaurarRespaldo"/>
+                </VBox>
+
+                <VBox styleClass="tarjeta">
+                    <Label text="Empezar de cero" styleClass="subtitulo"/>
+                    <Label text="Se crea una tienda vacía: tendrás que registrar otra vez la tienda, el jefe, los cajeros y los productos. Los archivos actuales no se borran, se apartan."
+                           styleClass="texto-suave" wrapText="true"/>
+                    <Label text="Para confirmar, escribe EMPEZAR DE CERO" styleClass="texto-suave" wrapText="true"/>
+                    <TextField fx:id="confirmacion" promptText="EMPEZAR DE CERO"/>
+                    <Label fx:id="mensaje" styleClass="mensaje-error" wrapText="true"
+                           managed="false" visible="false"/>
+                    <Button fx:id="botonEmpezar" text="Empezar de cero" maxWidth="Infinity" onAction="#empezarDeCero"/>
+                </VBox>
+
+                <Button text="Salir de OKZO" styleClass="primario" maxWidth="Infinity" onAction="#salir"/>
+            </VBox>
+        </HBox>
+    </ScrollPane>
+</HBox>

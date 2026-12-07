@@ -1,7 +1,7 @@
 # Diseño del Punto de Venta
 
-> Estado: **en preguntas** · Las respuestas del usuario se registran aquí y, una vez
-> aprobado, este documento guía la implementación.
+> Estado: **aprobado** (2026-11-30) y al día con la **versión 1.0.1** (ver el final). Las preguntas y respuestas
+> originales se conservan como registro. El detalle de cada módulo está en `contexto/05-modulos.md`.
 
 ## A. Negocio
 1. ¿Qué tipo de negocio es? (abarrotes, ferretería, papelería, restaurante, ropa, farmacia…)
@@ -85,7 +85,7 @@ Todo esto se puede cambiar después en **Configuración → Apariencia**.
 - Las preferencias del puesto (tema, letra, pantalla) se guardan en un archivo local y los datos del negocio en la BD.
 - La base de datos es **SQLite** y se accede detrás de interfaces DAO, para poder cambiar a MySQL o PostgreSQL sin tocar la lógica.
 - Exportación a Excel con Apache POI.
-- La impresión de tickets queda detrás de una interfaz `ServicioImpresion` sin implementar.
+- La impresión de tickets no está incluida (ni en la 1.0.1): la venta se cobra y se registra igual, sin imprimir.
 
 ### Módulos
 - **Login:** tarjetas de usuarios, se elige uno y se escribe su PIN en un teclado numérico (también funciona con el teclado normal).
@@ -94,7 +94,7 @@ Todo esto se puede cambiar después en **Configuración → Apariencia**.
   ventas del día; corte de caja (esperado contra contado, con diferencia).
 - **Administrador (jefe):** inicio con ventas del día y alertas de stock bajo; productos; inventario (entradas, ajustes,
   stock mínimo); categorías; proveedores; clientes; usuarios; reportes; historial de cortes; configuración;
-  exportar a Excel. También puede autorizar con su PIN las cancelaciones y devoluciones.
+  exportar a Excel. También autoriza con su contraseña las cancelaciones y devoluciones.
 
 ### Confirmaciones (2026-11-30) — diseño aprobado
 - **A. Granel: sí.** Los productos tienen una unidad de venta (pieza o kg). En Caja, los de granel piden
@@ -123,3 +123,28 @@ Inicio ─┬─ ¿hay jefe registrado? ── no ──► Configuración inici
 Las paletas viven en una sola fuente, el enum `Estacion` en Java. `GestorTema` genera con ellas la hoja de colores
 (variables `-okzo-*`) como *data URI*, y `base.css` define los estilos usando esas variables.
 Así los colores de la interfaz y los del dibujo del ocaso nunca se desfasan.
+
+### Versión 1.0.1 (2026-12) · la que se vende a las tiendas
+- **Datos seguros:**
+  - una sola ventana de OKZO por computadora;
+  - la base vive en `~/.okzo/datos/`;
+  - respaldo automático en cada corte y antes de actualizar, y respaldo manual a la carpeta que se elija (p. ej. una USB);
+  - restaurar un respaldo desde Configuración o, en una computadora nueva, desde la configuración inicial;
+  - una versión más nueva de la base no se abre con una versión vieja de OKZO.
+- **Caja:**
+  - el jefe también vende en su caja («Caja» en la barra) y vuelve al panel sin perder el ticket;
+  - el corte compara el resumen completo;
+  - se confirma un cambio grande;
+  - al reanudar una venta se avisa si cambió el precio;
+  - la búsqueda F2 recuerda lo elegido.
+- **El cajero cuida los productos cuando el jefe no está:**
+  - el jefe elige con casillas, por cajero, qué puede hacer: ver productos e inventario (sin costos), registrar
+    entradas, agregar proveedores, dar de alta y editar productos, ajustar existencias, cambiar precios y costos;
+  - en Caja, «Productos  F5» abre su panel con solo esas secciones;
+  - lo que da de alta un cajero queda **«Por aprobar»**: Caja no lo vende hasta que el jefe lo revisa y lo aprueba
+    (Inicio dice cuántos hay);
+  - el cajero puede marcar un producto como bebida alcohólica, pero solo el jefe quita la marca.
+- **Pulido:**
+  - lo agotado se marca para resurtir aunque no tenga mínimo;
+  - Productos filtra con «Mostrar»;
+  - Inicio pone la semana y el stock lado a lado si hay ancho.

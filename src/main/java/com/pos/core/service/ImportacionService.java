@@ -320,6 +320,10 @@ public class ImportacionService {
             if (!existente.activo()) {
                 throw new ValidacionException("«" + existente.nombre() + "» está desactivado: reactívalo en Productos o quítalo del archivo.");
             }
+            if (existente.porAprobar()) {
+                throw new ValidacionException("«" + existente.nombre() + "» está por aprobar: apruébalo en Productos "
+                        + "(con lo que llegó) o quítalo del archivo.");
+            }
             if (unidad != null && unidad != existente.unidad()) {
                 throw new ValidacionException("«" + existente.nombre() + "» se vende por " + existente.unidad().etiqueta()
                         + " y el archivo dice " + unidad.etiqueta() + ".");

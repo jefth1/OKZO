@@ -20,14 +20,14 @@ import java.util.Optional;
 public class ProductoDAOSQLite implements ProductoDAO {
 
     private static final String COLUMNAS = "id, codigo_barras, nombre, categoria_id, proveedor_id, unidad, "
-            + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo";
+            + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, por_aprobar";
 
     /**
-     * Hay que resurtir: existencia negativa, o en su mínimo o por debajo. Misma regla que
-     * {@link Producto#requiereResurtir()}.
+     * Hay que resurtir: agotado o en negativo (aunque no tenga mínimo), o en su mínimo o por debajo; nunca uno por
+     * aprobar. Misma regla que {@link Producto#requiereResurtir()}.
      */
     private static final String REQUIERE_RESURTIR =
-            "(existencia < 0 OR (stock_minimo > 0 AND existencia <= stock_minimo))";
+            "(por_aprobar = 0 AND (existencia <= 0 OR (stock_minimo > 0 AND existencia <= stock_minimo)))";
 
     private final ConexionBD bd;
 
@@ -62,14 +62,35 @@ public class ProductoDAOSQLite implements ProductoDAO {
 
     @Override
     public List<Producto> buscarPorTexto(String texto, int limite) {
-        // El texto se compara en Java, sin mayúsculas ni acentos ("cafe" encuentra "Café"): el LIKE de
-        // SQLite solo ignora mayúsculas en ASCII. El catálogo de una tienda cabe de sobra en memoria.
+        // El filtro corre en SQLite sobre nombre_busqueda (sin acentos ni mayúsculas, escrito por este DAO): "cafe"
+        // encuentra "Café" sin cargar el catálogo entero. Una fila sin nombre_busqueda (dada de alta por fuera de la
+        // app, antes del siguiente arranque) se compara en Java para no dejarla fuera.
+        String buscado = Textos.normalizar(texto);
+        String patron = "%" + escaparLike(buscado) + "%";
         return bd.usar(c -> {
-            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 ORDER BY nombre COLLATE NOCASE";
+            List<Producto> encontrados = new ArrayList<>();
+            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND por_aprobar = 0"
+                    + " AND nombre_busqueda IS NOT NULL"
+                    + " AND (nombre_busqueda LIKE ? ESCAPE '\\' OR lower(codigo_barras) LIKE ? ESCAPE '\\')"
+                    + " ORDER BY nombre_busqueda, id LIMIT ?";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
-                return ordenar(filtrarPorTexto(lista(ps), texto)).stream().limit(limite).toList();
+                ps.setString(1, patron);
+                ps.setString(2, patron);
+                ps.setInt(3, limite);
+                encontrados.addAll(lista(ps));
             }
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND por_aprobar = 0"
+                            + " AND nombre_busqueda IS NULL")) {
+                encontrados.addAll(filtrarPorTexto(lista(ps), texto));
+            }
+            return ordenar(encontrados).stream().limit(limite).toList();
         });
+    }
+
+    /** El texto buscado se toma literal: % y _ no son comodines. */
+    private static String escaparLike(String texto) {
+        return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     /** Por nombre sin que mayúsculas ni acentos cambien el orden ("Águila" junto a "aguacate", no al final). */
@@ -97,8 +118,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
         }
         return bd.usar(c -> {
             String sql = "INSERT INTO productos (codigo_barras, nombre, categoria_id, proveedor_id, unidad, "
-                    + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, nombre_busqueda, "
+                    + "por_aprobar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, p.codigoBarras());
                 ps.setString(2, p.nombre());
@@ -111,6 +132,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 ps.setLong(9, p.stockMinimo());
                 ps.setInt(10, p.esAlcohol() ? 1 : 0);
                 ps.setInt(11, p.activo() ? 1 : 0);
+                ps.setString(12, Textos.normalizar(p.nombre()));
+                ps.setInt(13, p.porAprobar() ? 1 : 0);
                 ps.executeUpdate();
                 try (ResultSet llaves = ps.getGeneratedKeys()) {
                     llaves.next();
@@ -196,7 +219,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
     public void actualizar(long id, DatosProducto d) {
         bd.usar(c -> {
             String sql = "UPDATE productos SET codigo_barras = ?, nombre = ?, categoria_id = ?, proveedor_id = ?, "
-                    + "unidad = ?, precio_centavos = ?, costo_centavos = ?, stock_minimo = ?, es_alcohol = ? WHERE id = ?";
+                    + "unidad = ?, precio_centavos = ?, costo_centavos = ?, stock_minimo = ?, es_alcohol = ?, "
+                    + "nombre_busqueda = ? WHERE id = ?";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 ps.setString(1, d.codigoBarras());
                 ps.setString(2, d.nombre());
@@ -207,7 +231,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 ps.setLong(7, d.costoCentavos());
                 ps.setLong(8, d.stockMinimo());
                 ps.setInt(9, d.esAlcohol() ? 1 : 0);
-                ps.setLong(10, id);
+                ps.setString(10, Textos.normalizar(d.nombre()));
+                ps.setLong(11, id);
                 if (ps.executeUpdate() != 1) {
                     throw new SQLException("Producto inexistente: " + id);
                 }
@@ -310,9 +335,9 @@ public class ProductoDAOSQLite implements ProductoDAO {
     @Override
     public List<Producto> stockBajo() {
         return bd.usar(c -> {
-            // Lo más urgente primero: los negativos y luego la menor proporción de existencia contra el mínimo
+            // Lo más urgente primero: los negativos, los agotados y luego la menor proporción contra el mínimo
             String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND " + REQUIERE_RESURTIR
-                    + " ORDER BY CASE WHEN existencia < 0 THEN 0 ELSE 1 END, "
+                    + " ORDER BY CASE WHEN existencia < 0 THEN 0 WHEN existencia = 0 THEN 1 ELSE 2 END, "
                     + "CAST(existencia AS REAL) / NULLIF(stock_minimo, 0), nombre COLLATE NOCASE";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 return lista(ps);
@@ -369,6 +394,73 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 rs.getLong("existencia"),
                 rs.getLong("stock_minimo"),
                 rs.getInt("es_alcohol") == 1,
-                rs.getInt("activo") == 1);
+                rs.getInt("activo") == 1,
+                rs.getInt("por_aprobar") == 1);
+    }
+
+    @Override
+    public void guardarAltaPendiente(com.pos.core.model.Inventario.AltaPendiente alta) {
+        bd.usar(c -> {
+            try (PreparedStatement marca = c.prepareStatement("UPDATE productos SET por_aprobar = 1 WHERE id = ?");
+                 PreparedStatement ps = c.prepareStatement("INSERT INTO altas_pendientes (producto_id, usuario_id, "
+                         + "fecha, unidad, cantidad, costo_unitario_centavos, proveedor_id) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
+                marca.setLong(1, alta.productoId());
+                marca.executeUpdate();
+                ps.setLong(1, alta.productoId());
+                ps.setLong(2, alta.usuarioId());
+                ps.setString(3, alta.fecha());
+                ps.setString(4, alta.unidad().name());
+                ps.setLong(5, alta.cantidad());
+                ponerLargoONulo(ps, 6, alta.costoUnitarioCentavos());
+                ponerLargoONulo(ps, 7, alta.proveedorId());
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public Optional<com.pos.core.model.Inventario.AltaPendiente> altaPendiente(long productoId) {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT a.producto_id, a.usuario_id, u.nombre, a.fecha, "
+                    + "a.unidad, a.cantidad, a.costo_unitario_centavos, a.proveedor_id FROM altas_pendientes a "
+                    + "JOIN usuarios u ON u.id = a.usuario_id JOIN productos p ON p.id = a.producto_id "
+                    + "WHERE a.producto_id = ? AND p.por_aprobar = 1")) {
+                ps.setLong(1, productoId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        return Optional.empty();
+                    }
+                    return Optional.of(new com.pos.core.model.Inventario.AltaPendiente(rs.getLong(1), rs.getInt(2),
+                            rs.getString(3), rs.getString(4), Unidad.valueOf(rs.getString(5)), rs.getLong(6),
+                            largoONulo(rs, "costo_unitario_centavos"), largoONulo(rs, "proveedor_id")));
+                }
+            }
+        });
+    }
+
+    @Override
+    public void aprobar(long productoId) {
+        bd.usar(c -> {
+            try (PreparedStatement borrar = c.prepareStatement("DELETE FROM altas_pendientes WHERE producto_id = ?");
+                 PreparedStatement marca = c.prepareStatement("UPDATE productos SET por_aprobar = 0 WHERE id = ?")) {
+                borrar.setLong(1, productoId);
+                borrar.executeUpdate();
+                marca.setLong(1, productoId);
+                marca.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public int contarPorAprobar() {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT COUNT(*) FROM productos WHERE por_aprobar = 1 AND activo = 1");
+                 ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        });
     }
 }

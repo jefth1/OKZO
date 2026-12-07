@@ -15,7 +15,10 @@ public interface UsuarioDAO {
     /** Todos los usuarios (activos y desactivados) para la sección Usuarios del jefe, por nombre. */
     List<Usuario> listarTodos();
 
-    /** Cambia el PIN o la contraseña (hash BCrypt) y limpia los intentos fallidos y el bloqueo. */
+    /**
+     * Cambia el PIN o la contraseña (hash BCrypt), limpia los intentos fallidos y el bloqueo, y sube la versión de
+     * sesión (las sesiones abiertas y las autorizaciones dadas con el secreto anterior dejan de valer).
+     */
     void cambiarSecreto(int id, String hashSecreto);
 
     /** Activa o desactiva, y sube la versión de sesión (las sesiones abiertas antes dejan de valer). */

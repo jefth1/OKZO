@@ -4,16 +4,27 @@
 
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
 
-<HBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+<VBox fx:id="raiz" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="com.pos.modulos.comun.BarraSuperiorController"
       styleClass="barra-superior">
-    <Label fx:id="nombreTienda" styleClass="marca"/>
-    <Label fx:id="seccion" styleClass="subtitulo"/>
-    <Region HBox.hgrow="ALWAYS"/>
-    <Label fx:id="usuario" styleClass="pastilla"/>
-    <Button text="Apariencia" onAction="#abrirApariencia"/>
-    <Button text="Cerrar sesión" onAction="#cerrarSesion"/>
-</HBox>
+  <HBox fx:id="fila" styleClass="barra-fila">
+    <!-- Tienda y sección; la sección baja debajo del nombre si un nombre largo no le deja lugar -->
+    <FlowPane fx:id="identidad" styleClass="identidad-barra" minWidth="-Infinity">
+        <Label fx:id="nombreTienda" styleClass="marca" minWidth="-Infinity"/>
+        <Label fx:id="seccion" styleClass="subtitulo" minWidth="-Infinity"/>
+    </FlowPane>
+    <!-- Alineadas a la derecha; si no caben (ventana chica, letra grande) se acomodan en más filas, completas.
+         Si ni así caben junto al nombre, el controlador las baja a una fila propia debajo de él -->
+    <FlowPane fx:id="acciones" styleClass="acciones-barra" HBox.hgrow="ALWAYS">
+        <Label fx:id="usuario" styleClass="pastilla"/>
+        <!-- Solo el jefe: pasa entre su panel y la caja (cada uno queda en espera tal como estaba) -->
+        <Button fx:id="cambiarPantalla" onAction="#cambiarPantalla" visible="false" managed="false"/>
+        <Button text="Apariencia" onAction="#abrirApariencia"/>
+        <Button text="Cerrar sesión" onAction="#cerrarSesion"/>
+    </FlowPane>
+  </HBox>
+</VBox>

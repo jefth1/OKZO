@@ -52,19 +52,23 @@ public class DirectorioSeccion extends VistaSeccion {
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Teléfono",
                 c -> c.telefono().isBlank() ? "—" : c.telefono(), false), 9));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Notas", Contacto::notas, false), 14));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Estado", c -> c.activo() ? "Activo" : "Desactivado", false), 8));
+        if (jefe) { // un cajero solo ve los activos: el estado no le dice nada
+            tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Estado", c -> c.activo() ? "Activo" : "Desactivado", false), 8));
+        }
         VBox.setVgrow(tabla, Priority.ALWAYS);
-        tabla.setOnKeyPressed(e -> {
-            if (e.getCode() == KeyCode.ENTER) {
-                editar();
-                e.consume();
-            }
-        });
-        tabla.setOnMouseClicked(e -> {
-            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && seleccionado() != null) {
-                editar();
-            }
-        });
+        if (jefe) { // editar y desactivar siguen siendo del jefe
+            tabla.setOnKeyPressed(e -> {
+                if (e.getCode() == KeyCode.ENTER) {
+                    editar();
+                    e.consume();
+                }
+            });
+            tabla.setOnMouseClicked(e -> {
+                if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && seleccionado() != null) {
+                    editar();
+                }
+            });
+        }
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarBotones());
 
         HBox arriba = new HBox(nuevo, desactivados);
@@ -72,6 +76,8 @@ public class DirectorioSeccion extends VistaSeccion {
         arriba.setAlignment(Pos.CENTER_LEFT);
         HBox acciones = new HBox(editar, estado);
         acciones.getStyleClass().add("fila");
+        mostrarSi(desactivados, jefe);
+        mostrarSi(acciones, jefe);
         getChildren().addAll(arriba, tabla, acciones);
         actualizarBotones();
     }
@@ -100,7 +106,9 @@ public class DirectorioSeccion extends VistaSeccion {
         Contacto elegido = seleccionado();
         boolean bien = intentar(() -> {
             tabla.getItems().setAll(servicio.listar(desactivados.isSelected()));
-            Tablas.mensajeVacio(tabla, desactivados.isSelected()
+            Tablas.mensajeVacio(tabla, !jefe
+                    ? "No hay " + plural + " activos. Da de alta uno con «Nuevo " + singular + "»."
+                    : desactivados.isSelected()
                     ? "Aún no hay " + plural + ". Da de alta el primero con «Nuevo " + singular + "»."
                     : "No hay " + plural + " activos. Da de alta uno con «Nuevo " + singular + "» o marca «Ver desactivados».");
             if (elegido != null) {

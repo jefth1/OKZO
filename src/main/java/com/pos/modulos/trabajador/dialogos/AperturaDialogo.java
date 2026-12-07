@@ -25,6 +25,11 @@ public class AperturaDialogo extends Dialogo<Turno> {
         cuerpo.getChildren().addAll(ayuda, fondo);
         // Única salida además de abrir la caja (la barra superior queda bloqueada mientras tanto)
         // Si la sesión no se puede cerrar (la venta en curso no se pudo pausar), la apertura sigue aquí
+        if (com.pos.core.session.Sesion.vigente().map(s -> s.usuario().esJefe()).orElse(false)) {
+            // El jefe llegó desde su panel: puede volver sin abrir la caja (al regresar, la apertura sigue aquí)
+            boton("Panel del jefe", false, Navegador::irAlPanel);
+            tarjeta.getStyleClass().add("dialogo-ancho"); // tres botones completos con letra grande
+        }
         boton("Cerrar sesión", false, () -> {
             if (Navegador.cerrarSesion()) {
                 cerrar(); // libera sus listeners de la ventana (la pantalla ya cambió al login)

@@ -8,7 +8,7 @@
 #   - OKZO-<version>-linux.tar.gz   portable: descomprimir y abrir OKZO/bin/OKZO
 #   - okzo_<version>_amd64.deb      instalador para Ubuntu/Debian/Mint (si hay dpkg-deb)
 #
-# Los datos NO van en el paquete: cada equipo crea su base vacía en ~/.okzo/okzo.db
+# Los datos NO van en el paquete: cada equipo crea su base vacía en ~/.okzo/datos/okzo.db
 # la primera vez que abre OKZO (configuración inicial: se crea al jefe).
 # ============================================================
 set -euo pipefail

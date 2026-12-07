@@ -6,26 +6,23 @@ package com.pos.modulos.administrador;
  */
 public enum Seccion {
 
-    INICIO("Inicio", "Resumen y stock por acabarse", null),
-    PRODUCTOS("Productos", "Alta, precios y estado", null),
-    INVENTARIO("Inventario", "Entradas y ajustes", null),
-    CATEGORIAS("Categorías", "Agrupa tus productos", null),
-    PROVEEDORES("Proveedores", "Directorio de proveedores", null),
-    CLIENTES("Clientes", "Directorio de clientes", null),
-    USUARIOS("Usuarios", "Cajeros y jefes", null),
-    REPORTES("Reportes", "Día, semana, mes y más vendidos", null),
-    CORTES("Cortes de caja", "Historial con diferencias", null),
-    CONFIGURACION("Configuración", "Tienda y horario de alcohol", null);
+    INICIO("Inicio", "Resumen y stock por acabarse"),
+    PRODUCTOS("Productos", "Alta, precios y estado"),
+    INVENTARIO("Inventario", "Entradas y ajustes"),
+    CATEGORIAS("Categorías", "Agrupa tus productos"),
+    PROVEEDORES("Proveedores", "Directorio de proveedores"),
+    CLIENTES("Clientes", "Directorio de clientes"),
+    USUARIOS("Usuarios", "Cajeros y jefes"),
+    REPORTES("Reportes", "Día, semana, mes y más vendidos"),
+    CORTES("Cortes de caja", "Historial con diferencias"),
+    CONFIGURACION("Configuración", "Tienda y horario de alcohol");
 
     private final String titulo;
     private final String descripcion;
-    /** null si ya está disponible; si no, en qué etapa llega. */
-    private final String llegaEn;
 
-    Seccion(String titulo, String descripcion, String llegaEn) {
+    Seccion(String titulo, String descripcion) {
         this.titulo = titulo;
         this.descripcion = descripcion;
-        this.llegaEn = llegaEn;
     }
 
     public String titulo() {
@@ -36,11 +33,29 @@ public enum Seccion {
         return descripcion;
     }
 
-    public boolean disponible() {
-        return llegaEn == null;
+    /**
+     * ¿La ve quien tiene esos permisos? El jefe, todas. Un cajero: Productos e Inventario con «Ver productos e
+     * inventario» y Proveedores con «Proveedores»; las demás son del jefe.
+     */
+    public boolean permitida(boolean jefe, java.util.Set<com.pos.core.model.Permiso> permisos) {
+        if (jefe) {
+            return true;
+        }
+        return switch (this) {
+            case PRODUCTOS, INVENTARIO -> permisos.contains(com.pos.core.model.Permiso.VER_INVENTARIO);
+            case PROVEEDORES -> permisos.contains(com.pos.core.model.Permiso.PROVEEDORES);
+            default -> false;
+        };
     }
 
-    public String llegaEn() {
-        return llegaEn;
+    /** Las secciones que ve, en el orden del menú. */
+    public static java.util.List<Seccion> permitidas(boolean jefe, java.util.Set<com.pos.core.model.Permiso> permisos) {
+        return java.util.Arrays.stream(values()).filter(s -> s.permitida(jefe, permisos)).toList();
+    }
+
+    /** ¿El usuario de la sesión tiene panel? (El jefe siempre; un cajero, si el jefe le permitió alguna sección.) */
+    public static boolean hayPanelParaLaSesion() {
+        com.pos.core.model.Usuario u = com.pos.core.session.Sesion.usuario();
+        return u.esJefe() || !permitidas(false, com.pos.app.Contenedor.permisos().deLaSesion()).isEmpty();
     }
 }

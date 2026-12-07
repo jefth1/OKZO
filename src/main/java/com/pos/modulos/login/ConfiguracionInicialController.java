@@ -6,10 +6,14 @@ import com.pos.app.Vista;
 import com.pos.core.service.ConfiguracionService;
 import com.pos.core.service.ConfiguracionService.CajeroNuevo;
 import com.pos.core.service.ConfiguracionService.DatosConfiguracionInicial;
+import com.pos.core.dao.ReglaAlcoholDAO.Horario;
+import com.pos.core.service.ReglaAlcoholService;
 import com.pos.core.service.Secretos;
 import com.pos.core.service.UsuarioService;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
+import com.pos.core.util.Horas;
+import java.time.LocalTime;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
@@ -25,6 +29,7 @@ import javafx.scene.control.TextField;
 public class ConfiguracionInicialController {
 
     @FXML private TextField nombreTienda;
+    @FXML private Label avisoRestauracion;
     @FXML private TextField nombreJefe;
     @FXML private PasswordField contrasena;
     @FXML private PasswordField confirmacion;
@@ -35,6 +40,11 @@ public class ConfiguracionInicialController {
     @FXML private Label mensajeTienda;
     @FXML private Label mensajeJefe;
     @FXML private Label mensajeCajero;
+    @FXML private TextField alcoholDesde;
+    @FXML private TextField alcoholHasta;
+    @FXML private Label mensajeAlcohol;
+    @FXML private Label etiquetaDesde;
+    @FXML private Label etiquetaHasta;
     @FXML private Label mensaje;
     @FXML private Button botonIrALogin;
     @FXML private Button botonTerminar;
@@ -46,6 +56,18 @@ public class ConfiguracionInicialController {
     @FXML
     private void initialize() {
         nombreTienda.setText(ConfiguracionService.NOMBRE_TIENDA_PREDETERMINADO);
+        // Horario sugerido: el jefe lo confirma (o lo corrige) antes de terminar
+        alcoholDesde.setText(ReglaAlcoholService.SUGERIDO.inicio().toString());
+        alcoholHasta.setText(ReglaAlcoholService.SUGERIDO.fin().toString());
+        alcoholDesde.setOnAction(e -> alcoholHasta.requestFocus()); // Enter avanza, no termina la configuración
+        etiquetaDesde.setLabelFor(alcoholDesde); // el lector de pantalla dice qué hora es cada campo
+        etiquetaHasta.setLabelFor(alcoholHasta);
+        // Un respaldo elegido aquí que no se pudo instalar al arrancar: se dice junto a «Restaurar un respaldo…»
+        com.pos.app.PuestaEnMarcha.tomarRestauracionInstalada().ifPresent(r -> {
+            avisoRestauracion.setText(com.pos.app.PuestaEnMarcha.avisoDeRestauracion(r));
+            avisoRestauracion.setVisible(true);
+            avisoRestauracion.setManaged(true);
+        });
         pinCajero.setTextFormatter(Controles.soloDigitos(Secretos.LONGITUD_PIN));
 
         // Enter en el nombre pasa al PIN; Enter en el PIN agrega al cajero
@@ -111,7 +133,7 @@ public class ConfiguracionInicialController {
      * El servicio vuelve a validar todo (esta es solo una ayuda para el usuario).
      */
     private boolean validarTarjetas() {
-        for (Label etiqueta : new Label[]{mensajeTienda, mensajeJefe, mensajeCajero, mensaje}) {
+        for (Label etiqueta : new Label[]{mensajeTienda, mensajeJefe, mensajeCajero, mensajeAlcohol, mensaje}) {
             Controles.mostrarMensaje(etiqueta, null);
         }
         avisoDeNombreRepetido = false; // se vuelve a activar solo si el aviso de abajo es de nombre repetido
@@ -147,7 +169,31 @@ public class ConfiguracionInicialController {
             avisoDeNombreRepetido = true;
             return false;
         }
+        try {
+            horarioEscrito();
+        } catch (ValidacionException e) {
+            senalar(mensajeAlcohol, e.getMessage(), Horas.leer(alcoholDesde.getText()) == null ? alcoholDesde : alcoholHasta);
+            return false;
+        }
         return true;
+    }
+
+    /** El horario de alcohol tal como está escrito, ya validado. */
+    private Horario horarioEscrito() {
+        LocalTime desde = Horas.leer(alcoholDesde.getText());
+        if (desde == null) {
+            throw new ValidacionException("Revisa la hora de inicio: escríbela como 10:00 o 22:30.");
+        }
+        LocalTime hasta = Horas.leer(alcoholHasta.getText());
+        if (hasta == null) {
+            throw new ValidacionException("Revisa la hora de fin: escríbela como 10:00 o 22:30.");
+        }
+        if (desde.equals(hasta)) {
+            // Aquí todavía no hay panel del jefe: el mensaje general habla de ley seca, que se agrega después
+            throw new ValidacionException("La hora de inicio y la de fin deben ser distintas. Los días sin venta de "
+                    + "alcohol (ley seca) se agregan después, en Configuración.");
+        }
+        return ReglaAlcoholService.validarHorario(desde, hasta);
     }
 
     @FXML
@@ -175,6 +221,11 @@ public class ConfiguracionInicialController {
     }
 
     @FXML
+    private void restaurarRespaldo() {
+        RestaurarRespaldoController.abrir(RestaurarRespaldoController.Entrada.INICIAL);
+    }
+
+    @FXML
     private void irALogin() {
         Navegador.mostrar(Vista.LOGIN);
     }
@@ -195,7 +246,8 @@ public class ConfiguracionInicialController {
                     nombreJefe.getText(),
                     contrasena.getText(),
                     confirmacion.getText(),
-                    listaCajeros.getItems()));
+                    listaCajeros.getItems(),
+                    horarioEscrito()));
             Navegador.mostrar(Vista.LOGIN);
         } catch (ValidacionException e) {
             if (!configuracion.requiereConfiguracionInicial()) {

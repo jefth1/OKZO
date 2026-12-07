@@ -22,6 +22,7 @@ import com.pos.core.session.Sesion;
 import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.time.LocalDateTime;
+import com.pos.core.model.Caja.Renglon;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -398,6 +399,64 @@ class CajaReglasTest {
     }
 
     @Test
+    void alReanudarSeAvisaQuePreciosCambiaronYQueProductosYaNoSeVenden() {
+        caja.ventas.agregar(ticket, caja.leche, PIEZA);
+        caja.ventas.agregar(ticket, caja.queso, 500);
+        caja.ventas.agregar(ticket, caja.cerveza, PIEZA);
+        long id = caja.ventas.pausar(ticket, "Señora del 4");
+        long precioLeche = caja.leche.precioCentavos();
+        sql("UPDATE productos SET precio_centavos = " + (precioLeche + 150) + " WHERE id = " + caja.leche.id());
+        sql("UPDATE productos SET activo = 0 WHERE id = " + caja.queso.id());
+        sql("UPDATE productos SET unidad = 'PIEZA' WHERE id = " + caja.cerveza.id()); // ya era PIEZA: no cambia
+        VentaService.Reanudacion r = caja.ventas.reanudar(ticket, id);
+        assertEquals(List.of(new VentaService.CambioPrecio(caja.leche.nombre(), precioLeche, precioLeche + 150, false)),
+                r.preciosCambiados());
+        assertEquals(List.of(1), r.noDisponibles(), "El queso (posición 1) ya no se vende");
+        // El precio sigue congelado: el ticket conserva el de cuando se agregó
+        assertEquals(precioLeche, ticket.renglones().get(0).precioUnitarioCentavos());
+        // Quitar lo que no se vende deja cobrar el resto
+        caja.ventas.quitar(ticket, 1);
+        caja.ventas.cobrar(ticket, List.of(efectivo(100_000)));
+    }
+
+    @Test
+    void lasPosicionesNoContiguasSeQuitanDeLaUltimaALaPrimeraSinTocarLasDemas() {
+        caja.ventas.agregar(ticket, caja.leche, PIEZA);
+        caja.ventas.agregar(ticket, caja.queso, 500);
+        caja.ventas.agregar(ticket, caja.cerveza, PIEZA);
+        long id = caja.ventas.pausar(ticket, "");
+        sql("UPDATE productos SET activo = 0 WHERE id IN (" + caja.leche.id() + ", " + caja.cerveza.id() + ")");
+        VentaService.Reanudacion r = caja.ventas.reanudar(ticket, id);
+        assertEquals(List.of(0, 2), r.noDisponibles());
+        assertEquals(r.noDisponibles(), caja.ventas.revisarCatalogo(ticket).noDisponibles(), "Lo mismo antes de cobrar");
+        caja.ventas.quitarVarios(ticket, List.of(2, 0)); // en cualquier orden
+        assertEquals(List.of(caja.queso.id()), ticket.renglones().stream().map(Renglon::productoId).toList());
+        assertEquals(2, entero("SELECT COUNT(*) FROM bitacora WHERE evento = 'LINEA_QUITADA'"), "Las dos bajas");
+        assertEquals(List.of(), caja.ventas.revisarCatalogo(ticket).noDisponibles());
+    }
+
+    @Test
+    void quitarTodosLosRenglonesDeUnaReanudadaSeRechazaSinTocarNada() {
+        caja.ventas.agregar(ticket, caja.leche, PIEZA);
+        caja.ventas.agregar(ticket, caja.queso, 500);
+        long id = caja.ventas.pausar(ticket, "");
+        caja.ventas.reanudar(ticket, id);
+        assertThrows(ValidacionException.class, () -> caja.ventas.quitarVarios(ticket, List.of(0, 1)));
+        assertEquals(2, ticket.renglones().size());
+        assertEquals(0, entero("SELECT COUNT(*) FROM bitacora WHERE evento = 'LINEA_QUITADA'"));
+    }
+
+    @Test
+    void unProductoConOtraUnidadTampocoSePuedeCobrarAlReanudar() {
+        caja.ventas.agregar(ticket, caja.leche, PIEZA);
+        long id = caja.ventas.pausar(ticket, "");
+        sql("UPDATE productos SET unidad = 'KG' WHERE id = " + caja.leche.id());
+        VentaService.Reanudacion r = caja.ventas.reanudar(ticket, id);
+        assertEquals(List.of(0), r.noDisponibles());
+        assertEquals(List.of(), r.preciosCambiados());
+    }
+
+    @Test
     void elUltimoProductoDeUnaReanudadaNoSeQuitaSeCancela() {
         caja.ventas.agregar(ticket, caja.leche, PIEZA);
         long id = caja.ventas.pausar(ticket, "");
@@ -427,17 +486,32 @@ class CajaReglasTest {
         caja.ventas.cobrar(ticket, List.of(efectivo(2_950))); // venta después de abrir el corte
 
         assertThrows(CorteDesactualizadoException.class,
-                () -> caja.turnos.cerrar(visto.turnoId(), 52_950, visto.esperadoCentavos()));
-        assertThrows(ValidacionException.class, () -> caja.turnos.cerrar(visto.turnoId() + 1, 52_950, 52_950));
+                () -> caja.turnos.cerrar(visto, 52_950));
+        ResumenCorte otroTurno = new ResumenCorte(visto.turnoId() + 1, visto.fondoCentavos(), visto.numeroVentas(),
+                visto.totalVendidoCentavos(), visto.efectivoNetoCentavos(), visto.tarjetaCentavos(),
+                visto.transferenciaCentavos(), visto.devolucionesCentavos(), visto.esperadoCentavos());
+        assertThrows(ValidacionException.class, () -> caja.turnos.cerrar(otroTurno, 52_950));
         ResumenCorte actual = caja.turnos.resumen();
-        assertEquals(0, caja.turnos.cerrar(actual.turnoId(), 52_950, actual.esperadoCentavos()).diferenciaCentavos());
+        assertEquals(0, caja.turnos.cerrar(actual, 52_950).diferenciaCentavos());
+    }
+
+    @Test
+    void unaVentaConTarjetaDespuesDeAbrirElCorteTambienLoDetiene() {
+        // El efectivo esperado no cambia con una venta con tarjeta, pero el resumen que vio el cajero sí
+        ResumenCorte visto = caja.turnos.resumen();
+        caja.ventas.agregar(ticket, caja.leche, PIEZA);
+        caja.ventas.cobrar(ticket, List.of(new Pago(MetodoPago.TARJETA, 2_950, "1234")));
+        ResumenCorte actual = caja.turnos.resumen();
+        assertEquals(visto.esperadoCentavos(), actual.esperadoCentavos(), "El efectivo esperado es el mismo");
+        assertThrows(CorteDesactualizadoException.class, () -> caja.turnos.cerrar(visto, visto.esperadoCentavos()));
+        assertEquals(0, caja.turnos.cerrar(actual, actual.esperadoCentavos()).diferenciaCentavos());
     }
 
     @Test
     void elEfectivoContadoPuedeSerMayorQueElLimiteDelFondo() {
         ResumenCorte r = caja.turnos.resumen();
         assertEquals(20_000_000 - r.esperadoCentavos(),
-                caja.turnos.cerrar(r.turnoId(), 20_000_000, r.esperadoCentavos()).diferenciaCentavos());
+                caja.turnos.cerrar(r, 20_000_000).diferenciaCentavos());
     }
 
     @Test

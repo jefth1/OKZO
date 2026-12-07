@@ -49,21 +49,35 @@ public class CorteDialogo extends Dialogo<Turno> {
     }
 
     private void cargar() {
+        // Sin cifras viejas a la vista: si la lectura falla, no se confunden con las vigentes (lo contado se queda)
         resumen = null;
-        intentar(() -> {
-            resumen = Contenedor.turnos().resumen();
-            cifras.getChildren().clear();
-            fila(0, "Fondo inicial", resumen.fondoCentavos());
-            fila(1, "Ventas (" + resumen.numeroVentas() + ")", resumen.totalVendidoCentavos());
-            fila(2, "Efectivo de ventas (sin el cambio)", resumen.efectivoNetoCentavos());
-            fila(3, "Tarjeta", resumen.tarjetaCentavos());
-            fila(4, "Transferencia", resumen.transferenciaCentavos());
-            fila(5, "Devoluciones en efectivo", -resumen.devolucionesCentavos());
-            Label esperado = new Label(Dinero.formato(resumen.esperadoCentavos()));
-            esperado.getStyleClass().add("cifra-grande");
-            cifras.addRow(6, new Label("Efectivo esperado"), esperado);
-            mostrarDiferencia();
-        });
+        cifras.getChildren().clear();
+        mostrarDiferencia();
+        try {
+            leerCifras();
+        } catch (ValidacionException e) {
+            error(e.getMessage());
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            error("No se pudieron leer las cifras del corte. Presiona «Revisar y cerrar turno» para reintentar "
+                    + "o Cancelar para volver a la caja.");
+        }
+    }
+
+    private void leerCifras() {
+        limpiarError();
+        ResumenCorte r = Contenedor.turnos().resumen();
+        fila(0, "Fondo inicial", r.fondoCentavos());
+        fila(1, "Ventas (" + r.numeroVentas() + ")", r.totalVendidoCentavos());
+        fila(2, "Efectivo de ventas (sin el cambio)", r.efectivoNetoCentavos());
+        fila(3, "Tarjeta", r.tarjetaCentavos());
+        fila(4, "Transferencia", r.transferenciaCentavos());
+        fila(5, "Devoluciones en efectivo", -r.devolucionesCentavos());
+        Label esperado = new Label(Dinero.formato(r.esperadoCentavos()));
+        esperado.getStyleClass().add("cifra-grande");
+        cifras.addRow(6, new Label("Efectivo esperado"), esperado);
+        resumen = r; // solo con todas las cifras a la vista se puede confirmar contra ellas
+        mostrarDiferencia();
     }
 
     private void fila(int n, String texto, long centavos) {
@@ -107,15 +121,26 @@ public class CorteDialogo extends Dialogo<Turno> {
     }
 
     private void confirmado(ResumenCorte visto, long c) {
+        Turno cerrado;
         try {
             limpiarError();
-            aceptar(Contenedor.turnos().cerrar(visto.turnoId(), c, visto.esperadoCentavos()));
+            cerrado = Contenedor.turnos().cerrar(visto, c);
         } catch (CorteDesactualizadoException e) {
             cargar(); // cifras al día; el cajero revisa y confirma otra vez
-            error(e.getMessage());
+            if (resumen != null) {
+                error(e.getMessage()); // solo con las cifras nuevas a la vista; si no, queda el aviso de la lectura
+            }
+            return;
         } catch (ValidacionException e) {
             error(e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            // El cierre y su lectura van en una sola transacción, que se deshizo: el turno sigue abierto
+            e.printStackTrace();
+            error("No se pudo cerrar el turno por un problema técnico; sigue abierto. Vuelve a intentarlo.");
+            return;
         }
+        aceptar(cerrado); // fuera del try: el turno ya se cerró (la caja sigue con el respaldo y la apertura)
     }
 
     @Override

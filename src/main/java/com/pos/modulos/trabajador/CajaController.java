@@ -14,7 +14,6 @@ import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
-import com.pos.core.service.TurnoService;
 import com.pos.modulos.trabajador.dialogos.AperturaDialogo;
 import com.pos.modulos.trabajador.dialogos.AutorizacionDialogo;
 import com.pos.modulos.trabajador.dialogos.BusquedaDialogo;
@@ -24,7 +23,12 @@ import com.pos.modulos.trabajador.dialogos.CorteDialogo;
 import com.pos.modulos.trabajador.dialogos.DevolucionDialogo;
 import com.pos.modulos.trabajador.dialogos.NotaDialogo;
 import com.pos.modulos.trabajador.dialogos.PausadasDialogo;
+import com.pos.modulos.trabajador.dialogos.VentaSinProductosDialogo;
 import com.pos.modulos.trabajador.dialogos.VentasDelDiaDialogo;
+import com.pos.modulos.comun.ConfirmacionDialogo;
+import com.pos.core.service.VentaService;
+import java.util.List;
+import com.pos.modulos.comun.SegundoPlano;
 import java.util.function.Function;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
@@ -58,8 +62,14 @@ public class CajaController {
     @FXML private Label articulos;
     @FXML private Button botonReanudar;
     @FXML private Label aviso;
+    @FXML private HBox avisoRespaldo;
+    @FXML private Label respaldoFallido;
+    @FXML private Button reintentarRespaldo;
 
     private final Ticket ticket = new Ticket();
+    private static final String NO_SE_ACTUALIZO = "No se pudo actualizar la caja. La venta en pantalla sigue igual.";
+    private static final String FALLO_TECNICO = "No se pudo completar por un problema técnico. "
+            + "Revisa la venta en pantalla y vuelve a intentarlo.";
 
     @FXML
     private void initialize() {
@@ -68,6 +78,9 @@ public class CajaController {
         raiz.addEventFilter(KeyEvent.KEY_PRESSED, this::atajo);
         // Al cerrar sesión, la venta en curso se pausa para el siguiente cajero
         Navegador.alSalir(this::alSalir);
+        // Un corte que se quedó sin respaldo se ve en cualquier Caja (también la del siguiente cajero)
+        Contenedor.respaldos().alTerminarTrasCorte(() -> Platform.runLater(this::actualizarAvisoRespaldo));
+        actualizarAvisoRespaldo();
         intentar(() -> {
             int recuperadas = Contenedor.ventas().recuperarReanudadas(ticket);
             if (recuperadas > 0) {
@@ -81,6 +94,23 @@ public class CajaController {
         } else {
             enfocarEscaneo();
         }
+        // La caja del jefe queda en espera mientras él está en su panel: al volver, sigue igual y al día
+        raiz.getProperties().put(Navegador.AL_VOLVER, (Runnable) () -> {
+            try {
+                refrescar();
+                actualizarAvisoRespaldo();
+            } catch (RuntimeException e) {
+                e.printStackTrace(); // el ticket en pantalla sigue igual; solo no se actualizó lo de alrededor
+                if (!mensaje.isVisible()) { // p. ej. el aviso de que no se pudo salir: ese explica qué hacer
+                    Controles.mostrarMensaje(mensaje, NO_SE_ACTUALIZO);
+                }
+            }
+            if (capas.getChildren().size() == 1) {
+                enfocarEscaneo();
+            } else {
+                Dialogo.activo(capas).ifPresent(Dialogo::reenfocar); // p. ej. la apertura que quedó pendiente
+            }
+        });
     }
 
     // ---------- Tabla ----------
@@ -131,6 +161,7 @@ public class CajaController {
     }
 
     /** Vuelve a pintar ticket, totales y ventas en pausa. */
+    /** Vuelve a pintar el ticket (en memoria) y el número de pausadas; no lanza. */
     private void refrescar() {
         int seleccion = tabla.getSelectionModel().getSelectedIndex();
         tabla.getItems().setAll(ticket.renglones());
@@ -142,10 +173,16 @@ public class CajaController {
         long granel = ticket.renglonesGranel();
         articulos.setText(piezas + (piezas == 1 ? " pieza" : " piezas")
                 + (granel > 0 ? " + " + granel + " a granel" : ""));
+        // El conteo de pausadas es lo único que lee la base: si falla (incluso por un problema técnico), el botón
+        // queda sin número y refrescar no lanza. Así quien lo llama tras agregar un producto termina su trabajo
+        // (p. ej. vaciar el código escaneado) y nadie lo vuelve a escanear creyendo que no entró.
         try {
             int pausadas = Contenedor.turnos().abierto().isPresent() ? Contenedor.ventas().pausadas().size() : 0;
             botonReanudar.setText(pausadas > 0 ? "Reanudar  F7 (" + pausadas + ")" : "Reanudar  F7");
         } catch (ValidacionException e) {
+            botonReanudar.setText("Reanudar  F7");
+        } catch (RuntimeException e) {
+            e.printStackTrace();
             botonReanudar.setText("Reanudar  F7");
         }
     }
@@ -215,6 +252,7 @@ public class CajaController {
             case F2 -> buscar();
             case F3 -> cantidad();
             case F4 -> ventasDelDia();
+            case F5 -> irAlPanel();
             case F10 -> corte();
             // Flechas desde el escaneo: elegir el renglón para F3 o Supr sin soltar el teclado
             case UP -> moverSeleccion(-1);
@@ -295,16 +333,127 @@ public class CajaController {
                 Contenedor.ventas().pausar(ticket, ticket.nota().isBlank() ? "En espera" : ticket.nota());
                 pausoLaActual = true;
             }
+            VentaService.Reanudacion revision;
             try {
-                Contenedor.ventas().reanudar(ticket, id);
+                revision = Contenedor.ventas().reanudar(ticket, id);
             } catch (ValidacionException e) {
                 if (pausoLaActual) {
                     aviso.setText("Tu venta anterior quedó en pausa (F7).");
                 }
                 throw e;
             }
-            aviso.setText(ticket.nota().isBlank() ? "Venta reanudada." : "Venta reanudada: " + ticket.nota());
+            String reanudada = ticket.nota().isBlank() ? "Venta reanudada." : "Venta reanudada: " + ticket.nota();
+            String precios = textoPreciosCambiados(revision.preciosCambiados());
+            aviso.setText(precios.isEmpty() || reanudada.endsWith(".") ? reanudada + precios : reanudada + "." + precios);
+            if (!revision.noDisponibles().isEmpty()) {
+                // Antes de cobrar: se pide quitar lo que ya no se vende (el cobro lo rechazaría)
+                ofrecerQuitarLuego(revision.noDisponibles(), revision.preciosCambiados());
+            }
         }));
+    }
+
+    /**
+     * El precio queda congelado al agregar: se avisa qué cambió en el catálogo desde la pausa, por si el cajero
+     * prefiere quitar el producto y volver a agregarlo con el precio nuevo.
+     */
+    static String textoPreciosCambiados(List<VentaService.CambioPrecio> cambios) {
+        if (cambios.isEmpty()) {
+            return "";
+        }
+        StringBuilder texto = new StringBuilder(cambios.size() == 1
+                ? " Cambió el precio en el catálogo: " : " Cambiaron precios en el catálogo: ");
+        int mostrados = Math.min(cambios.size(), 3);
+        for (int i = 0; i < mostrados; i++) {
+            VentaService.CambioPrecio c = cambios.get(i);
+            texto.append(i == 0 ? "" : "; ").append(c.nombre()).append(" de ").append(Dinero.formato(c.antesCentavos()))
+                    .append(" a ").append(Dinero.formato(c.ahoraCentavos()));
+        }
+        if (cambios.size() > mostrados) {
+            texto.append(" y ").append(cambios.size() - mostrados).append(" más");
+        }
+        // Agregar primero: el último renglón de una reanudada no se puede quitar. Por pieza, el escaneo suma al renglón
+        // que ya tenga el precio nuevo (por eso F3 deja ahí TODAS las piezas); a granel, cada escaneo pide el peso y
+        // abre su propio renglón (por eso se captura solo el peso del renglón anterior)
+        boolean porPieza = cambios.stream().anyMatch(c -> !c.granel());
+        boolean aGranel = cambios.stream().anyMatch(VentaService.CambioPrecio::granel);
+        texto.append(". El ticket conserva el precio con que se agregó. Para cobrar el nuevo");
+        if (porPieza) {
+            texto.append(aGranel ? ", por pieza" : "").append(": agrégalo otra vez, deja con F3 en el renglón del precio "
+                    + "nuevo todas las piezas (también las del renglón anterior) y después quita el renglón anterior");
+        }
+        if (aGranel) {
+            texto.append(porPieza ? "; a granel" : "").append(": agrégalo otra vez con el peso del renglón anterior y "
+                    + "después quita ese renglón");
+        }
+        return texto.append(".").toString();
+    }
+
+    /**
+     * Ofrece quitar lo que ya no se vende en cuanto se cierre lo que esté abierto. Se recuerda qué producto había en
+     * cada posición: si el ticket cambia antes de que se pregunte, no se quita otro producto por error.
+     *
+     * @param precios cambios de precio a mantener en el aviso después de quitar (vacío si no vienen de una pausa)
+     */
+    private void ofrecerQuitarLuego(List<Integer> posiciones, List<VentaService.CambioPrecio> precios) {
+        List<Long> productos = posiciones.stream().map(i -> ticket.renglones().get(i).productoId()).toList();
+        Long venta = ticket.ventaReanudadaId();
+        Platform.runLater(() -> ofrecerQuitar(venta, posiciones, productos, precios));
+    }
+
+    /** ¿El ticket sigue siendo la misma venta reanudada, con esos productos en esas posiciones? */
+    private boolean mismosRenglones(Long venta, List<Integer> posiciones, List<Long> productos) {
+        if (ticket.vacio() || !java.util.Objects.equals(venta, ticket.ventaReanudadaId())) {
+            return false;
+        }
+        for (int k = 0; k < posiciones.size(); k++) {
+            int i = posiciones.get(k);
+            if (i >= ticket.renglones().size() || ticket.renglones().get(i).productoId() != productos.get(k)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Renglones que ya no se pueden cobrar: se confirma quitarlos; si son todos, se elige pausar o cancelar. */
+    private void ofrecerQuitar(Long venta, List<Integer> posiciones, List<Long> productos,
+                               List<VentaService.CambioPrecio> precios) {
+        if (!mismosRenglones(venta, posiciones, productos)) {
+            return; // la venta se resolvió o cambió por otro camino: el cobro rechazará lo que no se vende
+        }
+        List<String> nombres = posiciones.stream().map(i -> ticket.renglones().get(i).nombre()).toList();
+        String lista = String.join(", ", nombres);
+        if (posiciones.size() >= ticket.renglones().size()) {
+            mostrar(new VentaSinProductosDialogo(lista).alVolver(() -> error(
+                    "Esta venta no se puede cobrar: páusala (F6) o cancélala (F8).")), pausar -> {
+                if (pausar) {
+                    intentar(() -> {
+                        Contenedor.ventas().pausar(ticket, ticket.nota().isBlank() ? "Revisar con el jefe" : ticket.nota());
+                        aviso.setText("La venta volvió a la pausa (F7).");
+                    });
+                } else {
+                    cancelarConAutorizacion();
+                }
+            });
+            return;
+        }
+        String explicacion = nombres.size() == 1
+                ? lista + " ya no está a la venta (el jefe lo desactivó o le cambió la unidad). Para cobrar, quítalo "
+                        + "del ticket; lo demás se queda."
+                : lista + " ya no están a la venta (el jefe los desactivó o les cambió la unidad). Para cobrar, quita "
+                        + "estos productos del ticket; los demás se quedan.";
+        mostrar(new ConfirmacionDialogo(nombres.size() == 1 ? "Un producto ya no se vende" : "Productos que ya no se venden",
+                explicacion, "Quitar del ticket").alCorregir(() -> error(
+                        "Antes de cobrar, quita del ticket lo que ya no se vende: " + lista + ".")),
+                ok -> intentar(() -> {
+                    if (!mismosRenglones(venta, posiciones, productos)) {
+                        throw new ValidacionException("El ticket cambió: quita a mano lo que ya no se vende (" + lista
+                                + ").");
+                    }
+                    Contenedor.ventas().quitarVarios(ticket, posiciones); // todo o nada
+                    // El aviso de precios cambiados sigue a la vista: son de los productos que se quedan
+                    aviso.setText("Se quitó del ticket lo que ya no se vende: " + lista + "."
+                            + textoPreciosCambiados(precios));
+                }));
     }
 
     @FXML
@@ -313,6 +462,10 @@ public class CajaController {
             error("No hay venta que cancelar.");
             return;
         }
+        cancelarConAutorizacion();
+    }
+
+    private void cancelarConAutorizacion() {
         mostrar(new AutorizacionDialogo(Operacion.CANCELAR_VENTA,
                         "Cancelar la venta en curso de " + Dinero.formato(ticket.totalCentavos())),
                 autorizacion -> intentar(() -> {
@@ -339,6 +492,7 @@ public class CajaController {
         }
         mostrar(new CorteDialogo(), (Turno cerrado) -> {
             aviso.setText("Turno cerrado. Diferencia: " + TurnoService.textoDiferencia(cerrado.diferenciaCentavos()) + ".");
+            respaldarTrasCorte();
             abrirCaja(); // el siguiente turno empieza con su fondo
         });
     }
@@ -349,8 +503,161 @@ public class CajaController {
             error("Escanea productos antes de cobrar.");
             return;
         }
+        // Lo que ya no se vende se resuelve antes de capturar pagos (el cobro lo rechazaría al final)
+        VentaService.Reanudacion revision;
+        try {
+            revision = Contenedor.ventas().revisarCatalogo(ticket);
+        } catch (ValidacionException e) {
+            error(e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // el detalle técnico, a la consola; no se piden pagos sin revisar el ticket
+            error("No se pudo revisar el ticket antes de cobrar. Presiona F12 otra vez; si sigue, reinicia la aplicación.");
+            return;
+        }
+        List<Integer> noDisponibles = revision.noDisponibles();
+        if (!noDisponibles.isEmpty()) {
+            // Con los precios cambiados de lo que se queda: el aviso los conserva después de quitar
+            ofrecerQuitar(ticket.ventaReanudadaId(), noDisponibles,
+                    noDisponibles.stream().map(i -> ticket.renglones().get(i).productoId()).toList(),
+                    revision.preciosCambiados());
+            return;
+        }
         mostrar(new CobroDialogo(ticket), (VentaCobrada v) -> aviso.setText("Folio " + v.folio() + " · Cambio "
                 + Dinero.formato(v.cambioCentavos())));
+    }
+
+    /**
+     * Respaldo automático después del corte, fuera del hilo de la pantalla (la caja sigue respondiendo). Si falla, el
+     * corte ya quedó cerrado: la franja bajo el escaneo lo dice y ofrece reintentar hasta que salga bien.
+     */
+    private void respaldarTrasCorte() {
+        reintentoFallido = false;
+        mostrarAvisoRespaldo(GUARDANDO, false);
+        SegundoPlano.ejecutar(() -> Contenedor.respaldos().trasCorte(), hecho -> actualizarAvisoRespaldo(), e -> {
+            e.printStackTrace(); // el detalle técnico, solo a la consola
+            actualizarAvisoRespaldo();
+        });
+    }
+
+    /** Ya se reintentó desde esta Caja y volvió a fallar: el texto pide avisar al jefe. */
+    private boolean reintentoFallido;
+
+    @FXML
+    private void reintentarRespaldo() {
+        mostrarAvisoRespaldo(GUARDANDO, false);
+        SegundoPlano.ejecutar(() -> Contenedor.respaldos().trasCorte(), hecho -> {
+            reintentoFallido = false;
+            actualizarAvisoRespaldo();
+            if (hecho.constanciaCompleta()) {
+                aviso.setText("Respaldo guardado.");
+                enfocarEscaneo();
+            } else {
+                reintentarRespaldo.requestFocus();
+            }
+        }, e -> {
+            e.printStackTrace();
+            reintentoFallido = true;
+            actualizarAvisoRespaldo();
+            reintentarRespaldo.requestFocus(); // para volver a intentar con Enter o Espacio
+        });
+    }
+
+    /**
+     * Cómo terminó el último respaldo tras el corte de esta ejecución, lo lanzara esta Caja u otra (por si después no
+     * se puede leer la bitácora). Sale del servicio, en memoria.
+     */
+    enum Intento {
+        NINGUNO, CONFIRMADO, SIN_CONSTANCIA, FALLIDO;
+
+        static Intento de(java.util.Optional<com.pos.core.service.RespaldoService.FinTrasCorte> fin) {
+            return fin.map(f -> switch (f) {
+                case CONFIRMADO -> CONFIRMADO;
+                case SIN_CONSTANCIA -> SIN_CONSTANCIA;
+                case FALLIDO -> FALLIDO;
+            }).orElse(NINGUNO);
+        }
+    }
+
+    /** Lo que muestra la franja: {@code texto} null la oculta. */
+    record Franja(String texto, boolean esFallo, boolean conReintento) {
+        static final Franja OCULTA = new Franja(null, false, false);
+    }
+
+    static final String GUARDANDO = "Guardando el respaldo del último corte…";
+    static final String SIN_CONSTANCIA = "El respaldo del último corte se guardó, pero no se pudo anotar en el registro. "
+            + "Pulsa «Reintentar respaldo»; si sigue, avisa al jefe.";
+    static final String PENDIENTE = "El respaldo del último corte quedó pendiente. Revisa que haya espacio libre en el "
+            + "disco y pulsa «Reintentar respaldo».";
+    static final String SIGUE_PENDIENTE = "El respaldo del último corte sigue pendiente. Avisa al jefe; el corte sí "
+            + "quedó guardado.";
+
+    /**
+     * Decide la franja. El estado sale del servicio (bitácora); si no se pudo leer ({@code pendiente} null) y ya terminó
+     * algún intento, se muestra el aviso general con reintento para no dejar «Guardando…» colgado.
+     *
+     * @return la franja, o null si no hay con qué decidir (se deja como está)
+     */
+    static Franja franja(Boolean pendiente, boolean enCurso, boolean sinConstancia, boolean reintentoFallido,
+                         Intento ultimo) {
+        if (pendiente == null && enCurso) {
+            return new Franja(GUARDANDO, false, false); // otro respaldo se está guardando: no se ofrece otra copia
+        }
+        if (pendiente == null) {
+            // Sin bitácora no se sabe qué corte cubre la copia: nunca se oculta ni se atribuye; se ofrece reintentar
+            // (otra copia no hace daño). Así un intento terminado nunca deja «Guardando…» colgado.
+            if (ultimo == Intento.NINGUNO) {
+                return null;
+            }
+            return new Franja(reintentoFallido ? SIGUE_PENDIENTE : PENDIENTE, true, true);
+        }
+        if (!pendiente) {
+            return Franja.OCULTA;
+        }
+        if (enCurso) {
+            return new Franja(GUARDANDO, false, false);
+        }
+        if (sinConstancia) { // el servicio ya comprobó que esa copia contiene el último corte
+            // El archivo sí quedó; falló anotarlo. Reintentar vuelve a copiar y anotar (el fallo pudo ser pasajero)
+            return new Franja(SIN_CONSTANCIA, true, true);
+        }
+        // Dice a qué corte se refiere: el turno en pantalla puede ser uno nuevo
+        return new Franja(reintentoFallido ? SIGUE_PENDIENTE : PENDIENTE, true, true);
+    }
+
+    /** La franja según el estado del servicio (bitácora) o, si no se puede leer, según cómo terminó el último intento. */
+    private void actualizarAvisoRespaldo() {
+        Intento ultimo = Intento.de(Contenedor.respaldos().ultimoTrasCorte()); // en memoria: no falla por la base
+        Boolean pendiente = null;
+        boolean enCurso = false;
+        boolean sinConstancia = false;
+        try {
+            enCurso = Contenedor.respaldos().respaldandoTrasCorte();
+            pendiente = Contenedor.respaldos().corteSinRespaldo();
+            sinConstancia = pendiente && Contenedor.respaldos().corteGuardadoSinConstancia();
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            pendiente = null;
+        }
+        Franja f = franja(pendiente, enCurso, sinConstancia, reintentoFallido, ultimo);
+        if (f != null) {
+            mostrarAvisoRespaldo(f.texto(), f.esFallo(), f.conReintento());
+        }
+    }
+
+    /** @param texto null oculta la franja; {@code esFallo} la pone en rojo y muestra el botón */
+    private void mostrarAvisoRespaldo(String texto, boolean esFallo) {
+        mostrarAvisoRespaldo(texto, esFallo, esFallo);
+    }
+
+    private void mostrarAvisoRespaldo(String texto, boolean esFallo, boolean conReintento) {
+        boolean ver = texto != null;
+        avisoRespaldo.setVisible(ver);
+        avisoRespaldo.setManaged(ver);
+        respaldoFallido.setText(ver ? texto : "");
+        respaldoFallido.getStyleClass().setAll("label", esFallo ? "mensaje-error" : "texto-suave");
+        reintentarRespaldo.setVisible(conReintento);
+        reintentarRespaldo.setManaged(conReintento);
     }
 
     /** Un diálogo se cerró porque ya no hay turno: al quedar libre la pantalla, se ofrece la apertura. */
@@ -380,7 +687,12 @@ public class CajaController {
         // su propio botón "Cerrar sesión".
         raiz.getTop().setDisable(true);
         dialogo.alCerrar(() -> {
-            refrescar();
+            try {
+                refrescar();
+            } catch (RuntimeException e) {
+                e.printStackTrace(); // la venta en pantalla sigue igual; lo que siga (p. ej. cancelar) corre de todos modos
+                Controles.mostrarMensaje(mensaje, NO_SE_ACTUALIZO);
+            }
             enfocarEscaneo();
             if (capas.getChildren().size() == 1) {
                 raiz.getTop().setDisable(false);
@@ -408,9 +720,35 @@ public class CajaController {
             }
         } catch (ValidacionException e) {
             error(e.getMessage());
+        } catch (RuntimeException e) {
+            // Fallo técnico (p. ej. la base no respondió): detalle a la consola; al cajero, qué pasó y qué hacer
+            e.printStackTrace();
+            error(FALLO_TECNICO);
         }
-        refrescar();
+        try {
+            refrescar();
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            if (!mensaje.isVisible()) { // el aviso de la operación tiene prioridad
+                Controles.mostrarMensaje(mensaje, NO_SE_ACTUALIZO);
+            }
+        }
         return bien;
+    }
+
+    /** F5: al panel (el del jefe, o «Productos» del cajero con lo que el jefe le permite). La caja queda en espera. */
+    private void irAlPanel() {
+        try {
+            if (!com.pos.modulos.administrador.Seccion.hayPanelParaLaSesion()) {
+                error("El jefe no te ha dado permisos de productos, inventario ni proveedores.");
+                return;
+            }
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // detalle técnico a la consola; la venta sigue en pantalla
+            error("No se pudieron revisar tus permisos. Intenta de nuevo; si sigue, reinicia la aplicación.");
+            return;
+        }
+        com.pos.app.Navegador.irAlPanel();
     }
 
     private void error(String texto) {
@@ -438,15 +776,27 @@ public class CajaController {
         } catch (com.pos.core.service.VentaService.TomaPerdidaException e) {
             return true; // la venta ya está guardada (otra ventana la tiene o la regresó a pausa)
         } catch (ValidacionException e) {
-            error("No se pudo pausar la venta antes de salir: " + e.getMessage()
-                    + " Cóbrala, páusala o cancélala y vuelve a cerrar sesión.");
-            refrescar();
+            try {
+                refrescar();
+            } catch (RuntimeException fallo) {
+                fallo.printStackTrace(); // el aviso importa más que tener la lista al día
+            }
+            avisarAlSalir("No se pudo pausar la venta antes de salir: " + e.getMessage()
+                    + " Cóbrala, páusala o cancélala y vuelve a intentar salir.");
             return false;
         } catch (RuntimeException e) {
             e.printStackTrace(); // detalle técnico a la consola; al cajero, qué hacer
-            error("No se pudo guardar la venta antes de salir. Intenta cerrar sesión otra vez; "
+            avisarAlSalir("No se pudo guardar la venta antes de salir. Vuelve a intentar salir; "
                     + "si sigue fallando, cobra o cancela la venta.");
             return false;
         }
+    }
+
+    /**
+     * El aviso de que no se pudo salir va donde el cajero está mirando: en el diálogo de arriba si hay uno abierto
+     * (p. ej. cerró la ventana con el cobro a medias; lo capturado se conserva), si no, en la caja.
+     */
+    private void avisarAlSalir(String texto) {
+        Dialogo.activo(capas).ifPresentOrElse(d -> d.mostrarError(texto), () -> error(texto));
     }
 }

@@ -67,6 +67,32 @@ public class TiendaService {
     }
 
     /**
+     * ¿Inicio debe avisar que, con la 1.0.1, los cajeros recibieron los permisos por omisión? Solo en una tienda que
+     * actualizó con cajeros registrados, hasta que el jefe lo revise.
+     */
+    public boolean hayQueRevisarPermisos() {
+        return bd.enLectura(c -> {
+            permisos.exigirJefe();
+            return tienda.revisarPermisos();
+        });
+    }
+
+    /** El jefe ya vio el aviso de permisos (fue a revisarlos o dijo «Entendido»). */
+    public void permisosRevisados() {
+        bd.enTransaccion(c -> {
+            permisos.exigirJefe();
+            tienda.permisosRevisados();
+            return null;
+        });
+    }
+
+    /** ¿El jefe ya confirmó el horario? Mientras no, Caja no vende alcohol. */
+    public boolean horarioAlcoholConfirmado() {
+        permisos.exigirJefe();
+        return alcohol.horarioConfirmado();
+    }
+
+    /**
      * Horario permitido para vender alcohol. Si {@code fin} es antes que {@code inicio}, cruza la
      * medianoche (p. ej. 18:00 a 02:00).
      *
@@ -75,25 +101,18 @@ public class TiendaService {
      * @throws HorarioDesactualizadoException si el horario vigente ya no es {@code visto}
      */
     public Horario guardarHorarioAlcohol(Horario visto, LocalTime inicio, LocalTime fin) {
-        if (inicio == null || fin == null) {
-            throw new ValidacionException("Escribe la hora de inicio y la de fin, por ejemplo 10:00 y 22:00.");
-        }
         // Se compara con la misma precisión que se guarda (minutos): 10:00:10 y 10:00:50 son la misma hora
-        Horario nuevo = new Horario(inicio.truncatedTo(java.time.temporal.ChronoUnit.MINUTES),
-                fin.truncatedTo(java.time.temporal.ChronoUnit.MINUTES));
-        if (nuevo.inicio().equals(nuevo.fin())) {
-            // Para Caja, inicio igual a fin significa "sin venta": se evita por error; un día sin venta es ley seca
-            throw new ValidacionException("La hora de inicio y la de fin son iguales: así no se vendería alcohol "
-                    + "en todo el día. Para un día sin venta, agrega un día de ley seca.");
-        }
+        Horario nuevo = ReglaAlcoholService.validarHorario(inicio, fin);
         return bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             Horario antes = alcohol.horario();
             if (!antes.equals(visto)) {
                 throw new HorarioDesactualizadoException(antes);
             }
-            alcohol.guardarHorario(nuevo);
-            bitacora.registrar(jefe.id(), Evento.CAMBIO_CONFIGURACION, "Horario de alcohol: "
+            boolean confirmaba = !alcohol.horarioConfirmado();
+            alcohol.guardarHorario(nuevo); // guardar también lo confirma
+            bitacora.registrar(jefe.id(), Evento.CAMBIO_CONFIGURACION, (confirmaba
+                    ? "Horario de alcohol confirmado: " : "Horario de alcohol: ")
                     + ReglaAlcoholService.descripcion(antes) + " → " + ReglaAlcoholService.descripcion(nuevo));
             return nuevo;
         });

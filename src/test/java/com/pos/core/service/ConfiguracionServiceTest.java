@@ -29,7 +29,8 @@ class ConfiguracionServiceTest {
     @BeforeEach
     void preparar() {
         datos = new BaseDatosPrueba(carpeta);
-        config = new ConfiguracionService(datos.bd, datos.tienda, datos.usuarios, datos.usuarioService, datos.bitacora);
+        config = new ConfiguracionService(datos.bd, datos.tienda, datos.usuarios, datos.usuarioService, datos.bitacora,
+                new com.pos.core.dao.ReglaAlcoholDAOSQLite(datos.bd));
     }
 
     @Test
@@ -40,7 +41,7 @@ class ConfiguracionServiceTest {
 
     @Test
     void guardaTiendaJefeYCajeros() {
-        config.completar(new DatosConfiguracionInicial("OKZO Centro", "Don Beto", "tortillas2026", "tortillas2026",
+        config.completar(com.pos.ConfiguracionPrueba.datos("OKZO Centro", "Don Beto", "tortillas2026", "tortillas2026",
                 List.of(new CajeroNuevo("Ana López", "4821"), new CajeroNuevo("Luis", "1357"))));
 
         assertFalse(config.requiereConfiguracionInicial());
@@ -49,9 +50,9 @@ class ConfiguracionServiceTest {
         assertEquals(List.of("Ana López", "Luis", "Don Beto"), activos.stream().map(Usuario::nombre).toList());
         assertEquals(Rol.ADMINISTRADOR, activos.get(2).rol());
 
-        // Bitácora: configuración + jefe + 2 cajeros, sin credenciales
+        // Bitácora: configuración + horario de alcohol + jefe + 2 cajeros, sin credenciales
         List<BitacoraDAO.Registro> registros = datos.bitacora.ultimos(10);
-        assertEquals(4, registros.size());
+        assertEquals(5, registros.size());
         assertTrue(registros.stream().anyMatch(r -> r.evento() == Evento.CONFIGURACION_INICIAL));
         assertTrue(registros.stream().noneMatch(r -> r.detalle().contains("4821") || r.detalle().contains("tortillas")));
         // Ocurrieron sin sesión: el actor se lee como nulo (no como el usuario 0)
@@ -59,18 +60,33 @@ class ConfiguracionServiceTest {
     }
 
     @Test
+    void laConfiguracionInicialGuardaYConfirmaElHorarioDeAlcohol() {
+        datos.bd.usar(c -> c.createStatement().executeUpdate("UPDATE regla_alcohol SET confirmada = 0")); // tienda nueva
+        var alcohol = new com.pos.core.dao.ReglaAlcoholDAOSQLite(datos.bd);
+        assertThrows(ValidacionException.class, () -> config.completar(com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto",
+                "tortillas2026", "tortillas2026", List.of(),
+                new com.pos.core.dao.ReglaAlcoholDAO.Horario(java.time.LocalTime.of(9, 0), java.time.LocalTime.of(9, 0)))));
+        assertTrue(config.requiereConfiguracionInicial(), "Con el horario inválido no se guardó nada");
+        assertFalse(alcohol.horarioConfirmado());
+        config.completar(com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto", "tortillas2026", "tortillas2026", List.of(),
+                new com.pos.core.dao.ReglaAlcoholDAO.Horario(java.time.LocalTime.of(11, 0), java.time.LocalTime.of(21, 0))));
+        assertTrue(alcohol.horarioConfirmado());
+        assertEquals(java.time.LocalTime.of(21, 0), alcohol.horario().fin());
+    }
+
+    @Test
     void unaTiendaConfiguradaSinJefesActivosNoVuelveALaConfiguracionInicial() {
-        config.completar(new DatosConfiguracionInicial("OKZO", "Don Beto", "tortillas2026", "tortillas2026", List.of()));
+        config.completar(com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto", "tortillas2026", "tortillas2026", List.of()));
         datos.bd.usar(c -> c.createStatement().executeUpdate("UPDATE usuarios SET activo = 0"));
         assertFalse(config.requiereConfiguracionInicial());
-        assertThrows(ValidacionException.class, () -> config.completar(new DatosConfiguracionInicial(
+        assertThrows(ValidacionException.class, () -> config.completar(com.pos.ConfiguracionPrueba.datos(
                 "Otra tienda", "Intruso", "tortillas2026", "tortillas2026", List.of())));
         assertEquals("OKZO", config.nombreTienda());
     }
 
     @Test
     void pinNoNumericoSeRechaza() {
-        assertThrows(ValidacionException.class, () -> config.completar(new DatosConfiguracionInicial("OKZO",
+        assertThrows(ValidacionException.class, () -> config.completar(com.pos.ConfiguracionPrueba.datos("OKZO",
                 "Don Beto", "tortillas2026", "tortillas2026", List.of(new CajeroNuevo("Ana", "12a4")))));
         assertTrue(config.requiereConfiguracionInicial());
     }
@@ -78,7 +94,7 @@ class ConfiguracionServiceTest {
     @Test
     void siUnDatoFallaNoSeGuardaNada() {
         // El segundo cajero tiene un PIN inválido: la transacción debe revertir al jefe y a Ana
-        DatosConfiguracionInicial malos = new DatosConfiguracionInicial("OKZO", "Don Beto", "tortillas2026",
+        DatosConfiguracionInicial malos = com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto", "tortillas2026",
                 "tortillas2026", List.of(new CajeroNuevo("Ana", "4821"), new CajeroNuevo("Luis", "12")));
 
         assertThrows(ValidacionException.class, () -> config.completar(malos));
@@ -88,7 +104,7 @@ class ConfiguracionServiceTest {
 
     @Test
     void rechazaNombresRepetidos() {
-        DatosConfiguracionInicial repetidos = new DatosConfiguracionInicial("OKZO", "Don Beto", "tortillas2026",
+        DatosConfiguracionInicial repetidos = com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto", "tortillas2026",
                 "tortillas2026", List.of(new CajeroNuevo("Ana", "4821"), new CajeroNuevo(" ana ", "1357")));
         assertThrows(ValidacionException.class, () -> config.completar(repetidos));
     }
@@ -96,14 +112,14 @@ class ConfiguracionServiceTest {
     @Test
     void contrasenaCortaOSinCoincidirSeRechaza() {
         assertThrows(ValidacionException.class, () -> config.completar(
-                new DatosConfiguracionInicial("OKZO", "Don Beto", "corta", "corta", List.of())));
+                com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto", "corta", "corta", List.of())));
         assertThrows(ValidacionException.class, () -> config.completar(
-                new DatosConfiguracionInicial("OKZO", "Don Beto", "tortillas2026", "tortillas2025", List.of())));
+                com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto", "tortillas2026", "tortillas2025", List.of())));
     }
 
     @Test
     void noSePuedeConfigurarDosVeces() {
-        DatosConfiguracionInicial ok = new DatosConfiguracionInicial("OKZO", "Don Beto", "tortillas2026",
+        DatosConfiguracionInicial ok = com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto", "tortillas2026",
                 "tortillas2026", List.of());
         config.completar(ok);
         assertThrows(ValidacionException.class, () -> config.completar(ok));

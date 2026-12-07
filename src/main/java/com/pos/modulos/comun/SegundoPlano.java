@@ -38,19 +38,24 @@ public final class SegundoPlano {
             alTerminar.accept(resultado);
             return;
         }
-        Thread hilo = new Thread(() -> {
-            try {
-                T resultado = trabajo.get();
-                Platform.runLater(() -> alTerminar.accept(resultado));
-            } catch (RuntimeException e) {
-                Platform.runLater(() -> alFallar.accept(e));
-            } catch (Throwable grave) {
-                // Sin memoria u otro error grave: la pantalla no se queda "ocupada" para siempre
-                RuntimeException envuelto = new RuntimeException(grave);
-                Platform.runLater(() -> alFallar.accept(envuelto));
-            }
-        }, "okzo-segundo-plano");
-        hilo.setDaemon(true);
-        hilo.start();
+        try {
+            Thread hilo = new Thread(() -> {
+                try {
+                    T resultado = trabajo.get();
+                    Platform.runLater(() -> alTerminar.accept(resultado));
+                } catch (RuntimeException e) {
+                    Platform.runLater(() -> alFallar.accept(e));
+                } catch (Throwable grave) {
+                    // Sin memoria u otro error grave: la pantalla no se queda "ocupada" para siempre
+                    RuntimeException envuelto = new RuntimeException(grave);
+                    Platform.runLater(() -> alFallar.accept(envuelto));
+                }
+            }, "okzo-segundo-plano");
+            hilo.setDaemon(true);
+            hilo.start();
+        } catch (Throwable noArranco) {
+            // Sin hilo no hay trabajo: se avisa en el acto, para que la pantalla no se quede «ocupada» para siempre
+            alFallar.accept(noArranco instanceof RuntimeException r ? r : new RuntimeException(noArranco));
+        }
     }
 }

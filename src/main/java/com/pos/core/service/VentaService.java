@@ -23,6 +23,7 @@ import com.pos.core.util.Dinero;
 import com.pos.core.util.Fechas;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -173,15 +174,32 @@ public class VentaService {
         return ventas.pausadas(turnos.exigirAbierto().id());
     }
 
+    /** Un producto del ticket reanudado cuyo precio del catálogo cambió desde que se agregó. */
+    public record CambioPrecio(String nombre, long antesCentavos, long ahoraCentavos, boolean granel) {
+    }
+
+    /**
+     * Lo que cambió en el catálogo mientras la venta estuvo en pausa. El precio sigue congelado al agregar (el ticket
+     * conserva el de entonces); esto solo lo avisa. Los renglones no disponibles (producto borrado, desactivado o con
+     * otra unidad) no se pueden cobrar.
+     *
+     * @param preciosCambiados productos activos cuyo precio de catálogo ya es otro
+     * @param noDisponibles    posiciones en el ticket de los renglones que ya no se pueden cobrar (de menor a mayor)
+     */
+    public record Reanudacion(List<CambioPrecio> preciosCambiados, List<Integer> noDisponibles) {
+    }
+
     /**
      * Reanuda una venta pausada (F7). La venta no se borra: pasa a REANUDADA y se resuelve al
      * cobrarla, pausarla otra vez o cancelarla; si la app se cierra antes, no se pierde.
+     *
+     * @return qué cambió en el catálogo desde la pausa (leído en la misma transacción)
      */
-    public void reanudar(Ticket ticket, long ventaId) {
+    public Reanudacion reanudar(Ticket ticket, long ventaId) {
         if (!ticket.vacio()) {
             throw new ValidacionException("Pausa la venta actual antes de reanudar otra.");
         }
-        record Tomada(VentaPausada venta, long turnoId) {
+        record Tomada(VentaPausada venta, long turnoId, Reanudacion revision) {
         }
         String toma = UUID.randomUUID().toString();
         Tomada tomada = bd.enTransaccion(c -> {
@@ -192,9 +210,69 @@ public class VentaService {
             if (!ventas.marcarReanudada(ventaId, toma)) {
                 throw new ValidacionException("Esa venta ya no está en pausa.");
             }
-            return new Tomada(v, turno.id());
+            return new Tomada(v, turno.id(), revisarCatalogo(v.renglones()));
         });
         ticket.cargar(tomada.venta().renglones(), tomada.turnoId(), ventaId, toma, tomada.venta().nota());
+        return tomada.revision();
+    }
+
+    /**
+     * Revisa el ticket en pantalla contra el catálogo vigente antes de abrir el cobro: así Caja ofrece quitar lo que ya
+     * no se vende en lugar de dejar capturar pagos que {@link #cobrar} rechazaría. No guarda nada.
+     */
+    public Reanudacion revisarCatalogo(Ticket ticket) {
+        permisos.exigirUsuario();
+        List<Renglon> renglones = List.copyOf(ticket.renglones());
+        // Una sola conexión y una foto coherente del catálogo para todos los renglones
+        return bd.enLectura(c -> revisarCatalogo(renglones));
+    }
+
+    /**
+     * Quita varios renglones con una sola confirmación (los que ya no se venden): todas las bajas se registran en la
+     * bitácora en una sola transacción y el ticket cambia solo si se guardó, así nunca queda a medias.
+     *
+     * @param indices posiciones en el ticket (en cualquier orden)
+     */
+    public void quitarVarios(Ticket ticket, List<Integer> indices) {
+        Usuario usuario = permisos.exigirUsuario();
+        verificarToma(ticket);
+        List<Integer> orden = indices.stream().distinct().sorted().toList();
+        if (orden.isEmpty()) {
+            return;
+        }
+        List<Renglon> quitados = orden.stream().map(ticket::renglon).toList(); // valida cada posición
+        if (ticket.ventaReanudadaId() != null && orden.size() >= ticket.renglones().size()) {
+            throw new ValidacionException("Son todos los productos de esta venta: para descartarla usa Cancelar (F8).");
+        }
+        conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
+            exigirTomaVigente(ticket);
+            for (Renglon r : quitados) {
+                bitacora.registrar(usuario.id(), Evento.LINEA_QUITADA, r.nombre() + " ("
+                        + r.unidad().formato(r.cantidad()) + ", " + Dinero.formato(r.importeCentavos()) + ")");
+            }
+            return null;
+        }));
+        // De la última posición a la primera: quitar una no mueve las que faltan
+        for (int k = orden.size() - 1; k >= 0; k--) {
+            ticket.quitar(orden.get(k));
+        }
+    }
+
+    /** Compara cada renglón con el producto vigente (las mismas condiciones que exige {@link #cobrar}). */
+    private Reanudacion revisarCatalogo(List<Renglon> renglones) {
+        List<CambioPrecio> cambios = new ArrayList<>();
+        List<Integer> noDisponibles = new ArrayList<>();
+        for (int i = 0; i < renglones.size(); i++) {
+            Renglon r = renglones.get(i);
+            Producto vigente = productos.buscarPorId(r.productoId()).orElse(null);
+            if (vigente == null || !vigente.aLaVenta() || vigente.unidad() != r.unidad()) {
+                noDisponibles.add(i);
+            } else if (vigente.precioCentavos() != r.precioUnitarioCentavos()) {
+                cambios.add(new CambioPrecio(r.nombre(), r.precioUnitarioCentavos(), vigente.precioCentavos(),
+                        r.unidad() == Unidad.KG));
+            }
+        }
+        return new Reanudacion(List.copyOf(cambios), List.copyOf(noDisponibles));
     }
 
     /**
@@ -238,11 +316,12 @@ public class VentaService {
         conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
             Usuario usuario = permisos.exigirUsuario();
             exigirTomaVigente(ticket);
-            permisos.exigirJefeActivo(autorizacion.jefe().id());
+            permisos.exigirJefeActivo(autorizacion);
             resolverReanudada(ticket); // antes de gastar la autorización: si la toma se perdió, no se gasta
             Usuario jefe = autorizacion.consumir(Operacion.CANCELAR_VENTA, reloj.instant());
             bitacora.registrar(usuario.id(), jefe.id(), Evento.VENTA_CANCELADA, "Venta en curso de "
-                    + Dinero.formato(ticket.totalCentavos()) + " (" + ticket.renglones().size() + " renglones)");
+                    + Dinero.formato(ticket.totalCentavos()) + " (" + ticket.renglones().size() + " renglones)"
+                    + autorizacion.notaBitacora());
             return null;
         }));
         ticket.limpiar();
@@ -255,11 +334,11 @@ public class VentaService {
             Turno turno = turnos.exigirAbierto();
             VentaPausada v = ventas.pausada(ventaId, turno.id())
                     .orElseThrow(() -> new ValidacionException("Esa venta ya no está en pausa."));
-            permisos.exigirJefeActivo(autorizacion.jefe().id());
+            permisos.exigirJefeActivo(autorizacion);
             Usuario jefe = autorizacion.consumir(Operacion.CANCELAR_PAUSADA, reloj.instant());
             ventas.eliminarPausada(ventaId);
             bitacora.registrar(usuario.id(), jefe.id(), Evento.VENTA_CANCELADA, "Venta en pausa de "
-                    + Dinero.formato(v.totalCentavos()) + " («" + v.nota() + "»)");
+                    + Dinero.formato(v.totalCentavos()) + " («" + v.nota() + "»)" + autorizacion.notaBitacora());
             return null;
         });
     }
@@ -296,7 +375,7 @@ public class VentaService {
             for (Renglon r : renglones) {
                 Producto vigente = productos.buscarPorId(r.productoId())
                         .orElseThrow(() -> new ValidacionException(r.nombre() + " ya no existe: quítalo del ticket."));
-                if (!vigente.activo()) {
+                if (!vigente.aLaVenta()) {
                     throw new ValidacionException(r.nombre() + " ya no está a la venta: quítalo del ticket.");
                 }
                 // Si el jefe le cambió la unidad, la cantidad del renglón se descontaría en otra unidad
@@ -420,9 +499,18 @@ public class VentaService {
 
     /** Producto vigente y activo del catálogo. */
     private Producto productoALaVenta(long productoId, String nombre) {
-        return productos.buscarPorId(productoId)
+        Producto p = productos.buscarPorId(productoId)
                 .filter(Producto::activo)
                 .orElseThrow(() -> new ValidacionException(nombre + " ya no está a la venta."));
+        if (p.porAprobar()) {
+            throw new ValidacionException(pendienteDeAprobacion(p.nombre()));
+        }
+        return p;
+    }
+
+    /** El aviso de Caja para un producto que dio de alta un cajero y el jefe aún no aprueba (G3c). */
+    static String pendienteDeAprobacion(String nombre) {
+        return "«" + nombre + "» está pendiente de aprobación del jefe: todavía no se puede vender.";
     }
 
     /** Liga un ticket nuevo al turno abierto; un ticket de otro turno ya no es válido. */

@@ -9,7 +9,7 @@
 #   - OKZO-<version>-windows-instalador.exe   instalador (menú Inicio y acceso directo)
 #   - OKZO-<version>-windows-portable.zip     portable: descomprimir y abrir OKZO\OKZO.exe
 #
-# Los datos NO van en el paquete: cada equipo crea su base vacía en %USERPROFILE%\.okzo\okzo.db
+# Los datos NO van en el paquete: cada equipo crea su base vacía en %USERPROFILE%\.okzo\datos\okzo.db
 # la primera vez que abre OKZO (configuración inicial: se crea al jefe).
 # ============================================================
 param([string]$Version = "")

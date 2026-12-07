@@ -29,6 +29,9 @@ public abstract class VistaSeccion extends VBox {
 
     protected final PanelJefe panel;
     private final Label mensaje = new Label();
+    /** ¿Es el jefe? Un cajero ve la sección con lo que el jefe le permite (el panel se arma de nuevo cada vez). */
+    protected final boolean jefe = com.pos.core.session.Sesion.usuario().esJefe();
+    private final java.util.Set<com.pos.core.model.Permiso> permisos = com.pos.app.Contenedor.permisos().deLaSesion();
 
     protected VistaSeccion(PanelJefe panel, Seccion seccion) {
         this.panel = panel;
@@ -55,8 +58,32 @@ public abstract class VistaSeccion extends VBox {
         });
     }
 
+    /** ¿Puede hacer eso quien mira? (La pantalla solo lo ofrece; el servicio lo vuelve a exigir.) */
+    protected boolean puede(com.pos.core.model.Permiso permiso) {
+        return jefe || permisos.contains(permiso);
+    }
+
+    /** El jefe y quien puede cambiar precios y costos ven los costos. */
+    protected boolean veCostos() {
+        return puede(com.pos.core.model.Permiso.PRECIOS_Y_COSTOS);
+    }
+
+    /** Muestra u oculta un control sin dejar su hueco. */
+    protected static void mostrarSi(Node nodo, boolean visible) {
+        nodo.setVisible(visible);
+        nodo.setManaged(visible);
+    }
+
     /** Se llama cada vez que la sección se muestra: vuelve a leer los datos. */
     public abstract void alMostrar();
+
+    /**
+     * El jefe vuelve de la caja a esta sección, que siguió en pantalla tal como la dejó. Por omisión se vuelve a
+     * leer todo; una sección con campos que el jefe edita a mano lo cambia para no pisar lo que escribió.
+     */
+    public void alVolver() {
+        alMostrar();
+    }
 
     /** Control que recibe el foco al mostrar la sección. */
     public abstract Node enfoqueInicial();
@@ -136,7 +163,7 @@ public abstract class VistaSeccion extends VBox {
      * Todo resultado pasa por la misma cola: si la sección se ve y no hay nada pendiente, se muestra en el acto; si
      * no, se encola y se muestra el lote completo (nunca uno nuevo tapa a uno pendiente ni al revés).
      */
-    private void resultado(String texto, boolean esError) {
+    protected void resultado(String texto, boolean esError) {
         if (getScene() != null && pendientes.isEmpty()) {
             if (esError) {
                 error(texto);

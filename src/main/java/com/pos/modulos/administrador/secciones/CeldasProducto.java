@@ -9,13 +9,13 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.layout.HBox;
 
-/** Columnas de producto con sus marcas: "Alcohol" (acento), "Desactivado" y "Bajo" (aviso). */
+/** Columnas de producto con sus marcas: "Alcohol" (acento), "Por aprobar" y "Bajo" (aviso) y "Desactivado". */
 final class CeldasProducto {
 
     private CeldasProducto() {
     }
 
-    /** Nombre con las marcas "Alcohol" y "Desactivado". */
+    /** Nombre con las marcas "Alcohol", "Por aprobar" y "Desactivado". */
     static TableColumn<Producto, Producto> nombre() {
         TableColumn<Producto, Producto> c = new TableColumn<>("Producto");
         c.setCellValueFactory(d -> new SimpleObjectProperty<>(d.getValue()));
@@ -35,6 +35,9 @@ final class CeldasProducto {
                 if (p.esAlcohol()) {
                     caja.getChildren().add(marca("Alcohol", "etiqueta-alcohol"));
                 }
+                if (p.porAprobar()) {
+                    caja.getChildren().add(marca("Por aprobar", "etiqueta-stock-bajo"));
+                }
                 if (!p.activo()) {
                     caja.getChildren().add(marca("Desactivado", "etiqueta-inactivo"));
                 }
@@ -45,7 +48,7 @@ final class CeldasProducto {
         return c;
     }
 
-    /** Existencia alineada a la derecha, con la marca "Negativo" o "Bajo" si hay que resurtir. */
+    /** Existencia alineada a la derecha, con la marca "Negativo", "Agotado" o "Bajo" si hay que resurtir. */
     static TableColumn<Producto, Producto> existencia() {
         TableColumn<Producto, Producto> c = new TableColumn<>("Existencia");
         c.setCellValueFactory(d -> new SimpleObjectProperty<>(d.getValue()));
@@ -64,7 +67,7 @@ final class CeldasProducto {
                 caja.getStyleClass().add("fila");
                 caja.setAlignment(Pos.CENTER_RIGHT);
                 if (p.requiereResurtir()) {
-                    caja.getChildren().add(marca(p.existencia() < 0 ? "Negativo" : "Bajo", "etiqueta-stock-bajo"));
+                    caja.getChildren().add(marca(p.marcaResurtir(), "etiqueta-stock-bajo"));
                 }
                 caja.getChildren().add(new Label(p.unidad().formato(p.existencia())));
                 setGraphic(caja);

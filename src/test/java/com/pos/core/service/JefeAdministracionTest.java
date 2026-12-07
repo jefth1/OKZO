@@ -232,6 +232,32 @@ class JefeAdministracionTest {
     }
 
     @Test
+    void sinConfirmarElHorarioCajaVendeTodoMenosAlcoholHastaQueElJefeLoGuarda() {
+        // Como una tienda que actualizó desde la 1.0.0
+        caja.datos.bd.usar(c -> c.createStatement().executeUpdate("UPDATE regla_alcohol SET confirmada = 0"));
+        assertFalse(caja.tienda.horarioAlcoholConfirmado());
+        Sesion.iniciar(caja.ana, null);
+        com.pos.core.service.Ticket ticket = new com.pos.core.service.Ticket();
+        caja.turnos.abrir(50_000);
+        caja.ventas.agregar(ticket, caja.leche, com.pos.core.model.Unidad.MIL); // a mediodía, dentro del horario
+        ValidacionException e = assertThrows(ValidacionException.class,
+                () -> caja.ventas.agregar(ticket, caja.cerveza, com.pos.core.model.Unidad.MIL));
+        assertTrue(e.getMessage().contains("falta que el jefe confirme el horario de alcohol"), e.getMessage());
+        Sesion.cerrar();
+        // El jefe guarda el mismo horario: eso lo confirma, y queda en la bitácora
+        Sesion.iniciar(caja.jefe, null);
+        Horario visto = caja.tienda.horarioAlcohol();
+        caja.tienda.guardarHorarioAlcohol(visto, visto.inicio(), visto.fin());
+        assertTrue(caja.tienda.horarioAlcoholConfirmado());
+        assertTrue(caja.datos.bitacora.ultimos(5).stream()
+                .anyMatch(r -> r.detalle().startsWith("Horario de alcohol confirmado")));
+        Sesion.cerrar();
+        Sesion.iniciar(caja.ana, null);
+        caja.ventas.agregar(ticket, caja.cerveza, com.pos.core.model.Unidad.MIL);
+        assertEquals(2, ticket.renglones().size());
+    }
+
+    @Test
     void guardarElHorarioDesdeUnaPantallaViejaNoPisaElCambioDeOtroJefe() {
         Horario visto = caja.tienda.horarioAlcohol(); // 10:00–22:00
         caja.tienda.guardarHorarioAlcohol(visto, LocalTime.of(10, 0), LocalTime.of(20, 0)); // otro jefe adelanta el cierre
@@ -286,6 +312,113 @@ class JefeAdministracionTest {
         regla.validar(true, "Cerveza", LocalDateTime.of(2026, 12, 6, 12, 0));
         ValidacionException yaNo = assertThrows(ValidacionException.class, () -> caja.tienda.quitarLeySeca(ultimo), "Ya no estaba");
         assertTrue(yaNo.getMessage().contains("ya lo quitó"), yaNo.getMessage());
+    }
+
+    @Test
+    void cambiarElPinCierraLaSesionAbiertaDelCajero() {
+        Usuario anaUsuario = caja.datos.usuarios.buscarPorId(caja.ana.id()).orElseThrow();
+        int versionAlEntrar = caja.datos.usuarios.versionSesion(caja.ana.id());
+        usuarios().cambiarPin(caja.ana.id(), "1357");
+        Sesion.iniciar(anaUsuario, null, versionAlEntrar);
+        ValidacionException e = assertThrows(ValidacionException.class, () -> caja.abrirCaja(50_000));
+        assertTrue(e.getMessage().contains("Vuelve a iniciar sesión"), e.getMessage());
+        // Con el PIN nuevo entra y trabaja
+        AuthService.Acceso acceso = caja.auth.entrar(caja.ana.id(), "1357");
+        Sesion.iniciar(acceso.usuario(), null, acceso.versionSesion());
+        caja.abrirCaja(50_000);
+    }
+
+    @Test
+    void cambiarSuPropiaContrasenaCierraLaSesionDelJefe() {
+        int versionAlEntrar = caja.datos.usuarios.versionSesion(caja.jefe.id());
+        Sesion.iniciar(caja.jefe, null, versionAlEntrar);
+        usuarios().cambiarContrasena(caja.jefe.id(), "jamaica2027", "jamaica2027");
+        assertThrows(ValidacionException.class, () -> usuarios().listarTodos(), "Su sesión ya no vale");
+        AuthService.Acceso acceso = caja.auth.entrar(caja.jefe.id(), "jamaica2027");
+        Sesion.iniciar(acceso.usuario(), null, acceso.versionSesion());
+        assertFalse(usuarios().listarTodos().isEmpty());
+    }
+
+    @Test
+    void unCambioDeContrasenaEsperaALaPublicacionEnCursoYDespuesYaNoSePublica() throws Exception {
+        java.time.Duration plazo = Permisos.esperaRevocacion;
+        Permisos.esperaRevocacion = java.time.Duration.ofSeconds(30); // la espera de la prueba nunca vence antes
+        try {
+            esperaYDespuesYaNoSePublica();
+        } finally {
+            Permisos.esperaRevocacion = plazo;
+        }
+    }
+
+    private void esperaYDespuesYaNoSePublica() throws Exception {
+        int version = caja.datos.usuarios.versionSesion(caja.jefe.id());
+        Sesion.iniciar(caja.jefe, null, version);
+        java.util.concurrent.atomic.AtomicReference<Throwable> error = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread revocacion = new Thread(() -> {
+            try {
+                usuarios().cambiarContrasena(caja.jefe.id(), "jamaica2027", "jamaica2027");
+            } catch (Throwable t) {
+                error.set(t);
+            }
+        });
+        boolean publicado = caja.datos.permisos.siElJefeSigueVigente(() -> {
+            // Mientras se publica, la revocación no se confirma: queda formada esperando el candado
+            revocacion.start();
+            esperarHasta(() -> Permisos.esperandoCandado(revocacion), "La revocación llega al candado y espera");
+            assertEquals(version, caja.datos.usuarios.versionSesion(caja.jefe.id()), "Aún no se confirmó");
+        });
+        assertTrue(publicado);
+        revocacion.join(10_000);
+        assertFalse(revocacion.isAlive());
+        assertEquals(null, error.get());
+        // Confirmada la revocación, la siguiente publicación de esa sesión ya no pasa
+        assertFalse(caja.datos.permisos.siElJefeSigueVigente(() -> {
+            throw new AssertionError("No debe publicarse");
+        }));
+    }
+
+    @Test
+    void siLaPublicacionNoTerminaATiempoElCambioDeAccesoSeRechazaSinCambiarNada() throws Exception {
+        java.time.Duration antes = Permisos.esperaRevocacion;
+        Permisos.esperaRevocacion = java.time.Duration.ofMillis(200);
+        try {
+            int version = caja.datos.usuarios.versionSesion(caja.ana.id());
+            boolean publicado = caja.datos.permisos.siElJefeSigueVigente(() -> {
+                // Desde otro hilo (como la interfaz) mientras esta publicación sigue en curso
+                java.util.concurrent.atomic.AtomicReference<Throwable> r = new java.util.concurrent.atomic.AtomicReference<>();
+                Thread t = new Thread(() -> {
+                    try {
+                        usuarios().cambiarPin(caja.ana.id(), "1357");
+                    } catch (Throwable e) {
+                        r.set(e);
+                    }
+                });
+                t.start();
+                try {
+                    t.join(5_000);
+                } catch (InterruptedException e) {
+                    throw new java.io.InterruptedIOException();
+                }
+                assertTrue(r.get() instanceof ValidacionException, String.valueOf(r.get()));
+                assertTrue(r.get().getMessage().contains("no se cambió nada"), r.get().getMessage());
+            });
+            assertTrue(publicado, "La publicación sí corrió (la sesión es de un jefe vigente)");
+            assertEquals(version, caja.datos.usuarios.versionSesion(caja.ana.id()), "No se cambió nada");
+            assertEquals(caja.ana.id(), caja.auth.autenticar(caja.ana.id(), "4821").id(), "El PIN sigue igual");
+        } finally {
+            Permisos.esperaRevocacion = antes;
+        }
+    }
+
+    /** Espera (hasta 5 s) a que se cumpla la condición. */
+    static void esperarHasta(java.util.function.BooleanSupplier condicion, String que) {
+        long limite = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while (!condicion.getAsBoolean()) {
+            if (System.nanoTime() > limite) {
+                throw new AssertionError("No pasó a tiempo: " + que);
+            }
+            Thread.onSpinWait();
+        }
     }
 
     @Test

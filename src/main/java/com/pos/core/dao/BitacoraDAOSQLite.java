@@ -52,6 +52,46 @@ public class BitacoraDAOSQLite implements BitacoraDAO {
     }
 
     @Override
+    public java.util.Optional<Registro> ultimo(Evento evento) {
+        return bd.usar(c -> {
+            String sql = "SELECT id, fecha, usuario_id, autorizo_id, evento, detalle FROM bitacora WHERE evento = ? "
+                    + "ORDER BY id DESC LIMIT 1";
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setString(1, evento.name());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        return java.util.Optional.empty();
+                    }
+                    return java.util.Optional.of(new Registro(rs.getLong("id"), rs.getString("fecha"),
+                            enteroONulo(rs, "usuario_id"), enteroONulo(rs, "autorizo_id"), evento,
+                            rs.getString("detalle")));
+                }
+            }
+        });
+    }
+
+    @Override
+    public List<Registro> desde(Evento evento, long despuesDe) {
+        return bd.usar(c -> {
+            String sql = "SELECT id, fecha, usuario_id, autorizo_id, evento, detalle FROM bitacora WHERE evento = ? "
+                    + "AND id > ? ORDER BY id";
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setString(1, evento.name());
+                ps.setLong(2, despuesDe);
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<Registro> lista = new ArrayList<>();
+                    while (rs.next()) {
+                        lista.add(new Registro(rs.getLong("id"), rs.getString("fecha"),
+                                enteroONulo(rs, "usuario_id"), enteroONulo(rs, "autorizo_id"), evento,
+                                rs.getString("detalle")));
+                    }
+                    return lista;
+                }
+            }
+        });
+    }
+
+    @Override
     public List<Registro> ultimos(int limite) {
         return bd.usar(c -> {
             String sql = "SELECT id, fecha, usuario_id, autorizo_id, evento, detalle FROM bitacora ORDER BY id DESC LIMIT ?";

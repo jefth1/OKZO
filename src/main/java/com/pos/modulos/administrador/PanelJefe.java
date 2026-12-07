@@ -12,6 +12,12 @@ public interface PanelJefe {
     /** Cambia a otra sección. */
     void irA(Seccion seccion);
 
+    /**
+     * Cambia a otra sección, preparándola antes de mostrarla (p. ej. Productos con «Solo por aprobar» desde Inicio).
+     * Si la sección no se puede abrir, no pasa nada.
+     */
+    void irA(Seccion seccion, Consumer<com.pos.modulos.administrador.secciones.VistaSeccion> preparar);
+
     /** ¿El jefe navega con tarjetas? (Entonces cada sección trae su botón para volver a Inicio.) */
     boolean conTarjetas();
 }

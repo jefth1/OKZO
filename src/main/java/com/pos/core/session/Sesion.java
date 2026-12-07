@@ -22,6 +22,15 @@ public final class Sesion {
     private static volatile boolean aparienciaGuardada;
     /** Versión de sesión del usuario al entrar; si el jefe lo desactiva o reactiva, deja de coincidir. */
     private static volatile Integer versionSesion;
+    /** Usuario, id y versión de la misma sesión, publicados juntos (null = sin sesión). */
+    private static volatile Vigente vigente;
+
+    /**
+     * Usuario, identificador y versión de un mismo inicio de sesión, leídos de una vez: nunca mezclados con los de
+     * otra sesión ni a medias con un cierre que ocurre en otro hilo.
+     */
+    public record Vigente(Usuario usuario, String id, Integer version) {
+    }
 
     private Sesion() {
     }
@@ -44,9 +53,11 @@ public final class Sesion {
         id = UUID.randomUUID().toString();
         aparienciaGuardada = guardada != null;
         apariencia = guardada != null ? guardada : Apariencia.PREDETERMINADA;
+        vigente = new Vigente(usuario, id, version);
     }
 
     public static synchronized void cerrar() {
+        vigente = null; // primero: desde aquí nadie la ve abierta
         versionSesion = null;
         usuario = null;
         id = null;
@@ -77,6 +88,11 @@ public final class Sesion {
     /** Versión de sesión con la que se entró, o null si la sesión no la registró. */
     public static Integer versionSesion() {
         return versionSesion;
+    }
+
+    /** La sesión abierta (usuario, id y versión juntos), si hay una. Sin candado: es una sola lectura. */
+    public static java.util.Optional<Vigente> vigente() {
+        return java.util.Optional.ofNullable(vigente);
     }
 
     public static boolean activa() {

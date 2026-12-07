@@ -26,9 +26,14 @@ public class CatalogoService {
         if (limpio.isEmpty()) {
             throw new ValidacionException("Escanea o escribe un código.");
         }
-        return productos.buscarPorCodigo(limpio)
+        // Caja no usa el costo (la venta lo toma de la base al cobrar): no se le entrega a nadie desde aquí
+        Producto p = productos.buscarPorCodigo(limpio).map(Permisos::sinCosto)
                 .orElseThrow(() -> new ValidacionException(
                         "No encontramos el código «" + limpio + "». Búscalo por nombre con F2."));
+        if (p.porAprobar()) {
+            throw new ValidacionException(VentaService.pendienteDeAprobacion(p.nombre()));
+        }
+        return p;
     }
 
     /** Productos activos cuyo nombre o código contiene el texto (desde 2 letras). */
@@ -37,6 +42,7 @@ public class CatalogoService {
         if (limpio.length() < 2) {
             return List.of();
         }
-        return productos.buscarPorTexto(limpio, MAX_RESULTADOS);
+        // El DAO no ofrece lo que está por aprobar (Caja no lo puede vender)
+        return productos.buscarPorTexto(limpio, MAX_RESULTADOS).stream().map(Permisos::sinCosto).toList();
     }
 }

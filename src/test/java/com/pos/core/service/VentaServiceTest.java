@@ -246,6 +246,79 @@ class VentaServiceTest {
     }
 
     @Test
+    void unaAutorizacionDadaAntesDeCambiarLaContrasenaDelJefeYaNoVale() {
+        ventas.agregar(ticket, caja.leche, PIEZA);
+        Autorizacion vieja = caja.autorizar(Operacion.CANCELAR_VENTA);
+        // El jefe cambia su contraseña (sube su versión de acceso) antes de que se use la autorización
+        caja.datos.usuarios.cambiarSecreto(caja.jefe.id(), Secretos.hashear("jamaica2027"));
+        ValidacionException e = assertThrows(ValidacionException.class, () -> ventas.cancelar(ticket, vieja));
+        assertTrue(e.getMessage().contains("ya no es válida"), e.getMessage());
+        assertFalse(ticket.vacio());
+        ventas.cancelar(ticket, caja.auth.autorizarJefe("jamaica2027", Operacion.CANCELAR_VENTA));
+        assertTrue(ticket.vacio());
+    }
+
+    @Test
+    void unaAutorizacionDeUnJefeDesactivadoYReactivadoYaNoVale() {
+        ventas.agregar(ticket, caja.leche, PIEZA);
+        Autorizacion vieja = caja.autorizar(Operacion.CANCELAR_VENTA);
+        caja.datos.usuarios.cambiarActivo(caja.jefe.id(), false);
+        caja.datos.usuarios.cambiarActivo(caja.jefe.id(), true); // activo otra vez, pero con otra versión de acceso
+        assertThrows(ValidacionException.class, () -> ventas.cancelar(ticket, vieja));
+        assertFalse(ticket.vacio());
+    }
+
+    @Test
+    void elJefeVendeEnSuCajaYCancelaConfirmandoSinContrasena() {
+        Sesion.iniciar(caja.jefe, null, caja.datos.usuarios.versionSesion(caja.jefe.id()));
+        ventas.agregar(ticket, caja.leche, PIEZA);
+        Autorizacion propia = caja.auth.confirmarComoJefe(Operacion.CANCELAR_VENTA);
+        assertTrue(propia.propia());
+        assertEquals(caja.jefe.id(), propia.jefe().id());
+        ventas.cancelar(ticket, propia);
+        assertTrue(ticket.vacio());
+        var registro = caja.datos.bitacora.ultimos(1).get(0);
+        assertEquals(Evento.VENTA_CANCELADA, registro.evento());
+        assertEquals(caja.jefe.id(), registro.usuarioId(), "Quien cancela es el jefe");
+        assertEquals(caja.jefe.id(), registro.autorizoId());
+        assertTrue(registro.detalle().endsWith("confirmó el jefe en sesión"), registro.detalle());
+        // Su venta queda a su nombre
+        ventas.agregar(ticket, caja.leche, PIEZA);
+        VentaCobrada v = ventas.cobrar(ticket, List.of(efectivo(2950)));
+        assertEquals(Integer.valueOf(caja.jefe.id()), caja.datos.bd.<Integer>usar(c -> {
+            try (var ps = c.prepareStatement("SELECT usuario_id FROM ventas WHERE folio = ?")) {
+                ps.setLong(1, v.folio());
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        }));
+    }
+
+    @Test
+    void unaDevolucionNoSeConfirmaSinContrasenaNiSiendoJefe() {
+        Sesion.iniciar(caja.jefe, null);
+        assertThrows(IllegalArgumentException.class, () -> caja.auth.confirmarComoJefe(Operacion.DEVOLUCION));
+        assertFalse(Operacion.DEVOLUCION.confirmablePorElJefe());
+        assertTrue(Operacion.CANCELAR_VENTA.confirmablePorElJefe());
+        assertTrue(Operacion.CANCELAR_PAUSADA.confirmablePorElJefe());
+    }
+
+    @Test
+    void unCajeroNoPuedeConfirmarComoJefeNiUsarUnaConfirmacionAjena() {
+        // Ana (cajera) no puede emitirla
+        assertThrows(ValidacionException.class, () -> caja.auth.confirmarComoJefe(Operacion.CANCELAR_VENTA));
+        // La que emitió el jefe no sirve en otra sesión (ni siquiera la misma persona al volver a entrar)
+        Sesion.iniciar(caja.jefe, null);
+        Autorizacion propia = caja.auth.confirmarComoJefe(Operacion.CANCELAR_VENTA);
+        Sesion.iniciar(caja.ana, null);
+        ventas.agregar(ticket, caja.leche, PIEZA);
+        assertThrows(ValidacionException.class, () -> ventas.cancelar(ticket, propia));
+        assertFalse(ticket.vacio());
+    }
+
+    @Test
     void cancelarUnaVentaPausada() {
         ventas.agregar(ticket, caja.leche, PIEZA);
         long id = ventas.pausar(ticket, "Se fue");

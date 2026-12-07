@@ -1,0 +1,27 @@
+VEREDICTO: CAMBIOS
+
+## Hallazgos
+
+1. [ALTA] [Arranque.java:105](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/Arranque.java:105) — Un apartado pendiente se ejecuta antes de comprobar la versión, el bloqueo y el acceso a la base.
+   Por qué importa: Si `apartado-en-curso` señala la base vigente, el arranque puede moverla antes de leer su versión. Además, el inspector consulta columnas del esquema conocido después de leer la versión. Si esa consulta falla, descarta la versión ya leída y clasifica la base como ilegible. En ambos casos puede aparecer Recuperación con «Empezar de cero» pese a que la base sea de una versión posterior. [Arranque.java:121](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/Arranque.java:121) · [InspectorBase.java:101](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/InspectorBase.java:101)  
+   Sugerencia: Comprobar versión, bloqueo y acceso antes de ejecutar movimientos pendientes. Conservar el resultado de versión posterior sin consultar tablas de operación.
+
+2. [ALTA] [InspectorBase.java:72](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/InspectorBase.java:72) — Una base V8 sin `pagos` o `venta_lineas` pasa como completa. La validación previa a publicar una copia tampoco exige `completa`.
+   Por qué importa: OKZO puede abrir una tienda cuyo esquema está incompleto y fallar al cobrar o consultar ventas. En un traslado, puede publicar la copia y retirar la base vieja de operación antes de detectar el problema. [Arranque.java:191](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/Arranque.java:191) · [Traslado.java:86](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/Traslado.java:86) · [Traslado.java:353](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/Traslado.java:353) · [VentaDAOSQLite.java:191](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/dao/VentaDAOSQLite.java:191)  
+   Sugerencia: Validar las tablas requeridas por cada versión y exigir esa validación tanto al abrir la vigente como al publicar una copia.
+
+3. [ALTA] [Traslado.java:198](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/Traslado.java:198) — El apartado elimina su registro antes de confirmar en disco los movimientos. Al reanudar, también lo elimina si el registro tiene un formato inválido o si un archivo se queda en origen porque su destino ya existe.
+   Por qué importa: Si se pierde el registro antes de que todos los movimientos queden persistidos, OKZO pierde la información que necesita para volver a reunir la base y su WAL. Un conflicto de nombres también puede dejar el conjunto separado y dar el apartado por terminado. [Traslado.java:217](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/Traslado.java:217) · [Traslado.java:232](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/Traslado.java:232)  
+   Sugerencia: Validar el registro, detenerse ante conflictos y verificar y sincronizar el conjunto antes de retirar el registro. Sincronizar el directorio de nuevo tras retirarlo.
+
+4. [MEDIA] [Arranque.java:160](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/Arranque.java:160) — Con la vieja sin marca y sin vigente, el reintento continúa aunque el temporal completo pertenezca a otro traslado.
+   Por qué importa: El temporal se conserva, pero se aparta y se sustituye el identificador de `traslado-en-curso` sin comprobar que ambos coincidan. OKZO continúa automáticamente cuando la evidencia exige conservar los archivos en su sitio y abrir Recuperación. [Traslado.java:72](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/core/datos/Traslado.java:72) · [contexto/05-modulos.md:356](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/contexto/05-modulos.md:356)  
+   Sugerencia: Inspeccionar el temporal antes de moverlo o reemplazar la marca. Si hay una copia completa con un identificador distinto, abrir Recuperación y preservar ambos archivos.
+
+## Choques con el resto del proyecto
+
+- Los hallazgos 1 y 4 incumplen el orden aprobado de arranque y la regla de conservar los archivos cuando la evidencia del traslado es inconsistente. [contexto/05-modulos.md:352](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/contexto/05-modulos.md:352) · [contexto/05-modulos.md:384](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/contexto/05-modulos.md:384)
+
+## Lo que está bien
+
+El aviso de arranque recibe el foco en «Salir de OKZO» y admite Enter. La captura `0c-aviso-arranque-version-nueva` muestra qué versión instalar para continuar. La verificación fue de solo lectura, sin ejecutar Maven. [AvisoArranqueController.java:16](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/java/com/pos/modulos/login/AvisoArranqueController.java:16) · [aviso-arranque.fxml:32](/home/jefth/Proyectos/punto-de-venta/.claude/worktrees/diseno-okzo/src/main/resources/com/pos/vistas/login/aviso-arranque.fxml:32)

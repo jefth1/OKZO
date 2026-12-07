@@ -27,7 +27,7 @@ class MigracionesTest {
         Migraciones.aplicar(bd);
         Migraciones.aplicar(bd); // segunda vez: no debe fallar (p. ej. "tabla ya existe")
 
-        assertEquals(8, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(Migraciones.versionMasReciente(), entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(1, entero(bd, "SELECT COUNT(*) FROM version_esquema"));
     }
 
@@ -42,7 +42,7 @@ class MigracionesTest {
 
         Migraciones.aplicar(bd);
 
-        assertEquals(8, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(Migraciones.versionMasReciente(), entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(2, entero(bd, "SELECT COUNT(*) FROM usuarios"));
         assertEquals(0, entero(bd, "SELECT SUM(intentos_fallidos) FROM usuarios"));
         assertEquals(2, entero(bd, "SELECT COUNT(*) FROM usuarios WHERE bloqueado_hasta IS NULL"));
@@ -66,11 +66,43 @@ class MigracionesTest {
 
         Migraciones.aplicar(bd);
 
-        assertEquals(8, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(Migraciones.versionMasReciente(), entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(12000, entero(bd, "SELECT existencia FROM productos WHERE codigo_barras = '7501'"));
         assertEquals(1, entero(bd, "SELECT COUNT(*) FROM movimientos_inventario "
                 + "WHERE costo_unitario_centavos IS NULL AND proveedor_id IS NULL"));
         assertEquals(1, entero(bd, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_movimientos_fecha'"));
+    }
+
+    @Test
+    void unaTiendaQueActualizaDeV9RecibeLosNombresDeBusquedaYElHorarioSinConfirmar() {
+        ConexionBD bd = new ConexionBD(carpeta.resolve("v9.db"));
+        Migraciones.aplicarHasta(bd, 9);
+        bd.usar(c -> c.createStatement().executeUpdate("INSERT INTO productos (codigo_barras, nombre, unidad, "
+                + "precio_centavos) VALUES ('1', 'Piña en almíbar', 'PIEZA', 4000)"));
+        Migraciones.aplicar(bd);
+        assertEquals(1, entero(bd, "SELECT COUNT(*) FROM productos WHERE nombre_busqueda = 'pina en almibar'"));
+        assertEquals(1, new com.pos.core.dao.ProductoDAOSQLite(bd).buscarPorTexto("PIÑA", 30).size());
+        assertEquals(0, entero(bd, "SELECT confirmada FROM regla_alcohol"), "El jefe debe confirmar el horario");
+    }
+
+    @Test
+    void unaTiendaQueActualizaDeV10DaLosPermisosPorOmisionASusCajeros() {
+        ConexionBD bd = new ConexionBD(carpeta.resolve("v10.db"));
+        Migraciones.aplicarHasta(bd, 10);
+        bd.usar(c -> c.createStatement().executeUpdate("INSERT INTO usuarios (nombre, rol, hash_secreto) VALUES "
+                + "('Don Beto', 'ADMINISTRADOR', 'x'), ('Ana', 'TRABAJADOR', 'y'), ('Luis', 'TRABAJADOR', 'z')"));
+        new com.pos.core.dao.TiendaDAOSQLite(bd).guardarNombre("Abarrotes Mary");
+        Migraciones.aplicar(bd);
+        assertEquals(1, entero(bd, "SELECT revisar_permisos FROM tienda"), "Inicio avisa al jefe que los revise");
+        com.pos.core.dao.PermisoDAOSQLite permisos = new com.pos.core.dao.PermisoDAOSQLite(bd);
+        java.util.Map<Integer, java.util.Set<com.pos.core.model.Permiso>> todos = permisos.deTodos();
+        assertEquals(2, todos.size(), "Solo los cajeros: el jefe lo puede todo sin filas");
+        todos.values().forEach(s -> assertEquals(com.pos.core.model.Permiso.porOmision(), s));
+        // Un permiso de una versión más nueva no impide leer los demás
+        bd.usar(c -> c.createStatement().executeUpdate("INSERT INTO permisos_usuario SELECT id, 'DEL_FUTURO' "
+                + "FROM usuarios WHERE nombre = 'Ana'"));
+        int ana = entero(bd, "SELECT id FROM usuarios WHERE nombre = 'Ana'");
+        assertEquals(com.pos.core.model.Permiso.porOmision(), permisos.de(ana));
     }
 
     @Test
@@ -99,7 +131,22 @@ class MigracionesTest {
             return null;
         });
         Migraciones.aplicar(bd);
-        assertEquals(8, entero(bd, "SELECT version FROM version_esquema"));
+        assertEquals(Migraciones.versionMasReciente(), entero(bd, "SELECT version FROM version_esquema"));
         assertEquals(2, entero(bd, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'ley_seca_revision_%'"));
+    }
+
+    @Test
+    void laV9DaUnIdentificadorALaTiendaExistenteYALaNueva() {
+        ConexionBD existente = new ConexionBD(carpeta.resolve("v8.db"));
+        Migraciones.aplicarHasta(existente, 8);
+        existente.usar(c -> c.createStatement().executeUpdate("INSERT INTO tienda (id, nombre) VALUES (1, 'La Esquina')"));
+        Migraciones.aplicar(existente);
+        assertEquals(32, entero(existente, "SELECT length(identificador) FROM tienda"));
+        assertEquals(1, entero(existente, "SELECT folio_minimo FROM tienda"));
+
+        ConexionBD nueva = new ConexionBD(carpeta.resolve("nueva.db"));
+        Migraciones.aplicar(nueva);
+        nueva.usar(c -> c.createStatement().executeUpdate("INSERT INTO tienda (id, nombre) VALUES (1, 'Nueva')"));
+        assertEquals(32, entero(nueva, "SELECT length(identificador) FROM tienda"));
     }
 }

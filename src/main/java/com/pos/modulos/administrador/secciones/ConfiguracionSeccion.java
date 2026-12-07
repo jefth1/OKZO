@@ -3,7 +3,9 @@ package com.pos.modulos.administrador.secciones;
 import com.pos.app.Contenedor;
 import com.pos.core.dao.ReglaAlcoholDAO.DiaLeySeca;
 import com.pos.core.dao.ReglaAlcoholDAO.Horario;
+import com.pos.core.service.Permisos;
 import com.pos.core.service.ReglaAlcoholService;
+import com.pos.core.service.RespaldoService;
 import com.pos.core.service.TiendaService;
 import com.pos.core.service.TiendaService.HorarioDesactualizadoException;
 import com.pos.core.service.ValidacionException;
@@ -11,9 +13,12 @@ import com.pos.core.util.Controles;
 import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.comun.Archivos;
 import com.pos.modulos.comun.CampoFecha;
 import com.pos.modulos.comun.ConfirmacionDialogo;
+import com.pos.modulos.comun.SegundoPlano;
 import com.pos.modulos.comun.Tablas;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -37,6 +42,8 @@ public class ConfiguracionSeccion extends VistaSeccion {
     /** Estricta: "30/02/2027" no existe (no se convierte en el 28). */
     private static final DateTimeFormatter DIA = CampoFecha.FORMATO;
     private static final DateTimeFormatter DIA_LARGO = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM uuuu", Fechas.ES_MX);
+    private static final DateTimeFormatter FECHA_RESPALDO =
+            DateTimeFormatter.ofPattern("EEEE d 'de' MMMM uuuu, HH:mm", Fechas.ES_MX);
 
     private final TextField nombre = new TextField();
     private final Label mensajeTienda = mensaje();
@@ -46,11 +53,24 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private final Label mensajeHorario = mensaje();
     /** El horario que el jefe tiene en pantalla (el servicio lo compara con el vigente al guardar). */
     private Horario horarioVisto;
+    /** ¿El jefe ya confirmó el horario de alcohol? (Una tienda que actualizó desde la 1.0.0 empieza sin confirmar.) */
+    private boolean confirmado = true;
+    /** Solo mientras falta confirmar: confirmado, ya no hay nada que revisar. */
+    private final Label ayudaReglamento = new Label("Verifica que el horario coincida con el reglamento de tu municipio.");
     private final CampoFecha fecha = new CampoFecha();
     private final TextField motivo = new TextField();
     private final Label mensajeLeySeca = mensaje();
     private final TableView<DiaLeySeca> dias = Tablas.nueva("No hay días de ley seca próximos.");
     private final Button quitar = new Button("Quitar día");
+    private final Label ultimoRespaldo = texto("", true);
+    private final Label mensajeRespaldo = mensaje();
+    private final Button respaldarAhora = new Button("Respaldar ahora");
+    private final Button respaldarEnCarpeta = new Button("Respaldar en otra carpeta…");
+    private final Button restaurarRespaldo = new Button("Restaurar un respaldo…");
+    /** Hay un respaldo en curso: el resultado no se borra al volver a la sección. */
+    private boolean respaldando;
+    /** El resultado llegó con la sección fuera de pantalla: se conserva hasta que el jefe vuelva a verla. */
+    private boolean resultadoSinVer;
 
     public ConfiguracionSeccion(PanelJefe panel) {
         super(panel, Seccion.CONFIGURACION);
@@ -66,19 +86,33 @@ public class ConfiguracionSeccion extends VistaSeccion {
                 fila(nombre, guardarNombre), mensajeTienda);
 
         // --- Alcohol ---
-        inicio.setPromptText("Desde, p. ej. 10:00");
-        fin.setPromptText("Hasta, p. ej. 22:00");
+        inicio.setPromptText("Inicio, p. ej. 10:00");
+        fin.setPromptText("Fin, p. ej. 22:00");
         inicio.setPrefColumnCount(8);
         fin.setPrefColumnCount(8);
         Button guardarHorario = new Button("Guardar horario");
         guardarHorario.setOnAction(e -> guardarHorario());
-        inicio.setOnAction(e -> guardarHorario());
-        fin.setOnAction(e -> guardarHorario());
+        // Enter avanza (inicio → fin → botón) y no guarda: guardar confirma el horario, y un Enter a medio editar
+        // confirmaría un horario incompleto
+        inicio.setOnAction(e -> fin.requestFocus());
+        fin.setOnAction(e -> guardarHorario.requestFocus());
+        // Un botón enfocado de JavaFX solo responde a Espacio: Enter también guarda
+        guardarHorario.setOnKeyPressed(e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ENTER) {
+                e.consume();
+                guardarHorario();
+            }
+        });
         horarioActual.getStyleClass().add("texto-suave");
-        VBox alcohol = tarjeta("Venta de alcohol", horarioActual, fila(inicio, new Label("a"), fin, guardarHorario),
-                mensajeHorario,
-                texto("Si «hasta» es antes que «desde», el horario cruza la medianoche (p. ej. 18:00 a 02:00). "
-                        + "Confirma el horario con el reglamento de tu municipio.", true));
+        horarioActual.setWrapText(true);
+        horarioActual.setMinHeight(Region.USE_PREF_SIZE); // el aviso «Sin confirmar» ocupa dos líneas
+        ayudaReglamento.getStyleClass().add("texto-suave");
+        ayudaReglamento.setWrapText(true);
+        ayudaReglamento.setMinHeight(Region.USE_PREF_SIZE);
+        VBox alcohol = tarjeta("Venta de alcohol", horarioActual,
+                fila(etiquetaDe("Inicio", inicio), inicio, etiquetaDe("Fin", fin), fin, guardarHorario), mensajeHorario,
+                texto("Si la hora de fin es anterior a la de inicio, la venta termina al día siguiente "
+                        + "(p. ej. 18:00 a 02:00).", true), ayudaReglamento);
 
         // --- Ley seca ---
         fecha.alRechazar(() -> decir(mensajeLeySeca, FECHA_INVALIDA, true));
@@ -96,7 +130,24 @@ public class ConfiguracionSeccion extends VistaSeccion {
         VBox leySeca = tarjeta("Días de ley seca", texto("Ese día Caja no vende alcohol a ninguna hora.", false),
                 fila(fecha, motivo, agregar), mensajeLeySeca, dias, quitar);
 
-        getChildren().addAll(tienda, alcohol, leySeca);
+        // --- Respaldos ---
+        respaldarAhora.setOnAction(e -> respaldar(null, false));
+        respaldarEnCarpeta.setOnAction(e -> elegirCarpetaYRespaldar());
+        restaurarRespaldo.setOnAction(e ->
+                com.pos.modulos.login.RestaurarRespaldoController.abrirDesdePanel(restaurarRespaldo));
+        VBox respaldos = tarjeta("Respaldos",
+                texto("Una copia de todos los datos de la tienda. OKZO guarda una copia automática después de cada "
+                        + "corte (conserva las " + RespaldoService.AUTOMATICOS_QUE_SE_CONSERVAN + " más recientes) y antes "
+                        + "de actualizarse (esas no se borran).", false),
+                ultimoRespaldo, fila(respaldarAhora, respaldarEnCarpeta), mensajeRespaldo,
+                texto("La copia contiene los datos de la tienda (ventas, clientes y cuentas): guárdala en un lugar "
+                        + "seguro y también fuera de esta computadora, por ejemplo en una memoria USB que guardes tú.",
+                        true),
+                texto("Restaurar vuelve la tienda al momento de un respaldo (antes se guarda una copia de los datos "
+                        + "actuales). Hay que haber hecho el corte de caja.", false),
+                restaurarRespaldo);
+
+        getChildren().addAll(tienda, alcohol, leySeca, respaldos);
     }
 
     // ---------- Armado ----------
@@ -106,6 +157,13 @@ public class ConfiguracionSeccion extends VistaSeccion {
         l.setWrapText(true);
         l.setMinHeight(Region.USE_PREF_SIZE);
         Controles.mostrarMensaje(l, null);
+        return l;
+    }
+
+    /** Etiqueta asociada a su campo (la lee el lector de pantalla al llegar al campo). */
+    private static Label etiquetaDe(String texto, TextField campo) {
+        Label l = new Label(texto);
+        l.setLabelFor(campo);
         return l;
     }
 
@@ -167,11 +225,27 @@ public class ConfiguracionSeccion extends VistaSeccion {
         for (Label m : new Label[] {mensajeTienda, mensajeHorario, mensajeLeySeca}) {
             Controles.mostrarMensaje(m, null);
         }
+        if (!respaldando && !resultadoSinVer) {
+            Controles.mostrarMensaje(mensajeRespaldo, null);
+        }
+        resultadoSinVer = false;
+        mostrarUltimoRespaldo();
         intentar(() -> {
             nombre.setText(Contenedor.tienda().nombre());
+            confirmado = Contenedor.tienda().horarioAlcoholConfirmado();
             mostrarHorario(Contenedor.tienda().horarioAlcohol());
             dias.getItems().setAll(Contenedor.tienda().diasLeySeca());
         });
+    }
+
+    /**
+     * Al volver de la caja no se recargan los campos: el jefe pudo dejar el nombre o el horario a medio escribir.
+     * Lo único que pudo cambiar con las ventas es el último respaldo (el del corte).
+     */
+    @Override
+    public void alVolver() {
+        resultadoSinVer = false; // el resultado de un respaldo terminado mientras tanto ya se ve
+        mostrarUltimoRespaldo();
     }
 
     @Override
@@ -179,9 +253,71 @@ public class ConfiguracionSeccion extends VistaSeccion {
         return nombre;
     }
 
+    private void mostrarUltimoRespaldo() {
+        try {
+            ultimoRespaldo.setText(Contenedor.respaldos().ultimo()
+                    .map(u -> "Último respaldo correcto: " + u.fecha().format(FECHA_RESPALDO) + " (" + u.donde() + ").")
+                    .orElse("Todavía no hay respaldos."));
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            ultimoRespaldo.setText("No se pudo leer cuándo fue el último respaldo.");
+        }
+    }
+
+    private void elegirCarpetaYRespaldar() {
+        Path carpeta = Archivos.elegirCarpeta(this, "Elige dónde guardar el respaldo");
+        if (carpeta != null) {
+            respaldar(carpeta, false);
+        }
+    }
+
+    /**
+     * Respaldo manual fuera del hilo de la pantalla. Si la carpeta elegida no protege el archivo (memoria USB), antes
+     * de escribir nada se explica y se pide confirmar.
+     */
+    private void respaldar(Path carpeta, boolean aceptaSinProteccion) {
+        respaldando = true;
+        respaldarAhora.setDisable(true);
+        respaldarEnCarpeta.setDisable(true);
+        restaurarRespaldo.setDisable(true);
+        decir(mensajeRespaldo, "Guardando respaldo…", false);
+        String sesion = com.pos.core.session.Sesion.id();
+        SegundoPlano.ejecutar(() -> Permisos.enSesion(sesion,
+                () -> Contenedor.respaldos().respaldarAhora(carpeta, aceptaSinProteccion)), m -> {
+            terminarRespaldo();
+            decir(mensajeRespaldo, "Respaldo guardado " + Contenedor.respaldos().dondeQuedo(m.respaldo()) + "."
+                    + (m.constanciaCompleta() ? "" : " Ojo: no se pudo anotar el final en la bitácora (sí quedó "
+                    + "anotado el inicio)."), false);
+            mostrarUltimoRespaldo();
+        }, e -> {
+            terminarRespaldo();
+            if (e instanceof RespaldoService.DestinoNoPrivadoException) {
+                Controles.mostrarMensaje(mensajeRespaldo, null);
+                panel.mostrar(new ConfirmacionDialogo("¿Guardar el respaldo en esa carpeta?",
+                        "El respaldo contiene los datos de la tienda y los hashes de los PIN y las contraseñas. "
+                                + "Cualquiera con acceso a esa carpeta o memoria USB puede copiar el archivo. Guárdala "
+                                + "en un lugar seguro.", "Guardar de todos modos"),
+                        ok -> respaldar(carpeta, true));
+            } else if (e instanceof RespaldoService.RespaldoFallidoException || e instanceof ValidacionException) {
+                decir(mensajeRespaldo, e.getMessage(), true);
+            } else {
+                e.printStackTrace();
+                decir(mensajeRespaldo, "No se pudo respaldar. Intenta de nuevo; si sigue, reinicia la aplicación.", true);
+            }
+        });
+    }
+
+    private void terminarRespaldo() {
+        respaldando = false;
+        resultadoSinVer = getScene() == null; // el jefe se fue a otra sección mientras se guardaba
+        respaldarAhora.setDisable(false);
+        respaldarEnCarpeta.setDisable(false);
+        restaurarRespaldo.setDisable(false);
+    }
+
     private void mostrarHorario(Horario h) {
         horarioVisto = h;
-        horarioActual.setText("Ahora se permite " + ReglaAlcoholService.descripcion(h) + ".");
+        textoHorario(h);
         inicio.setText(h.inicio().toString());
         fin.setText(h.fin().toString());
     }
@@ -201,19 +337,23 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private void guardarHorario() {
         try {
             Controles.mostrarMensaje(mensajeHorario, null);
-            Horario h = Contenedor.tienda().guardarHorarioAlcohol(horarioVisto, leerHora(inicio, "desde"), leerHora(fin, "hasta"));
+            Horario h = Contenedor.tienda().guardarHorarioAlcohol(horarioVisto, leerHora(inicio, "de inicio"),
+                    leerHora(fin, "de fin"));
+            boolean eraSinConfirmar = !confirmado;
+            confirmado = true; // guardar lo confirma
             mostrarHorario(h);
-            decir(mensajeHorario, "Horario guardado: la venta de alcohol es " + ReglaAlcoholService.descripcion(h) + ".", false);
+            // El horario ya se lee arriba («Ahora se permite…»): aquí solo el resultado, sin repetirlo
+            decir(mensajeHorario, eraSinConfirmar ? "Horario confirmado." : "Horario guardado.", false);
         } catch (HorarioDesactualizadoException e) {
             // El límite que el jefe no tocó toma el valor nuevo (no se devuelve uno que el otro corrigió); el que
             // sí tocó se conserva para que lo revise. El siguiente Guardar compara contra el horario avisado.
             Horario anterior = horarioVisto;
             Horario vigente = e.vigente();
             java.util.List<String> revisar = new java.util.ArrayList<>();
-            sincronizarHora(inicio, anterior.inicio(), vigente.inicio(), "«desde»", revisar);
-            sincronizarHora(fin, anterior.fin(), vigente.fin(), "«hasta»", revisar);
+            sincronizarHora(inicio, anterior.inicio(), vigente.inicio(), "la hora de inicio", revisar);
+            sincronizarHora(fin, anterior.fin(), vigente.fin(), "la hora de fin", revisar);
             horarioVisto = vigente;
-            horarioActual.setText("Ahora se permite " + ReglaAlcoholService.descripcion(vigente) + ".");
+            textoHorario(vigente);
             decir(mensajeHorario, e.getMessage() + (revisar.isEmpty()
                     ? " Los campos ya muestran ese cambio; revisa y guarda otra vez."
                     : " Tú también cambiaste " + String.join(" y ", revisar) + ": revisa y guarda otra vez."), true);
@@ -244,20 +384,31 @@ public class ConfiguracionSeccion extends VistaSeccion {
         if (hora == null) {
             campo.requestFocus();
             campo.selectAll();
-            throw new ValidacionException("Revisa la hora «" + cual + "»: escríbela como 10:00 o 22:30.");
+            throw new ValidacionException("Revisa la hora " + cual + ": escríbela como 10:00 o 22:30.");
         }
         return hora;
     }
 
     /** La hora escrita, o null si no tiene la forma H, HH, H:mm o HH:mm (o no existe, como 25:00). */
     private static LocalTime horaOpcional(String texto) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2})(?::(\\d{2}))?").matcher(texto.trim());
-        if (!m.matches()) {
-            return null;
+        return com.pos.core.util.Horas.leer(texto);
+    }
+
+    /**
+     * Sin confirmar (tienda que actualizó desde la 1.0.0), Caja no vende alcohol: se dice en rojo y qué hacer.
+     */
+    private void textoHorario(Horario h) {
+        horarioActual.getStyleClass().removeAll("texto-suave", "mensaje-error");
+        ayudaReglamento.setVisible(!confirmado);
+        ayudaReglamento.setManaged(!confirmado);
+        if (confirmado) {
+            horarioActual.getStyleClass().add("texto-suave");
+            horarioActual.setText("Ahora se permite " + ReglaAlcoholService.descripcion(h) + ", salvo los días de ley seca.");
+        } else {
+            horarioActual.getStyleClass().add("mensaje-error");
+            horarioActual.setText("Sin confirmar: Caja no vende alcohol hasta que revises el horario ("
+                    + ReglaAlcoholService.descripcion(h) + ") y presiones «Guardar horario».");
         }
-        int h = Integer.parseInt(m.group(1));
-        int min = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
-        return h < 24 && min < 60 ? LocalTime.of(h, min) : null;
     }
 
     private static final String FECHA_INVALIDA =
