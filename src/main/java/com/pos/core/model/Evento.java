@@ -31,5 +31,7 @@ public enum Evento {
     /** Respaldo manual iniciado, fallido o cancelado (el correcto es RESPALDO). */
     RESPALDO_INTENTO,
     /** Restauración de un respaldo: preparada (en la base que se reemplaza) e instalada (en la restaurada). */
-    RESTAURACION
+    RESTAURACION,
+    /** El jefe cambió los permisos de un cajero (G3). */
+    CAMBIO_PERMISOS
 }

@@ -3,6 +3,7 @@ package com.pos.app;
 import com.pos.core.dao.AparienciaDAOSQLite;
 import com.pos.core.dao.BitacoraDAOSQLite;
 import com.pos.core.dao.CategoriaDAOSQLite;
+import com.pos.core.dao.PermisoDAOSQLite;
 import com.pos.core.dao.DevolucionDAOSQLite;
 import com.pos.core.dao.DirectorioDAOSQLite;
 import com.pos.core.dao.ProductoDAOSQLite;
@@ -90,8 +91,9 @@ public final class Contenedor {
         Clock reloj = Clock.systemDefaultZone();
         UsuarioDAOSQLite usuarioDAO = new UsuarioDAOSQLite(bd);
         BitacoraDAOSQLite bitacoraDAO = new BitacoraDAOSQLite(bd);
-        permisos = new Permisos(usuarioDAO);
-        usuarios = new UsuarioService(bd, usuarioDAO, permisos, bitacoraDAO);
+        PermisoDAOSQLite permisoDAO = new PermisoDAOSQLite(bd);
+        permisos = new Permisos(usuarioDAO, permisoDAO);
+        usuarios = new UsuarioService(bd, usuarioDAO, permisos, bitacoraDAO, permisoDAO);
         auth = new AuthService(bd, usuarioDAO, bitacoraDAO, reloj);
         apariencia = new AparienciaService(new AparienciaDAOSQLite(bd));
         configuracion = new ConfiguracionService(bd, new TiendaDAOSQLite(bd), usuarioDAO, usuarios, bitacoraDAO,

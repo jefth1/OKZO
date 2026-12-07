@@ -613,6 +613,30 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 - Cada servicio exige el permiso dentro de su transacción (`Permisos.exigir(Permiso)`, leído de la base en cada
   operación: quitar un permiso vale al instante). Los cajeros existentes reciben los permisos por omisión.
 
+*Hecho (G3a · permisos y casillas):*
+- **V11 `permisos_usuario`:**
+  - una fila por permiso concedido a un cajero; el jefe no tiene filas porque lo puede todo;
+  - sin CHECK sobre el nombre, así una versión futura agrega permisos y esta ignora los que no conoce;
+  - los cajeros existentes reciben los permisos por omisión, igual que un cajero nuevo (`registrarCajero`).
+- **`Permiso`:**
+  - cada uno tiene etiqueta, descripción, acción para el aviso y valor por omisión;
+  - entradas, alta y edición, ajustes y precios **necesitan «Ver productos e inventario»**; el servicio lo
+    valida y la pantalla desmarca y deshabilita esas casillas sin «Ver»;
+  - proveedores no depende de ver el inventario.
+- **`Permisos.exigir(Permiso)`:**
+  - el jefe siempre pasa; un cajero, si tiene el permiso, leído de la base en cada operación;
+  - aviso: «No tienes permiso para … Pídeselo al jefe.»;
+  - `deLaSesion()` dice a la pantalla qué mostrar.
+- **`UsuarioService.cambiarPermisos(id, vistos, nuevos)`:**
+  - solo el jefe, y solo sobre cajeros;
+  - si otro jefe los cambió mientras tanto, no guarda: `PermisosCambiados` trae los actuales y el diálogo los
+    muestra;
+  - bitácora `CAMBIO_PERMISOS` con la lista.
+- **Usuarios:**
+  - columna «Permisos» («Todos» para el jefe, «N de 6» o «Ninguno» para un cajero);
+  - botón «Permisos», solo con un cajero elegido, que abre `PermisosDialogo` con una casilla y su explicación por
+    permiso; Enter guarda.
+
 ### G4 · Pulido, limpieza y lanzamiento
 - «Requiere resurtir» incluye los productos activos con existencia 0 o menos aunque no tengan mínimo.
 - Diseño: Productos e Importar muestran más filas a 1000 × 640 con letra grande (filtros compactos, tabla con el alto

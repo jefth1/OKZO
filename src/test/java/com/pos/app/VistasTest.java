@@ -1329,6 +1329,69 @@ class VistasTest {
                 1000, 640);
     }
 
+    /** G3a: en Usuarios, el jefe elige con casillas qué puede hacer cada cajero. */
+    @Test
+    void elJefeEligeLosPermisosDeUnCajero() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        java.util.Set<com.pos.core.model.Permiso> antes =
+                Contenedor.usuarios().permisosDeCajeros().getOrDefault(ana.id(), java.util.Set.of());
+        Contenedor.usuarios().cambiarPermisos(ana.id(), antes, com.pos.core.model.Permiso.porOmision());
+        java.util.concurrent.atomic.AtomicReference<String> visto = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.function.Function<Parent, Parent> abrirPermisosDeAna = raiz -> {
+            navegar(raiz, "Usuarios");
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.TableView<Usuario> tabla = (javafx.scene.control.TableView<Usuario>) raiz.lookup(".table-view");
+            tabla.getSelectionModel().select(tabla.getItems().stream().filter(u -> u.id() == ana.id()).findFirst().orElseThrow());
+            boton(raiz, "Permisos").fire();
+            raiz.applyCss();
+            raiz.layout();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            return (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+        };
+        try {
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "17a-permisos-cajero", raiz -> {
+                Parent dialogo = abrirPermisosDeAna.apply(raiz);
+                java.util.List<javafx.scene.control.CheckBox> casillas = dialogo.lookupAll(".check-box").stream()
+                        .map(n -> (javafx.scene.control.CheckBox) n).toList();
+                String marcadas = casillas.stream().map(c -> c.isSelected() ? "1" : "0")
+                        .collect(java.util.stream.Collectors.joining());
+                // Sin «Ver productos e inventario», lo que depende de verlos se desmarca y no se puede marcar
+                casillas.get(0).setSelected(false);
+                String sinVer = casillas.get(1).isSelected() + " " + casillas.get(1).isDisabled() + " "
+                        + casillas.get(2).isDisabled();
+                casillas.get(0).setSelected(true);
+                casillas.get(1).setSelected(true);
+                casillas.get(4).setSelected(true); // ajustar existencias
+                sinRecortes(dialogo);
+                visto.set(marcadas + "|" + sinVer);
+            });
+            assertEquals("111000|false true false", visto.get(), "Por omisión: ver, entradas y proveedores");
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "17b-usuarios-permisos-guardados", raiz -> {
+                Parent dialogo = abrirPermisosDeAna.apply(raiz);
+                ((javafx.scene.control.CheckBox) dialogo.lookupAll(".check-box").stream().toList().get(4)).setSelected(true);
+                dialogo.lookup(".check-box").fireEvent(new javafx.scene.input.KeyEvent(
+                        javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.ENTER,
+                        false, false, false, false)); // Enter guarda
+                @SuppressWarnings("unchecked")
+                javafx.scene.control.TableView<Usuario> tabla = (javafx.scene.control.TableView<Usuario>) raiz.lookup(".table-view");
+                Usuario fila = tabla.getItems().stream().filter(u -> u.id() == ana.id()).findFirst().orElseThrow();
+                String columna = String.valueOf(tabla.getColumns().get(3).getCellData(fila));
+                String jefeColumna = String.valueOf(tabla.getColumns().get(3).getCellData(
+                        tabla.getItems().stream().filter(u -> u.id() == jefe.id()).findFirst().orElseThrow()));
+                String aviso = raiz.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                        .filter(t -> t != null && t.startsWith("Permisos de «")).findFirst().orElse("sin aviso");
+                visto.set(columna + "|" + jefeColumna + "|" + aviso);
+            });
+            assertEquals("4 de 6|Todos|Permisos de «Ana López»: Ver productos e inventario, Registrar entradas, "
+                    + "Proveedores, Ajustar existencias.", visto.get());
+        } finally {
+            Contenedor.usuarios().cambiarPermisos(ana.id(),
+                    Contenedor.usuarios().permisosDeCajeros().getOrDefault(ana.id(), java.util.Set.of()),
+                    com.pos.core.model.Permiso.porOmision());
+            Sesion.cerrar();
+        }
+    }
+
     /** Panel del jefe, sección D: usuarios, proveedores, clientes y configuración. */
     @Test
     void jefeUsuariosDirectorioYConfiguracion() throws Exception {

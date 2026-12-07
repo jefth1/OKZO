@@ -2,6 +2,7 @@ package com.pos.modulos.administrador.secciones;
 
 import com.pos.app.Contenedor;
 import com.pos.app.Navegador;
+import com.pos.core.model.Permiso;
 import com.pos.core.model.Rol;
 import com.pos.core.model.Usuario;
 import com.pos.core.service.Permisos;
@@ -9,6 +10,7 @@ import com.pos.core.service.ValidacionException;
 import com.pos.core.session.Sesion;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.administrador.dialogos.PermisosDialogo;
 import com.pos.modulos.administrador.dialogos.UsuarioDialogo;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.SegundoPlano;
@@ -33,6 +35,9 @@ public class UsuariosSeccion extends VistaSeccion {
     private final TableView<Usuario> tabla = Tablas.nueva("Aún no hay usuarios.");
     private final Button cambiar = new Button("Cambiar PIN  Enter");
     private final Button estado = new Button("Desactivar");
+    private final Button permisosBoton = new Button("Permisos");
+    /** Permisos de cada cajero, leídos con la lista (un cajero sin ninguno no aparece). */
+    private java.util.Map<Integer, java.util.Set<Permiso>> permisos = java.util.Map.of();
     private final Button nuevoCajero = new Button("Nuevo cajero  Ctrl+N");
 
     public UsuariosSeccion(PanelJefe panel) {
@@ -43,11 +48,13 @@ public class UsuariosSeccion extends VistaSeccion {
         nuevoJefe.setOnAction(e -> nuevo(Rol.ADMINISTRADOR));
         cambiar.setOnAction(e -> cambiarSecreto());
         estado.setOnAction(e -> cambiarEstado());
+        permisosBoton.setOnAction(e -> cambiarPermisos());
 
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Nombre", Usuario::nombre, false), 14));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Entra con",
                 u -> u.esJefe() ? "Contraseña (jefe)" : "PIN (cajero)", false), 10));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Estado", u -> u.activo() ? "Activo" : "Desactivado", false), 8));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Permisos", this::textoPermisos, false), 10));
         VBox.setVgrow(tabla, Priority.ALWAYS);
         tabla.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER) {
@@ -65,7 +72,7 @@ public class UsuariosSeccion extends VistaSeccion {
         HBox arriba = new HBox(nuevoCajero, nuevoJefe);
         arriba.getStyleClass().add("fila");
         arriba.setAlignment(Pos.CENTER_LEFT);
-        HBox acciones = new HBox(cambiar, estado);
+        HBox acciones = new HBox(cambiar, permisosBoton, estado);
         acciones.getStyleClass().add("fila");
         getChildren().addAll(arriba, tabla, acciones);
         actualizarBotones();
@@ -97,6 +104,7 @@ public class UsuariosSeccion extends VistaSeccion {
     private boolean recargar() {
         Usuario elegido = seleccionado();
         boolean bien = intentar(() -> {
+            permisos = Contenedor.usuarios().permisosDeCajeros();
             tabla.getItems().setAll(Contenedor.usuarios().listarTodos());
             tabla.getItems().stream().filter(u -> elegido != null && u.id() == elegido.id()).findFirst()
                     .ifPresentOrElse(u -> tabla.getSelectionModel().select(u), () -> {
@@ -121,6 +129,8 @@ public class UsuariosSeccion extends VistaSeccion {
         // Uno mismo no se puede desactivar (lo impide también el servicio): el botón ni se ofrece
         boolean yoMismo = u != null && Sesion.activa() && u.id() == Sesion.usuario().id();
         estado.setDisable(u == null || yoMismo);
+        // El jefe ya puede todo: solo los cajeros tienen permisos que elegir
+        permisosBoton.setDisable(u == null || u.esJefe());
         estado.setText(u != null && !u.activo() ? "Reactivar" : "Desactivar");
     }
 
@@ -151,6 +161,24 @@ public class UsuariosSeccion extends VistaSeccion {
             }
             confirmar(recargar(), r.aviso());
         });
+    }
+
+    /** «Todos» para el jefe; para un cajero, cuántos de los permisos tiene. */
+    private String textoPermisos(Usuario u) {
+        if (u.esJefe()) {
+            return "Todos";
+        }
+        int n = permisos.getOrDefault(u.id(), java.util.Set.of()).size();
+        return n == 0 ? "Ninguno" : n + " de " + Permiso.values().length;
+    }
+
+    private void cambiarPermisos() {
+        Usuario u = seleccionado();
+        if (u == null || u.esJefe() || ocupado) {
+            return;
+        }
+        panel.mostrar(new PermisosDialogo(u, permisos.getOrDefault(u.id(), java.util.Set.of())),
+                r -> confirmar(recargar(), r.aviso()));
     }
 
     private void cambiarEstado() {
@@ -210,6 +238,7 @@ public class UsuariosSeccion extends VistaSeccion {
         if (valor) {
             cambiar.setDisable(true);
             estado.setDisable(true);
+            permisosBoton.setDisable(true);
         } else {
             actualizarBotones();
         }

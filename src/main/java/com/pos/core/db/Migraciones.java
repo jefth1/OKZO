@@ -31,7 +31,8 @@ public final class Migraciones {
             "V7__ley_seca_revision.sql",
             "V8__ley_seca_disparadores.sql",
             "V9__tienda_identificador_folios.sql",
-            "V10__busqueda_y_alcohol.sql"
+            "V10__busqueda_y_alcohol.sql",
+            "V11__permisos_usuario.sql"
     );
 
     /** Versión que agregó {@code productos.nombre_busqueda}. */

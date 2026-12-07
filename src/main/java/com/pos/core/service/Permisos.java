@@ -1,6 +1,8 @@
 package com.pos.core.service;
 
+import com.pos.core.dao.PermisoDAO;
 import com.pos.core.dao.UsuarioDAO;
+import com.pos.core.model.Permiso;
 import com.pos.core.model.Usuario;
 import com.pos.core.session.Sesion;
 
@@ -26,9 +28,17 @@ public class Permisos {
             new java.util.concurrent.locks.ReentrantReadWriteLock(true);
 
     private final UsuarioDAO usuarios;
+    /** null solo en {@link AuthService}, que comprueba usuarios y jefes, nunca permisos de cajero. */
+    private final PermisoDAO concedidos;
 
-    public Permisos(UsuarioDAO usuarios) {
+    public Permisos(UsuarioDAO usuarios, PermisoDAO concedidos) {
         this.usuarios = usuarios;
+        this.concedidos = concedidos;
+    }
+
+    /** Solo para comprobar usuario o jefe (sin permisos de cajero). */
+    Permisos(UsuarioDAO usuarios) {
+        this(usuarios, null);
     }
 
     /**
@@ -147,6 +157,40 @@ public class Permisos {
                 .orElseThrow(() -> new ValidacionException("Solo el jefe puede hacer esto."));
         exigirSesionVigente(u, s);
         return u;
+    }
+
+    /**
+     * El usuario de la sesión, si puede hacer eso: el jefe siempre; un cajero, si el jefe se lo permitió. Se lee de la
+     * base en cada operación (llamar dentro de su transacción): un permiso que el jefe quita vale al instante.
+     *
+     * @throws ValidacionException si no hay sesión, el usuario ya no está activo o no tiene el permiso
+     */
+    public Usuario exigir(Permiso permiso) {
+        Usuario u = exigirUsuario();
+        if (u.esJefe() || concedidosA(u).contains(permiso)) {
+            return u;
+        }
+        throw new ValidacionException("No tienes permiso para " + permiso.accion() + ". Pídeselo al jefe.");
+    }
+
+    /**
+     * Lo que puede hacer quien tiene la sesión, para que la pantalla muestre solo eso (el servicio lo vuelve a exigir
+     * en cada operación). El jefe, todo; sin sesión vigente, nada.
+     */
+    public java.util.Set<Permiso> deLaSesion() {
+        try {
+            Usuario u = exigirUsuario();
+            return u.esJefe() ? java.util.EnumSet.allOf(Permiso.class) : concedidosA(u);
+        } catch (ValidacionException e) {
+            return java.util.EnumSet.noneOf(Permiso.class);
+        }
+    }
+
+    private java.util.Set<Permiso> concedidosA(Usuario u) {
+        if (concedidos == null) {
+            throw new IllegalStateException("Estos Permisos no leen permisos de cajero");
+        }
+        return concedidos.de(u.id());
     }
 
     /**

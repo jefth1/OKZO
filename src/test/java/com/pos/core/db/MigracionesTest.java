@@ -86,6 +86,24 @@ class MigracionesTest {
     }
 
     @Test
+    void unaTiendaQueActualizaDeV10DaLosPermisosPorOmisionASusCajeros() {
+        ConexionBD bd = new ConexionBD(carpeta.resolve("v10.db"));
+        Migraciones.aplicarHasta(bd, 10);
+        bd.usar(c -> c.createStatement().executeUpdate("INSERT INTO usuarios (nombre, rol, hash_secreto) VALUES "
+                + "('Don Beto', 'ADMINISTRADOR', 'x'), ('Ana', 'TRABAJADOR', 'y'), ('Luis', 'TRABAJADOR', 'z')"));
+        Migraciones.aplicar(bd);
+        com.pos.core.dao.PermisoDAOSQLite permisos = new com.pos.core.dao.PermisoDAOSQLite(bd);
+        java.util.Map<Integer, java.util.Set<com.pos.core.model.Permiso>> todos = permisos.deTodos();
+        assertEquals(2, todos.size(), "Solo los cajeros: el jefe lo puede todo sin filas");
+        todos.values().forEach(s -> assertEquals(com.pos.core.model.Permiso.porOmision(), s));
+        // Un permiso de una versión más nueva no impide leer los demás
+        bd.usar(c -> c.createStatement().executeUpdate("INSERT INTO permisos_usuario SELECT id, 'DEL_FUTURO' "
+                + "FROM usuarios WHERE nombre = 'Ana'"));
+        int ana = entero(bd, "SELECT id FROM usuarios WHERE nombre = 'Ana'");
+        assertEquals(com.pos.core.model.Permiso.porOmision(), permisos.de(ana));
+    }
+
+    @Test
     void unaBaseQueYaTeniaV7RecibeLosDisparadoresDeLeySeca() {
         ConexionBD bd = new ConexionBD(carpeta.resolve("v7.db"));
         Migraciones.aplicarHasta(bd, 7);

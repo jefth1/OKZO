@@ -1,12 +1,19 @@
 package com.pos.core.service;
 
 import com.pos.core.dao.BitacoraDAO;
+import com.pos.core.dao.PermisoDAO;
 import com.pos.core.dao.UsuarioDAO;
 import com.pos.core.db.ConexionBD;
 import com.pos.core.model.Evento;
+import com.pos.core.model.Permiso;
 import com.pos.core.model.Rol;
 import com.pos.core.model.Usuario;
+import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Alta y consulta de usuarios con sus reglas de negocio. */
 public class UsuarioService {
@@ -17,12 +24,85 @@ public class UsuarioService {
     private final UsuarioDAO usuarios;
     private final Permisos permisos;
     private final BitacoraDAO bitacora;
+    private final PermisoDAO concedidos;
 
-    public UsuarioService(ConexionBD bd, UsuarioDAO usuarios, Permisos permisos, BitacoraDAO bitacora) {
+    public UsuarioService(ConexionBD bd, UsuarioDAO usuarios, Permisos permisos, BitacoraDAO bitacora,
+                          PermisoDAO concedidos) {
         this.bd = bd;
         this.usuarios = usuarios;
         this.permisos = permisos;
         this.bitacora = bitacora;
+        this.concedidos = concedidos;
+    }
+
+    /**
+     * Otro jefe cambió los permisos mientras se editaban: no se guardó nada. Trae los permisos actuales para que la
+     * pantalla los muestre y el jefe decida sobre lo que de verdad hay.
+     */
+    public static class PermisosCambiados extends ValidacionException {
+
+        private final transient Set<Permiso> actuales;
+
+        PermisosCambiados(String nombre, Set<Permiso> actuales) {
+            super("Otro jefe cambió los permisos de " + nombre + " mientras los editabas: ya ves los actuales. "
+                    + "Revisa y guarda otra vez.");
+            this.actuales = Set.copyOf(actuales);
+        }
+
+        public Set<Permiso> actuales() {
+            return actuales;
+        }
+    }
+
+    /** Permisos de cada cajero por id (para la lista de Usuarios del jefe). Un cajero sin permisos no aparece. */
+    public Map<Integer, Set<Permiso>> permisosDeCajeros() {
+        return bd.enLectura(c -> {
+            permisos.exigirJefe();
+            return concedidos.deTodos();
+        });
+    }
+
+    /**
+     * El jefe cambia los permisos de un cajero. {@code vistos} son los que tenía la pantalla al abrir: si otro jefe los
+     * cambió mientras tanto, no se guarda (se avisa con los actuales). Quitar un permiso vale al instante: cada
+     * servicio lo vuelve a leer en su operación.
+     *
+     * @return los permisos guardados
+     * @throws PermisosCambiados si los permisos ya no eran los vistos
+     */
+    public Set<Permiso> cambiarPermisos(int id, Set<Permiso> vistos, Set<Permiso> nuevos) {
+        Set<Permiso> pedidos = nuevos.isEmpty() ? EnumSet.noneOf(Permiso.class) : EnumSet.copyOf(nuevos);
+        if (!pedidos.contains(Permiso.VER_INVENTARIO)) {
+            pedidos.stream().filter(Permiso::necesitaVer).findFirst().ifPresent(p -> {
+                throw new ValidacionException("«" + p.etiqueta() + "» necesita «" + Permiso.VER_INVENTARIO.etiqueta()
+                        + "»: marca también esa casilla.");
+            });
+        }
+        return bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            Usuario u = exigir(id);
+            if (u.esJefe()) {
+                throw new ValidacionException(u.nombre() + " es jefe: ya puede hacer todo.");
+            }
+            Set<Permiso> actuales = concedidos.de(id);
+            if (!actuales.equals(vistos)) {
+                throw new PermisosCambiados(u.nombre(), actuales);
+            }
+            if (actuales.equals(pedidos)) {
+                return actuales;
+            }
+            concedidos.guardar(id, pedidos);
+            bitacora.registrar(jefe.id(), Evento.CAMBIO_PERMISOS, "Permisos de " + u.nombre() + ": "
+                    + describir(pedidos));
+            return concedidos.de(id);
+        });
+    }
+
+    /** «Ver productos e inventario, Proveedores» o «ninguno», en el orden de las casillas. */
+    public static String describir(Set<Permiso> permisos) {
+        String lista = Arrays.stream(Permiso.values()).filter(permisos::contains).map(Permiso::etiqueta)
+                .collect(Collectors.joining(", "));
+        return lista.isEmpty() ? "ninguno" : lista;
     }
 
     public List<Usuario> listarActivos() {
@@ -127,7 +207,10 @@ public class UsuarioService {
     int registrarCajero(String nombre, String pin) {
         String limpio = validarNombreNuevo(nombre);
         Secretos.validarPin(pin);
-        return usuarios.insertar(limpio, Rol.TRABAJADOR, Secretos.hashear(pin));
+        int id = usuarios.insertar(limpio, Rol.TRABAJADOR, Secretos.hashear(pin));
+        // Un cajero nuevo puede cuidar los productos desde el primer día (el jefe ajusta después)
+        concedidos.guardar(id, Permiso.porOmision());
+        return id;
     }
 
     /** Igual que {@link #registrarCajero}, para el jefe. */
