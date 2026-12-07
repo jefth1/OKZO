@@ -271,6 +271,10 @@ public class ProductosSeccion extends VistaSeccion {
         try {
             buscar.clear();
             mostrar.getSelectionModel().select(Mostrar.POR_APROBAR);
+            // Inicio cuenta los de todas las categorías: la lista también
+            if (!categoria.getItems().isEmpty()) {
+                categoria.getSelectionModel().select(0);
+            }
         } finally {
             llenando = false;
         }
@@ -284,7 +288,7 @@ public class ProductosSeccion extends VistaSeccion {
 
     private void actualizarBotones() {
         Producto p = seleccionado();
-        editar.setText(jefe && p != null && p.porAprobar() ? "Revisar y aprobar  Enter" : "Editar  Enter");
+        editar.setText(jefe && p != null && p.porAprobar() && p.activo() ? "Revisar y aprobar  Enter" : "Editar  Enter");
         editar.setDisable(p == null);
         estado.setDisable(p == null);
         estado.setText(p != null && !p.activo() ? "Reactivar" : "Desactivar");
@@ -305,6 +309,11 @@ public class ProductosSeccion extends VistaSeccion {
         Producto p = seleccionado();
         if (p == null) {
             error("Elige un producto de la lista.");
+            return;
+        }
+        if (jefe && p.porAprobar() && !p.activo()) {
+            // Desactivarlo fue rechazar la propuesta: para revisarla otra vez, primero se reactiva
+            error("«" + p.nombre() + "» está desactivado: reactívalo para revisarlo y aprobarlo.");
             return;
         }
         intentar(() -> {
@@ -329,7 +338,9 @@ public class ProductosSeccion extends VistaSeccion {
         }
         if (!p.activo()) {
             if (intentar(() -> Contenedor.productos().cambiarActivo(p.id(), true))) {
-                confirmar(recargar(), "«" + p.nombre() + "» está activo otra vez y ya se puede vender.");
+                confirmar(recargar(), p.porAprobar()
+                        ? "Se reactivó «" + p.nombre() + "». Sigue por aprobar: revísalo con «Revisar y aprobar»."
+                        : "«" + p.nombre() + "» está activo otra vez y ya se puede vender.");
             }
             return;
         }

@@ -78,7 +78,8 @@ public class InventarioService {
             Producto p = exigir(productoId);
             exigirUnidad(p, unidadCapturada, veCostos);
             if (!p.activo()) {
-                throw new ValidacionException("«" + p.nombre() + "» está desactivado: reactívalo antes de registrar mercancía.");
+                throw new ValidacionException("«" + p.nombre() + "» está desactivado: " + (jefe.esJefe()
+                        ? "reactívalo antes de registrar mercancía." : "pide al jefe que lo reactive antes de registrar la entrada."));
             }
             exigirAprobado(p);
             ProductoService.validarCantidad(cantidad, p.unidad(), "La cantidad que llegó", false);
@@ -210,8 +211,11 @@ public class InventarioService {
 
     /** Proveedores activos para elegir en una entrada. */
     public List<Proveedor> proveedores() {
-        permisos.exigir(Permiso.REGISTRAR_ENTRADAS);
-        return proveedores.listar(false);
+        // El permiso y la lista en la misma lectura: un permiso quitado entre las dos no deja ver la lista
+        return bd.enLectura(c -> {
+            permisos.exigir(Permiso.REGISTRAR_ENTRADAS);
+            return proveedores.listar(false);
+        });
     }
 
     /** El producto cambió (unidad o existencia) desde que se abrió el diálogo: hay que revisar. */

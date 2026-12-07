@@ -177,8 +177,13 @@ public class UsuariosSeccion extends VistaSeccion {
         if (u == null || u.esJefe() || ocupado) {
             return;
         }
-        panel.mostrar(new PermisosDialogo(u, permisos.getOrDefault(u.id(), java.util.Set.of())),
-                r -> confirmar(recargar(), r.aviso()));
+        // Se leen al abrir: la lista pudo cargarse antes de que otro jefe los cambiara
+        intentar(() -> {
+            permisos = Contenedor.usuarios().permisosDeCajeros();
+            tabla.refresh();
+            panel.mostrar(new PermisosDialogo(u, permisos.getOrDefault(u.id(), java.util.Set.of()), this::recargar),
+                    r -> confirmar(recargar(), r.aviso()));
+        });
     }
 
     private void cambiarEstado() {

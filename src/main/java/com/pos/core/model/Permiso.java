@@ -14,12 +14,14 @@ public enum Permiso {
 
     VER_INVENTARIO("Ver productos e inventario", "Productos, existencias y movimientos, sin costos.",
             "ver productos e inventario", true, false),
-    REGISTRAR_ENTRADAS("Registrar entradas", "Entrada de mercancía con proveedor y costo de la factura.",
+    REGISTRAR_ENTRADAS("Registrar entradas", "Entrada de mercancía con proveedor y costo de la factura. Ese costo queda "
+            + "en la entrada; el costo del producto solo cambia con «Cambiar precios y costos».",
             "registrar entradas de mercancía", true, true),
     PROVEEDORES("Proveedores", "Ver y agregar proveedores. Editarlos y desactivarlos sigue siendo tuyo.",
             "ver o agregar proveedores", true, false),
     ALTA_PRODUCTOS("Alta y edición de productos",
-            "Proponer productos nuevos (tú los apruebas) y cambiar nombre, código, categoría, proveedor y mínimo.",
+            "Proponer productos nuevos (tú los apruebas), cambiar nombre, código, categoría, proveedor y mínimo, y "
+                    + "marcar un producto como bebida alcohólica (quitar la marca sigue siendo tuyo).",
             "dar de alta o editar productos", false, true),
     AJUSTAR_EXISTENCIAS("Ajustar existencias", "Merma, conteo y correcciones, con motivo.",
             "ajustar existencias", false, true),

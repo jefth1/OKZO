@@ -1,7 +1,7 @@
 # Construye los instaladores de OKZO (Windows y Linux) y los publica como un "Release" de GitHub.
 # Antes corre todas las pruebas y, con cada paquete, una prueba de arranque: si algo falla, no se publica nada.
 # Se dispara al subir una etiqueta de versión:   git tag v1.0.1 && git push origin v1.0.1
-# (o a mano desde la pestaña Actions → "Lanzamiento" → Run workflow, indicando la etiqueta).
+# (o a mano desde la pestaña Actions → "Lanzamiento" → Run workflow, indicando una etiqueta que ya exista).
 name: Lanzamiento
 
 on:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       etiqueta:
-        description: "Etiqueta de la versión (ej. v1.0.1)"
+        description: "Etiqueta de la versión (ej. v1.0.1); debe existir"
         required: true
 
 permissions:
@@ -20,44 +20,67 @@ env:
   ETIQUETA: ${{ github.event.inputs.etiqueta || github.ref_name }}
 
 jobs:
-  pruebas:
-    uses: ./.github/workflows/pruebas.yml
-    with:
-      ref: ${{ github.event.inputs.etiqueta || github.ref_name }}
-
-  linux:
-    needs: pruebas
+  # Resuelve la etiqueta UNA vez a su commit: pruebas, paquetes y publicación usan ese mismo commit
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.resolver.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.ETIQUETA }}
+          ref: refs/tags/${{ env.ETIQUETA }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
           cache: maven
       # La etiqueta debe ser la versión del pom.xml (v1.0.1 ↔ 1.0.1): así el Release y los paquetes dicen lo mismo
-      - name: La etiqueta coincide con la versión
+      - name: Commit de la etiqueta y versión del pom.xml
+        id: resolver
         run: |
           version="$(./mvnw -q help:evaluate -Dexpression=project.version -DforceStdout)"
-          echo "Etiqueta $ETIQUETA · pom.xml $version"
+          echo "Etiqueta $ETIQUETA · pom.xml $version · commit $(git rev-parse HEAD)"
           test "$ETIQUETA" = "v$version"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  pruebas:
+    needs: version
+    uses: ./.github/workflows/pruebas.yml
+    with:
+      ref: ${{ needs.version.outputs.sha }}
+
+  linux:
+    needs: [version, pruebas]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
       - name: Herramientas para el .deb y pantalla virtual
         run: sudo apt-get update && sudo apt-get install -y fakeroot xvfb
       - name: Empaquetar
         run: bash empaquetado/empaquetar.sh "$ETIQUETA"
       # El portable tal como lo descarga una tienda: con su Java incluido, abre en una carpeta de datos vacía
-      # (user.home temporal) y debe llegar a la configuración inicial
+      # (user.home temporal) y debe llegar a la configuración inicial. Se exigen las dos señales: código 0 y el
+      # archivo de resultado (nuevo) con «OK CONFIGURACION_INICIAL»
       - name: Prueba de arranque del paquete
         run: |
           prueba="$(mktemp -d)"
           mkdir -p "$prueba/casa" "$prueba/app"
           tar -xzf target/paquete/OKZO-*-linux.tar.gz -C "$prueba/app"
-          JAVA_TOOL_OPTIONS="-Duser.home=$prueba/casa" timeout 120 \
-            xvfb-run -a "$prueba/app/OKZO/bin/OKZO" --comprobar-arranque="$prueba/resultado.txt" || true
+          codigo=0
+          JAVA_TOOL_OPTIONS="-Duser.home=$prueba/casa" timeout -k 10 120 \
+            xvfb-run -a "$prueba/app/OKZO/bin/OKZO" --comprobar-arranque="$prueba/resultado.txt" || codigo=$?
+          echo "Código de salida: $codigo"
           cat "$prueba/resultado.txt" 2>/dev/null || true
+          test "$codigo" -eq 0
           grep -qx "OK CONFIGURACION_INICIAL" "$prueba/resultado.txt"
       - uses: actions/upload-artifact@v4
         with:
@@ -65,13 +88,13 @@ jobs:
           path: target/paquete/*
 
   windows:
-    needs: pruebas
+    needs: [version, pruebas]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.ETIQUETA }}
+          ref: ${{ needs.version.outputs.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -90,7 +113,8 @@ jobs:
       - name: Comprobar que salió el instalador
         shell: pwsh
         run: if (-not (Test-Path "target\paquete\*-windows-instalador.exe")) { throw "No se generó el instalador" }
-      # El portable tal como lo descarga una tienda: abre en una carpeta de datos vacía y llega a la configuración inicial
+      # El portable tal como lo descarga una tienda: abre en una carpeta de datos vacía y llega a la configuración
+      # inicial. Se exigen código 0 y el archivo de resultado (nuevo) con «OK CONFIGURACION_INICIAL»
       - name: Prueba de arranque del paquete
         shell: pwsh
         run: |
@@ -98,11 +122,13 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$prueba\casa" | Out-Null
           $zip = Get-ChildItem "target\paquete\*-windows-portable.zip" | Select-Object -First 1
           Expand-Archive -Path $zip.FullName -DestinationPath "$prueba\app"
-          $env:JAVA_TOOL_OPTIONS = "-Duser.home=$prueba\casa"
+          # Entre comillas: una ruta con espacios no parte la opción
+          $env:JAVA_TOOL_OPTIONS = "`"-Duser.home=$prueba\casa`""
           $p = Start-Process -FilePath "$prueba\app\OKZO\OKZO.exe" -ArgumentList "`"--comprobar-arranque=$prueba\resultado.txt`"" -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "OKZO no terminó la prueba de arranque" }
           $resultado = (Get-Content "$prueba\resultado.txt" -ErrorAction SilentlyContinue | Select-Object -First 1)
-          Write-Host "Resultado: $resultado"
+          Write-Host "Código de salida: $($p.ExitCode) · Resultado: $resultado"
+          if ($p.ExitCode -ne 0) { throw "La prueba de arranque terminó con código $($p.ExitCode)" }
           if ($resultado -ne "OK CONFIGURACION_INICIAL") { throw "La prueba de arranque falló" }
       - uses: actions/upload-artifact@v4
         with:
@@ -110,24 +136,30 @@ jobs:
           path: target/paquete/*
 
   publicar:
-    needs: [linux, windows]
+    needs: [version, linux, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.ETIQUETA }}
+          ref: ${{ needs.version.outputs.sha }}
+      # Solo los paquetes (las capturas de las pruebas no van al Release)
       - uses: actions/download-artifact@v4
         with:
           path: paquetes
+          pattern: okzo-*
           merge-multiple: true
       - name: Crear o actualizar el Release
         env:
           GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
         run: |
+          # La etiqueta sigue en el commit que se probó y empaquetó
+          git fetch --force origin "refs/tags/$ETIQUETA:refs/tags/$ETIQUETA"
+          test "$(git rev-parse "refs/tags/$ETIQUETA^{commit}")" = "$SHA"
           ls -lh paquetes
           if gh release view "$ETIQUETA" >/dev/null 2>&1; then
             gh release upload "$ETIQUETA" paquetes/* --clobber
           else
-            gh release create "$ETIQUETA" paquetes/* --title "OKZO $ETIQUETA" --notes-file empaquetado/NOTAS.md
+            gh release create "$ETIQUETA" paquetes/* --verify-tag --title "OKZO $ETIQUETA" --notes-file empaquetado/NOTAS.md
           fi

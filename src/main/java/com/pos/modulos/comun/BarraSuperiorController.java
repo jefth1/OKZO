@@ -28,11 +28,7 @@ public class BarraSuperiorController {
         Usuario u = Sesion.usuario();
         nombreTienda.setText(Contenedor.configuracion().nombreTienda());
         enCaja = Navegador.vistaEnCarga() != com.pos.app.Vista.PANEL_ADMINISTRADOR;
-        // El panel de un cajero solo trae lo que el jefe le permite de productos: se llama «Productos»
-        String panel = u.esJefe() ? "Panel del jefe" : "Productos";
-        seccion.setText(enCaja ? "Caja" : panel);
         usuario.setText(u.nombre() + " · " + u.rol().etiqueta());
-        cambiarPantalla.setText(enCaja ? panel + "  F5" : "Caja");
         actualizarCambiarPantalla();
         // La caja queda viva toda la sesión: al volver a mostrarse, el botón refleja los permisos de ese momento
         raiz.sceneProperty().addListener((o, antes, ahora) -> {
@@ -53,12 +49,17 @@ public class BarraSuperiorController {
      */
     private void actualizarCambiarPantalla() {
         boolean mostrar;
+        String panel = "Productos";
         try {
             mostrar = !enCaja || com.pos.modulos.administrador.Seccion.hayPanelParaLaSesion();
+            panel = com.pos.modulos.administrador.Seccion.nombreDelPanelDeLaSesion();
         } catch (RuntimeException e) {
             e.printStackTrace(); // detalle técnico a la consola; la caja sigue funcionando
             mostrar = false;
         }
+        seccion.setText(enCaja ? "Caja" : panel);
+        // F5 va y viene entre Caja y el panel
+        cambiarPantalla.setText(enCaja ? panel + "  F5" : "Caja  F5");
         cambiarPantalla.setVisible(mostrar);
         cambiarPantalla.setManaged(mostrar);
     }

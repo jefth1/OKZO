@@ -32,24 +32,31 @@ Los datos quedan en el equipo, en la carpeta `.okzo` del usuario: `C:\Users\<usu
 ### Respaldos
 
 - OKZO respalda solo: en cada corte de caja y antes de actualizar a una versión nueva (en `.okzo/respaldos`).
-- **Guarda una copia fuera de la computadora.** El jefe entra a **Configuración → Respaldos → «Respaldar ahora»** y
-  elige una memoria USB. Hazlo seguido y guarda la USB en un lugar seguro: la copia trae los datos de la tienda.
+- **Guarda una copia fuera de la computadora.** El jefe entra a **Configuración → Respaldos**, pulsa **«Respaldar en
+  otra carpeta…»** y elige la memoria USB («Respaldar ahora» guarda en la computadora). Hazlo seguido y guarda la USB
+  en un lugar seguro: la copia trae los datos de la tienda.
 - Para recuperar una copia: **Configuración → Respaldos → «Restaurar un respaldo»**. En una computadora nueva, desde la
   configuración inicial: «¿Ya usabas OKZO? Restaurar un respaldo».
 
 ### Volver a la versión anterior (1.0.0)
 
+> **Solo si todavía no se vendió con la 1.0.1.** La copia para volver es de antes de actualizar: con ella la 1.0.0
+> volvería a dar folios que la 1.0.1 ya entregó, y se perderían las ventas, entradas y cambios hechos después. Si ya
+> hubo ventas, sigue con la 1.0.1 (tus datos están completos) y pide ayuda antes de reabrir Caja con otra versión.
+
 La 1.0.1 mueve la base a `.okzo/datos` y deja en la ruta vieja una base vacía que la 1.0.0 no puede usar. Para volver:
 
 1. Cierra OKZO y desinstala la 1.0.1.
-2. Cambia el nombre de la carpeta `.okzo` (por ejemplo, a `.okzo-1.0.1`): ahí quedan todos tus datos.
+2. Cambia el nombre de la carpeta `.okzo` (por ejemplo, a `.okzo-1.0.1`). **No la borres:** ahí quedan todos tus
+   datos y respaldos.
 3. Crea una carpeta `.okzo` nueva y copia dentro el archivo `respaldos/okzo-respaldo-…-antes-de-actualizar.db` de la
    carpeta renombrada, con el nombre `okzo.db`. Si hay varios, usa el más antiguo: es el de cuando se pasó de la 1.0.0
    a la 1.0.1. OKZO nunca borra esos archivos.
 4. Instala la 1.0.0.
 
-Se pierde lo que se hizo con la 1.0.1 (ventas, entradas, cambios). Una versión anterior nunca abre una base de una
-versión más nueva: OKZO lo avisa y no la toca. Para empezar de cero, borra la carpeta `.okzo`.
+A la 1.0.0 dale solo esa copia: desde la 1.0.1, OKZO no abre una base de una versión más nueva, pero la 1.0.0 no tiene
+esa protección y podría dañar una base de la 1.0.1. Para empezar de cero, cambia el nombre de la carpeta `.okzo` en
+lugar de borrarla.
 
 ## Qué hace
 

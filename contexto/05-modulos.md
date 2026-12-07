@@ -588,7 +588,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 | Ver productos e inventario | Sí | Productos, existencias y movimientos, **sin costos** |
 | Registrar entradas | Sí | Entrada de mercancía con proveedor y costo de la factura |
 | Proveedores | Sí | Ver y agregar proveedores (editar y desactivar: jefe) |
-| Alta y edición de productos | No | Proponer productos nuevos (el jefe los aprueba) y cambiar nombre, código, categoría y mínimo |
+| Alta y edición de productos | No | Proponer productos nuevos (el jefe los aprueba) y cambiar nombre, código, categoría, proveedor habitual y mínimo; marcar un producto como bebida alcohólica (quitar la marca: jefe), lo que lo bloquea de inmediato en Caja fuera del horario |
 | Ajustar existencias | No | Merma, conteo y correcciones, con motivo |
 | Cambiar precios y costos | No | Precio, costo y unidad de productos existentes; ver costos |
 

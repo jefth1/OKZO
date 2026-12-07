@@ -68,11 +68,18 @@ public class MainApp extends Application {
         espera.play();
     }
 
+    /**
+     * Escribe el resultado en un archivo NUEVO (nunca sobrescribe: si por error se indicara una base o un respaldo,
+     * queda intacto) y cierra. Si el archivo ya existe o no se puede escribir, lo dice en la consola y sale con 4.
+     */
     private static void terminarComprobacion(java.nio.file.Path archivo, String resultado, int codigo) {
+        System.out.println("Comprobación de arranque: " + resultado);
         try {
-            java.nio.file.Files.writeString(archivo, resultado + System.lineSeparator());
+            java.nio.file.Files.writeString(archivo, resultado + System.lineSeparator(),
+                    java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
         } catch (java.io.IOException ex) {
-            ex.printStackTrace();
+            System.err.println("No se pudo crear el archivo de resultado (debe ser nuevo): " + archivo);
+            System.exit(4);
         }
         System.exit(codigo);
     }

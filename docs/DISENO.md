@@ -68,19 +68,22 @@
   El logo real del cliente va en el asistente, el login y la barra superior.
 - No se usan los colores ni la imagen de OXXO: el nombre es un guiño, la identidad es propia.
 
-### Primera ejecución: asistente de configuración
-Si no existe configuración guardada, la app abre un asistente en lugar del login:
-1. Bienvenida (logo OKZO)
-2. Tema: estación + claro/oscuro (vista previa en vivo)
-3. Tamaño de letra (Pequeña 13 · Normal 15 · Grande 17 · Muy grande 20 px) y densidad (Compacta · Cómoda · Táctil)
-4. Pantalla: ventana / maximizada / pantalla completa; navegación del admin: menú lateral / pestañas / tarjetas
-5. Datos de la tienda y creación del **jefe** (PIN obligatorio, necesario para entrar después)
+### Primera ejecución (vigente)
+1. **Configuración inicial** (si todavía no hay jefe): nombre de la tienda, la cuenta del **jefe** con su
+   **contraseña** (mínimo 8 caracteres) y, si se quiere, los cajeros con su PIN de 4 dígitos. En una computadora nueva
+   también se puede restaurar un respaldo («¿Ya usabas OKZO? Restaurar un respaldo»).
+2. **Login.**
+3. **Asistente de apariencia**, la primera vez que entra cada usuario:
+   - estación y claro/oscuro, con vista previa;
+   - tamaño de letra (Pequeña 13 · Normal 15 · Grande 17 · Muy grande 20 px) y densidad (Compacta · Cómoda · Táctil);
+   - pantalla (ventana, maximizada o pantalla completa) y, para el jefe, la navegación del panel (menú lateral,
+     pestañas o tarjetas).
 
-Todo esto se puede cambiar después en **Configuración → Apariencia**.
+Cada quien la cambia después con el botón **«Apariencia»** de la barra superior.
 
 ### Configuración técnica
-- Los temas se hacen con **CSS de JavaFX y variables** (`-okzo-primario`, etc.). Hay un `.css` base
-  más un archivo por estación y modo; cambiar de tema solo cambia la hoja de estilo.
+- Los temas se hacen con **CSS de JavaFX y variables** (`-okzo-primario`, etc.): `base.css` lleva la forma y
+  `GestorTema` genera la hoja de colores con la paleta de cada `Estacion` y modo (no hay un archivo por tema).
 - El tamaño de letra usa `-fx-font-size` en la raíz y medidas en `em`, así toda la interfaz escala igual.
 - Las preferencias del puesto (tema, letra, pantalla) se guardan en un archivo local y los datos del negocio en la BD.
 - La base de datos es **SQLite** y se accede detrás de interfaces DAO, para poder cambiar a MySQL o PostgreSQL sin tocar la lógica.
@@ -88,7 +91,8 @@ Todo esto se puede cambiar después en **Configuración → Apariencia**.
 - La impresión de tickets no está incluida (ni en la 1.0.1): la venta se cobra y se registra igual, sin imprimir.
 
 ### Módulos
-- **Login:** tarjetas de usuarios, se elige uno y se escribe su PIN en un teclado numérico (también funciona con el teclado normal).
+- **Login:** tarjetas de usuarios; se elige uno y se escribe su PIN (cajeros, con teclado numérico en pantalla o el
+  teclado normal) o su contraseña (jefe).
 - **Caja (trabajador):** apertura de caja con fondo inicial; escaneo con el lector; búsqueda (F2); cantidad (F3);
   pausar (F6) y reanudar (F7) ventas; cancelar (F8); devolución (F9); cobro (F12) con pagos combinados y cálculo del cambio;
   ventas del día; corte de caja (esperado contra contado, con diferencia).
@@ -101,8 +105,11 @@ Todo esto se puede cambiar después en **Configuración → Apariencia**.
   el peso con 3 decimales (`0.350 kg`) y el importe se calcula con el precio por kg. La báscula
   se captura a mano por ahora; su conexión queda abierta igual que la impresora.
 - **B. Alcohol: sí, con bloqueo.** Los productos tienen la marca `es_alcohol`. El jefe configura el horario permitido
-  y los días de ley seca. Fuera de ese horario, Caja no deja agregar el producto y muestra el motivo.
-  El horario predeterminado debe revisarse contra el reglamento municipal vigente.
+  y los días de ley seca. Fuera de ese horario, Caja no deja agregar el producto y muestra el motivo; también lo revisa
+  al cobrar. El horario predeterminado debe revisarse contra el reglamento municipal vigente.
+  **Desde la 1.0.1:** una tienda que actualiza desde la 1.0.0 (o restaura una copia de esa versión) empieza con el
+  horario **sin confirmar** y Caja no vende alcohol hasta que el jefe lo revise y lo guarde en Configuración, aunque
+  deje las mismas horas.
 - **C. Jefe con contraseña** que él elige (mínimo 8 caracteres). Los cajeros usan PIN de 4 dígitos.
   Ambos se guardan con hash BCrypt. Tras 5 intentos fallidos el usuario se bloquea 30 segundos.
 - **D. Logo:** el usuario lo entrega después. Mientras tanto se usa la marca de texto "OKZO".

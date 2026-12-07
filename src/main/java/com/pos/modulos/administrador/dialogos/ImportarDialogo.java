@@ -159,7 +159,8 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     private void analizar(String motivo) {
         vista = null;
         tabla.getItems().clear();
-        // Junto a los botones y en un renglón: un nombre muy largo se acorta (el nombre completo, al pasar el ratón)
+        // Junto a los botones y en un renglón: un nombre muy largo se acorta (el completo va al pasar el ratón y, para
+        // teclado y pantalla táctil, en el resumen de la vista previa)
         String nombre = elegido.getFileName().toString();
         archivo.setText("Archivo: " + (nombre.length() > 40
                 ? nombre.substring(0, 24) + "…" + nombre.substring(nombre.length() - 14) : nombre));
@@ -184,11 +185,16 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         ayuda.setManaged(false);
         tabla.getItems().setAll(vista.renglones());
         long errores = vista.cuantos(Accion.ERROR);
-        resumen.setText(textoResumen());
+        String nombre = elegido.getFileName().toString();
+        resumen.setText(textoResumen() + (nombre.length() > 40 ? "\nArchivo: " + nombre : ""));
         if (errores > 0) {
+            // El primer error, con su fila y qué corregir, en el aviso fijo: se lee aunque la tabla quede abajo
+            Renglon primero = vista.renglones().stream().filter(r -> r.accion() == Accion.ERROR).findFirst().orElseThrow();
             error((motivo == null ? "" : motivo + " ")
-                    + "Corrige en Excel las filas con error y vuelve a elegir el archivo: no se importa nada mientras "
-                    + "haya errores.");
+                    + "Fila " + primero.fila() + (primero.nombre().isEmpty() ? "" : " · " + primero.nombre()) + ": "
+                    + primero.detalle().replaceAll("[.]\\s*$", "") + (errores > 1 ? " (y " + (errores - 1) + " fila" + (errores > 2 ? "s" : "")
+                    + " más con error)" : "") + ". Corrígelo en Excel y vuelve a elegir el archivo: no se importa nada "
+                    + "mientras haya errores.");
             vista.renglones().stream().filter(r -> r.accion() == Accion.ERROR).findFirst().ifPresent(r -> {
                 tabla.getSelectionModel().select(r);
                 Tablas.desplazarA(tabla, r);

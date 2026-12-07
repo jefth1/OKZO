@@ -18,7 +18,7 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 
 - **Tus datos, más seguros:**
   - respaldo automático en cada corte y antes de actualizar;
-  - «Respaldar ahora» a una memoria USB;
+  - «Respaldar en otra carpeta…» para guardar una copia en una memoria USB;
   - restaurar un respaldo;
   - OKZO no se abre dos veces en la misma computadora.
 - **El cajero cuida los productos cuando no estás:**
@@ -35,13 +35,17 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 
 ### Al actualizar desde la 1.0.0
 
-Tus datos se conservan: OKZO los mueve a `.okzo/datos` y antes guarda un respaldo. Tus cajeros reciben los permisos
-por omisión (ver inventario, registrar entradas y agregar proveedores); Inicio te lo recuerda para que los revises.
-Cómo volver a la 1.0.0: ver el README del proyecto.
+Tus datos se conservan: OKZO los mueve a `.okzo/datos` y antes guarda un respaldo.
+
+- **Confirma el horario de alcohol:** Caja no vende bebidas alcohólicas hasta que entres a **Configuración → Venta de
+  alcohol**, revises el horario y lo guardes (aunque dejes las mismas horas). Inicio te lo recuerda.
+- **Revisa los permisos:** tus cajeros reciben los de omisión (ver inventario, registrar entradas y agregar
+  proveedores). Inicio te lo recuerda.
+- **Volver a la 1.0.0** solo es posible antes de vender con la 1.0.1: ver el README del proyecto.
 
 ### Respalda fuera de la computadora
 
-Entra a **Configuración → Respaldos → «Respaldar ahora»** y elige una memoria USB. Guárdala en un lugar seguro: la
-copia trae los datos de la tienda.
+Entra a **Configuración → Respaldos**, pulsa **«Respaldar en otra carpeta…»** y elige la memoria USB («Respaldar
+ahora» guarda en la computadora). Guárdala en un lugar seguro: la copia trae los datos de la tienda.
 
 **No imprime tickets** en esta versión: la venta se cobra y se registra igual.
