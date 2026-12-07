@@ -196,7 +196,8 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - **Tienda** (`TiendaService`): nombre (≤ 40); horario de alcohol (inicio ≠ fin; si el fin es antes, cruza la
   medianoche); días de ley seca (hoy o futuros, motivo ≤ 80; agregar y quitar). Todo a la bitácora como
   CAMBIO_CONFIGURACION; Caja lo aplica al instante (lee la misma regla).
-- **Versión de sesión** (V5 agrega `usuarios.version_sesion`): desactivar o reactivar sube la versión; el login la
+- **Versión de sesión** (V5 agrega `usuarios.version_sesion`): desactivar, reactivar o cambiar el PIN o la contraseña
+  (1.0.1) sube la versión; el login la
   guarda en `Sesion` (leída en la **misma transacción** que verifica la credencial: `AuthService.entrar` → `Acceso`)
   y `Permisos` la compara en cada operación. El login relee al usuario dentro de esa transacción (hash, bloqueo y
   estado), así un PIN recién cambiado no deja entrar con el anterior. Pedir la autorización del jefe (cancelar, devolver…)
@@ -381,6 +382,9 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 2. **Cerrar la ventana (X) guarda la venta** por la misma ruta que «Cerrar sesión» (`Navegador.alSalir`): la venta en
    pantalla queda en pausa. Si no se puede pausar, la ventana **no se cierra**, se lleva al usuario a la caja con su
    ticket y se explica qué hacer (no hay salida que descarte la venta: eso es cancelar).
+   *Hecho:* `Navegador.iniciar` registra `setOnCloseRequest` → `guardarAntesDeCerrar()`, que corre la acción del
+   panel (`alSalir`). Si devuelve false o lanza, el evento se consume y, si había una pantalla encima de la caja
+   (Apariencia), se regresa a la caja, donde está el aviso. Sin acción registrada (login, panel del jefe), se cierra.
 3. **Base de una versión más nueva:** antes de abrir la base por la ruta normal (que activa WAL y migra), una lectura
    de solo lectura revisa `version_esquema`. Si es mayor que la última migración conocida, OKZO no escribe nada: avisa
    que esa base es de una versión más nueva de OKZO y se cierra. Para volver a una versión anterior se usa el respaldo
@@ -431,6 +435,19 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 7. **Cambiar PIN o contraseña cierra las sesiones abiertas** de ese usuario (`version_sesion + 1`) y anula las
    autorizaciones pendientes que dio ese jefe (la autorización guarda su versión y se vuelve a comprobar al usarla). Si
    el jefe cambia su propia contraseña, sale al inicio de sesión por la ruta que pausa el ticket.
+   *Hecho:* `UsuarioDAO.cambiarSecreto` sube `version_sesion`. `Autorizacion` guarda la versión del jefe al emitirse
+   y `Permisos.exigirJefeActivo(autorizacion)` la compara antes de consumirla. El diálogo de la contraseña propia
+   avisa «Al guardar se cierra tu sesión…»; al guardar, `Navegador.cerrarSesion(aviso)` lleva al login, que muestra
+   «Tu contraseña cambió. Entra con la nueva.» una sola vez.
+   Las revocaciones (cambiar el secreto, desactivar o reactivar) se confirman dentro de `Permisos.revocando` (fuera de
+   toda transacción; espera la publicación en curso hasta 3 s y, si no termina, avisa sin cambiar nada; desde Usuarios
+   corre en segundo plano con «Guardando…» y sin reenvíos, para que la ventana siga respondiendo, y mientras tanto
+   `Navegador.trabajoQueNoSeCorta` impide que la X o «Cerrar sesión» lo corten a la mitad; lado de
+   escritura de un candado justo). Publicar un archivo fuera de OKZO (Excel, respaldo manual) usa
+   `Permisos.siElJefeSigueVigente`, que en el lado de lectura relee al jefe con su versión y publica. Así, o el archivo
+   aparece antes de que se confirme la revocación, o la publicación la ve y no publica («Cancelada»). Las consultas
+   quedan fuera del candado de `Sesion`, que solo envuelve la escritura del archivo: es lo único que espera «Cerrar
+   sesión».
 
 ### G2 · Caja
 1. **Caja del jefe:** el panel del jefe tiene «Caja» y la caja del jefe tiene «Panel del jefe». El jefe vende con su
@@ -550,7 +567,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 ### Subsecciones de G1 (orden de trabajo)
 G1 se revisa en cuatro partes: **G1a** arranque seguro ✅ · **G1b** respaldos (G1.4) ✅ · **G1c** restauración (G1.5, V9
 con id de tienda y folio mínimo, «Restaurar un respaldo» en la recuperación y en la configuración inicial) ✅ · **G1d**
-cerrar la ventana pausa la venta (G1.2) y cambiar PIN o contraseña cierra sesiones (G1.7).
+cerrar la ventana pausa la venta (G1.2) y cambiar PIN o contraseña cierra sesiones (G1.7) ✅. **G1 completo.**
 
 ### Decisiones técnicas (G1b · respaldos)
 - `RespaldoService` (en `Contenedor.respaldos()`); carpeta `~/.okzo/respaldos/` (con `-Dokzo.db`, `respaldos/` junto a

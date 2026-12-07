@@ -579,15 +579,23 @@ public class CajaController {
         } catch (com.pos.core.service.VentaService.TomaPerdidaException e) {
             return true; // la venta ya está guardada (otra ventana la tiene o la regresó a pausa)
         } catch (ValidacionException e) {
-            error("No se pudo pausar la venta antes de salir: " + e.getMessage()
-                    + " Cóbrala, páusala o cancélala y vuelve a cerrar sesión.");
             refrescar();
+            avisarAlSalir("No se pudo pausar la venta antes de salir: " + e.getMessage()
+                    + " Cóbrala, páusala o cancélala y vuelve a intentar salir.");
             return false;
         } catch (RuntimeException e) {
             e.printStackTrace(); // detalle técnico a la consola; al cajero, qué hacer
-            error("No se pudo guardar la venta antes de salir. Intenta cerrar sesión otra vez; "
+            avisarAlSalir("No se pudo guardar la venta antes de salir. Vuelve a intentar salir; "
                     + "si sigue fallando, cobra o cancela la venta.");
             return false;
         }
+    }
+
+    /**
+     * El aviso de que no se pudo salir va donde el cajero está mirando: en el diálogo de arriba si hay uno abierto
+     * (p. ej. cerró la ventana con el cobro a medias; lo capturado se conserva), si no, en la caja.
+     */
+    private void avisarAlSalir(String texto) {
+        Dialogo.activo(capas).ifPresentOrElse(d -> d.mostrarError(texto), () -> error(texto));
     }
 }

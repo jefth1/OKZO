@@ -53,6 +53,43 @@ class JefeExcelTest {
         return new com.pos.core.util.LibroExcel.Destino(p, true);
     }
 
+    @Test
+    void siElCambioDeContrasenaSeConfirmaAntesDePublicarElExcelNoAparece() throws Exception {
+        Sesion.iniciar(caja.jefe, null, caja.datos.usuarios.versionSesion(caja.jefe.id()));
+        Path archivo = carpeta.resolve("productos.xlsx");
+        java.util.concurrent.CountDownLatch candadoTomado = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<Throwable> resultado = new java.util.concurrent.atomic.AtomicReference<>();
+        Thread exportacion = new Thread(() -> {
+            try {
+                caja.excel.exportarProductos(d(archivo));
+            } catch (Throwable t) {
+                resultado.set(t);
+            }
+        });
+        // La revocación toma su candado; la exportación anota «Iniciada» y se forma para publicar; entonces la
+        // revocación se confirma y suelta el candado
+        Thread revocacion = new Thread(() -> Permisos.revocando(caja.datos.bd, () -> {
+            candadoTomado.countDown();
+            JefeAdministracionTest.esperarHasta(() -> Permisos.esperandoCandado(exportacion),
+                    "La exportación llega a publicar");
+            caja.datos.usuarios.cambiarSecreto(caja.jefe.id(), Secretos.hashear("jamaica2027"));
+            return null;
+        }));
+        revocacion.start();
+        assertTrue(candadoTomado.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        exportacion.start();
+        revocacion.join(10_000);
+        exportacion.join(10_000);
+        assertTrue(resultado.get() instanceof ValidacionException, String.valueOf(resultado.get()));
+        assertTrue(resultado.get().getMessage().contains("dejó de valer"), resultado.get().getMessage());
+        assertFalse(java.nio.file.Files.exists(archivo), "El archivo no aparece");
+        try (var l = java.nio.file.Files.list(carpeta)) {
+            assertTrue(l.noneMatch(f -> f.getFileName().toString().endsWith(".xlsx")), "Ni con otro nombre");
+        }
+        assertTrue(caja.datos.bitacora.ultimos(1).get(0).detalle().startsWith("Cancelada"),
+                "Queda anotada como cancelada");
+    }
+
     private Evento ultimoEvento() {
         return caja.datos.bitacora.ultimos(1).get(0).evento();
     }

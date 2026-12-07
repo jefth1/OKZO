@@ -38,7 +38,8 @@ public class UsuarioService {
     /** El jefe cambia el PIN de un cajero (p. ej. lo olvidó). Limpia sus intentos fallidos y su bloqueo. */
     public void cambiarPin(int id, String pin) {
         Secretos.validarPin(pin);
-        bd.enTransaccion(c -> {
+        // Sube la versión de sesión: se ordena con las publicaciones de archivos en curso (Permisos.revocando)
+        Permisos.revocando(bd, () -> bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             Usuario u = exigir(id);
             if (u.esJefe()) {
@@ -47,13 +48,14 @@ public class UsuarioService {
             usuarios.cambiarSecreto(id, Secretos.hashear(pin));
             bitacora.registrar(jefe.id(), Evento.CAMBIO_SECRETO, "PIN de " + u.nombre());
             return null;
-        });
+        }));
     }
 
     /** El jefe cambia la contraseña de un jefe (la suya o la de otro). Limpia sus intentos fallidos y su bloqueo. */
     public void cambiarContrasena(int id, String contrasena, String confirmacion) {
         Secretos.validarContrasena(contrasena, confirmacion);
-        bd.enTransaccion(c -> {
+        // Sube la versión de sesión: se ordena con las publicaciones de archivos en curso (Permisos.revocando)
+        Permisos.revocando(bd, () -> bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             Usuario u = exigir(id);
             if (!u.esJefe()) {
@@ -62,7 +64,7 @@ public class UsuarioService {
             usuarios.cambiarSecreto(id, Secretos.hashear(contrasena));
             bitacora.registrar(jefe.id(), Evento.CAMBIO_SECRETO, "Contraseña de " + u.nombre());
             return null;
-        });
+        }));
     }
 
     /**
@@ -71,7 +73,7 @@ public class UsuarioService {
      * transacción: dos jefes desactivándose a la vez no dejan la tienda sin ninguno).
      */
     public Usuario cambiarActivo(int id, boolean activo) {
-        return bd.enTransaccion(c -> {
+        return Permisos.revocando(bd, () -> bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             Usuario u = exigir(id);
             if (u.activo() == activo) {
@@ -89,7 +91,7 @@ public class UsuarioService {
             bitacora.registrar(jefe.id(), activo ? Evento.USUARIO_REACTIVADO : Evento.USUARIO_DESACTIVADO,
                     (u.esJefe() ? "Jefe: " : "Cajero: ") + u.nombre());
             return exigir(id);
-        });
+        }));
     }
 
     private Usuario exigir(int id) {

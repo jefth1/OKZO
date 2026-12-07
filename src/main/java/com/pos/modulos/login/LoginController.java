@@ -2,6 +2,7 @@ package com.pos.modulos.login;
 
 import com.pos.app.Contenedor;
 import com.pos.app.Navegador;
+import com.pos.app.PuestaEnMarcha;
 import com.pos.core.model.Usuario;
 import com.pos.core.service.AparienciaService;
 import com.pos.core.service.AuthService;
@@ -14,6 +15,7 @@ import com.pos.core.util.Controles;
 import com.pos.core.util.Fechas;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -69,11 +71,16 @@ public class LoginController {
         construirTeclado();
         cargarUsuarios();
         // Una restauración se resolvió al arrancar: se dice al abrir (una sola vez), aparte de los errores de acceso
-        com.pos.app.PuestaEnMarcha.tomarRestauracionInstalada().ifPresent(r -> {
-            avisoRestauracion.setText(com.pos.app.PuestaEnMarcha.avisoDeRestauracion(r));
+        // Y el aviso de la pantalla anterior (p. ej. «tu contraseña cambió»). Los dos se toman siempre (son de
+        // una vez); la etiqueta, compartida, muestra ambos si coincidieran
+        List<String> avisos = new ArrayList<>();
+        PuestaEnMarcha.tomarRestauracionInstalada().map(PuestaEnMarcha::avisoDeRestauracion).ifPresent(avisos::add);
+        Navegador.tomarAvisoParaElLogin().ifPresent(avisos::add);
+        if (!avisos.isEmpty()) {
+            avisoRestauracion.setText(String.join("\n\n", avisos));
             avisoRestauracion.setVisible(true);
             avisoRestauracion.setManaged(true);
-        });
+        }
     }
 
     /** Campo de PIN invisible (recibe el teclado) + cuatro puntos que muestran el avance. */

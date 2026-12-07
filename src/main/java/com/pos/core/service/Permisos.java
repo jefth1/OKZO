@@ -15,6 +15,16 @@ import com.pos.core.session.Sesion;
  */
 public class Permisos {
 
+    /**
+     * Ordena las revocaciones de acceso (cambiar el PIN o la contraseña, desactivar o reactivar: suben la versión de
+     * sesión) con la publicación de archivos fuera de OKZO (Excel, respaldo manual). Una publicación toma el lado de
+     * lectura mientras comprueba al jefe y escribe el archivo; una revocación, el de escritura mientras confirma. Así,
+     * o el archivo aparece antes de que la revocación se confirme, o la publicación ve la revocación y no publica.
+     * Justa (en orden de llegada): una revocación no espera más que a las publicaciones que ya estaban en curso.
+     */
+    private static final java.util.concurrent.locks.ReentrantReadWriteLock REVOCACIONES =
+            new java.util.concurrent.locks.ReentrantReadWriteLock(true);
+
     private final UsuarioDAO usuarios;
 
     public Permisos(UsuarioDAO usuarios) {
@@ -22,29 +32,98 @@ public class Permisos {
     }
 
     /**
+     * Cuánto espera una revocación a que termine la publicación en curso. Una publicación normal tarda milésimas;
+     * si se pasa (una memoria USB lenta), el jefe recibe un aviso en lugar de una ventana congelada.
+     */
+    static volatile java.time.Duration esperaRevocacion = java.time.Duration.ofSeconds(3);
+
+    /**
+     * Confirma un cambio que revoca accesos (sube {@code version_sesion}) sin cruzarse con una publicación en curso.
+     * Se llama <b>fuera</b> de toda transacción (el cambio abre la suya dentro del candado; se comprueba).
+     *
+     * @throws ValidacionException si una publicación no terminó a tiempo (no se cambió nada)
+     */
+    public static <T> T revocando(com.pos.core.db.ConexionBD bd, java.util.function.Supplier<T> cambio) {
+        if (bd.enTransaccionActiva()) {
+            throw new IllegalStateException("revocando() debe llamarse fuera de una transacción");
+        }
+        boolean tomado;
+        try {
+            tomado = REVOCACIONES.writeLock().tryLock(esperaRevocacion.toMillis(),
+                    java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ValidacionException("Se interrumpió el cambio antes de guardarlo: no se cambió nada.");
+        }
+        if (!tomado) {
+            throw new ValidacionException("Se está guardando un archivo (Excel o respaldo). Espera a que termine y "
+                    + "vuelve a intentarlo: no se cambió nada.");
+        }
+        try {
+            return cambio.get();
+        } finally {
+            REVOCACIONES.writeLock().unlock();
+        }
+    }
+
+    /** Para pruebas: ese hilo está formado esperando el candado de revocaciones. */
+    static boolean esperandoCandado(Thread hilo) {
+        return REVOCACIONES.hasQueuedThread(hilo);
+    }
+
+    /** Un paso de publicación (escribir un archivo). */
+    @FunctionalInterface
+    public interface Publicar {
+        void hacer() throws java.io.IOException;
+    }
+
+    /**
+     * Para publicar un archivo con datos de la tienda: relee al jefe de la sesión (activo y con la misma versión de
+     * sesión) y, si sigue vigente, corre {@code paso} sin que ninguna revocación pueda confirmarse mientras tanto.
+     * Las consultas a la base se hacen aquí, fuera del candado de {@link Sesion} (el que espera «Cerrar sesión»).
+     *
+     * @return false si el jefe ya no es vigente (no se corrió el paso)
+     */
+    public boolean siElJefeSigueVigente(Publicar paso) throws java.io.IOException {
+        REVOCACIONES.readLock().lock();
+        try {
+            try {
+                exigirJefe();
+            } catch (ValidacionException e) {
+                return false;
+            }
+            paso.hacer();
+            return true;
+        } finally {
+            REVOCACIONES.readLock().unlock();
+        }
+    }
+
+    /**
      * @return el usuario de la sesión (cajero o jefe), leído de nuevo desde la base de datos
      * @throws ValidacionException si no hay sesión o el usuario ya no está activo
      */
     public Usuario exigirUsuario() {
-        if (!Sesion.activa()) {
-            throw new ValidacionException("Inicia sesión para hacer esto.");
-        }
-        Usuario u = usuarios.buscarPorId(Sesion.usuario().id())
+        Sesion.Vigente s = Sesion.vigente().orElseThrow(() -> new ValidacionException("Inicia sesión para hacer esto."));
+        Usuario u = usuarios.buscarPorId(s.usuario().id())
                 .filter(Usuario::activo)
                 .orElseThrow(() -> new ValidacionException("Tu usuario ya no está activo. Avisa al jefe."));
-        exigirSesionVigente(u);
+        exigirSesionVigente(u, s);
         return u;
     }
 
     /**
-     * Comprueba que el jefe de una autorización siga activo (pudo desactivarse después de autorizar).
+     * Comprueba que el jefe de una autorización siga activo y con el mismo acceso que cuando autorizó: si después
+     * se desactivó, se reactivó o cambió su contraseña (sube su versión de sesión), la autorización ya no vale.
      *
-     * @throws ValidacionException si ya no es un jefe activo
+     * @throws ValidacionException si ya no es un jefe activo o su acceso cambió
      */
-    public Usuario exigirJefeActivo(int jefeId) {
+    public Usuario exigirJefeActivo(AuthService.Autorizacion autorizacion) {
+        int jefeId = autorizacion.jefe().id();
         return usuarios.buscarPorId(jefeId)
                 .filter(Usuario::activo)
                 .filter(Usuario::esJefe)
+                .filter(j -> usuarios.versionSesion(jefeId) == autorizacion.versionJefe())
                 .orElseThrow(() -> new ValidacionException("La autorización ya no es válida. Pide de nuevo la contraseña del jefe."));
     }
 
@@ -53,14 +132,13 @@ public class Permisos {
      * @throws ValidacionException si no hay sesión o quien la inició no es un jefe activo
      */
     public Usuario exigirJefe() {
-        if (!Sesion.activa()) {
-            throw new ValidacionException("Inicia sesión como jefe para hacer esto.");
-        }
-        Usuario u = usuarios.buscarPorId(Sesion.usuario().id())
+        Sesion.Vigente s = Sesion.vigente()
+                .orElseThrow(() -> new ValidacionException("Inicia sesión como jefe para hacer esto."));
+        Usuario u = usuarios.buscarPorId(s.usuario().id())
                 .filter(Usuario::activo)
                 .filter(Usuario::esJefe)
                 .orElseThrow(() -> new ValidacionException("Solo el jefe puede hacer esto."));
-        exigirSesionVigente(u);
+        exigirSesionVigente(u, s);
         return u;
     }
 
@@ -69,10 +147,8 @@ public class Permisos {
      * sesión (pausarla), para que una baja no la pierda ni deje a Caja sin salida.
      */
     Usuario usuarioParaSalir() {
-        if (!Sesion.activa()) {
-            throw new ValidacionException("Inicia sesión para hacer esto.");
-        }
-        return usuarios.buscarPorId(Sesion.usuario().id())
+        Sesion.Vigente s = Sesion.vigente().orElseThrow(() -> new ValidacionException("Inicia sesión para hacer esto."));
+        return usuarios.buscarPorId(s.usuario().id())
                 .orElseThrow(() -> new ValidacionException("Tu usuario ya no existe."));
     }
 
@@ -98,13 +174,13 @@ public class Permisos {
         return s != null ? s : Sesion.id();
     }
 
-    /** Si el jefe desactivó o reactivó al usuario desde que entró, esta sesión ya no vale. */
-    private void exigirSesionVigente(Usuario u) {
+    /** Si el jefe cambió el acceso del usuario (baja, alta o secreto) desde que entró, esta sesión ya no vale. */
+    private void exigirSesionVigente(Usuario u, Sesion.Vigente s) {
         String delTrabajo = SESION_DEL_TRABAJO.get();
-        if (delTrabajo != null && !delTrabajo.equals(Sesion.id())) {
+        if (delTrabajo != null && !delTrabajo.equals(s.id())) {
             throw new ValidacionException("Se cerró la sesión que pidió esto mientras se hacía: no se guardó nada.");
         }
-        Integer version = Sesion.versionSesion();
+        Integer version = s.version();
         if (version != null && version != usuarios.versionSesion(u.id())) {
             throw new ValidacionException("Tu sesión ya no es válida (el jefe cambió tu acceso). Vuelve a iniciar sesión.");
         }

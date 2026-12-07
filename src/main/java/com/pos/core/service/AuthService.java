@@ -140,7 +140,9 @@ public class AuthService {
             for (Usuario jefe : disponibles) {
                 if (coincide(jefe, contrasena)) {
                     usuarios.guardarEstadoAcceso(jefe.id(), EstadoAcceso.LIMPIO);
-                    return Decision.aceptado(jefe, 0); // la autorización no abre sesión: sin versión
+                    // La autorización guarda la versión de acceso del jefe: si cambia su contraseña o lo desactivan
+                    // antes de usarla, ya no vale
+                    return Decision.aceptado(jefe, usuarios.versionSesion(jefe.id()));
                 }
             }
             // Nadie coincide: cuenta como fallo para cada jefe y queda registrado
@@ -153,7 +155,7 @@ public class AuthService {
             return alguno ? Decision.bloqueado(BLOQUEO) : Decision.RECHAZADO;
         });
         return switch (d.resultado()) {
-            case ACEPTADO -> new Autorizacion(d.usuario(), operacion, Sesion.id(), reloj.instant());
+            case ACEPTADO -> new Autorizacion(d.usuario(), d.version(), operacion, Sesion.id(), reloj.instant());
             case BLOQUEADO -> throw new ValidacionException(d.restante() == null
                     ? "Autorización bloqueada por intentos fallidos. Espera unos segundos."
                     : mensajeBloqueo(d.restante()));
@@ -170,6 +172,7 @@ public class AuthService {
      *   <li>Es para una operación concreta y para el <b>inicio de sesión</b> que la pidió (si el mismo
      *       usuario cierra sesión y vuelve a entrar, ya no vale).</li>
      *   <li>Es de un solo uso y vence a los {@link #VIGENCIA} (desde ese instante ya no vale).</li>
+     *   <li>Guarda la versión de acceso del jefe: si después cambia su contraseña o lo desactivan, ya no vale.</li>
      * </ul>
      */
     public static final class Autorizacion {
@@ -180,13 +183,15 @@ public class AuthService {
         public enum Operacion { CANCELAR_VENTA, CANCELAR_PAUSADA, DEVOLUCION }
 
         private final Usuario jefe;
+        private final int versionJefe;
         private final Operacion operacion;
         private final String sesionId;
         private final Instant emitida;
         private boolean usada;
 
-        private Autorizacion(Usuario jefe, Operacion operacion, String sesionId, Instant emitida) {
+        private Autorizacion(Usuario jefe, int versionJefe, Operacion operacion, String sesionId, Instant emitida) {
             this.jefe = jefe;
+            this.versionJefe = versionJefe;
             this.operacion = operacion;
             this.sesionId = sesionId;
             this.emitida = emitida;
@@ -199,6 +204,11 @@ public class AuthService {
 
         public Operacion operacion() {
             return operacion;
+        }
+
+        /** Versión de acceso del jefe al autorizar ({@link Permisos#exigirJefeActivo} la compara al usarla). */
+        int versionJefe() {
+            return versionJefe;
         }
 
         /**

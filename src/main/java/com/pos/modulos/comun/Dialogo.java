@@ -254,6 +254,19 @@ public abstract class Dialogo<T> {
         Controles.mostrarMensaje(mensaje, texto);
     }
 
+    /**
+     * Muestra un error en este diálogo sin cerrarlo, para algo que pasó fuera de él (p. ej. no se pudo guardar la
+     * venta al cerrar la ventana con el cobro abierto): así se lee donde el usuario está mirando.
+     */
+    public void mostrarError(String texto) {
+        error(texto);
+    }
+
+    /** El diálogo que está encima en esas capas, si hay uno abierto. */
+    public static java.util.Optional<Dialogo<?>> activo(StackPane capas) {
+        return java.util.Optional.ofNullable((Dialogo<?>) capas.getProperties().get(ACTIVO));
+    }
+
     protected void limpiarError() {
         Controles.mostrarMensaje(mensaje, null);
     }

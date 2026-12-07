@@ -136,7 +136,7 @@ public abstract class VistaSeccion extends VBox {
      * Todo resultado pasa por la misma cola: si la sección se ve y no hay nada pendiente, se muestra en el acto; si
      * no, se encola y se muestra el lote completo (nunca uno nuevo tapa a uno pendiente ni al revés).
      */
-    private void resultado(String texto, boolean esError) {
+    protected void resultado(String texto, boolean esError) {
         if (getScene() != null && pendientes.isEmpty()) {
             if (esError) {
                 error(texto);

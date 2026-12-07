@@ -170,9 +170,10 @@ public class UsuarioDAOSQLite implements UsuarioDAO {
     @Override
     public void cambiarSecreto(int id, String hashSecreto) {
         bd.usar(c -> {
-            // Con el secreto nuevo, los intentos fallidos del anterior ya no cuentan
-            try (PreparedStatement ps = c.prepareStatement(
-                    "UPDATE usuarios SET hash_secreto = ?, intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id = ?")) {
+            // Con el secreto nuevo, los intentos fallidos del anterior ya no cuentan, y las sesiones abiertas y las
+            // autorizaciones que se dieron con el anterior dejan de valer (sube la versión de sesión)
+            try (PreparedStatement ps = c.prepareStatement("UPDATE usuarios SET hash_secreto = ?, intentos_fallidos = 0,"
+                    + " bloqueado_hasta = NULL, version_sesion = version_sesion + 1 WHERE id = ?")) {
                 ps.setString(1, hashSecreto);
                 ps.setInt(2, id);
                 if (ps.executeUpdate() != 1) {

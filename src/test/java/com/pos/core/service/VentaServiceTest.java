@@ -246,6 +246,29 @@ class VentaServiceTest {
     }
 
     @Test
+    void unaAutorizacionDadaAntesDeCambiarLaContrasenaDelJefeYaNoVale() {
+        ventas.agregar(ticket, caja.leche, PIEZA);
+        Autorizacion vieja = caja.autorizar(Operacion.CANCELAR_VENTA);
+        // El jefe cambia su contraseña (sube su versión de acceso) antes de que se use la autorización
+        caja.datos.usuarios.cambiarSecreto(caja.jefe.id(), Secretos.hashear("jamaica2027"));
+        ValidacionException e = assertThrows(ValidacionException.class, () -> ventas.cancelar(ticket, vieja));
+        assertTrue(e.getMessage().contains("ya no es válida"), e.getMessage());
+        assertFalse(ticket.vacio());
+        ventas.cancelar(ticket, caja.auth.autorizarJefe("jamaica2027", Operacion.CANCELAR_VENTA));
+        assertTrue(ticket.vacio());
+    }
+
+    @Test
+    void unaAutorizacionDeUnJefeDesactivadoYReactivadoYaNoVale() {
+        ventas.agregar(ticket, caja.leche, PIEZA);
+        Autorizacion vieja = caja.autorizar(Operacion.CANCELAR_VENTA);
+        caja.datos.usuarios.cambiarActivo(caja.jefe.id(), false);
+        caja.datos.usuarios.cambiarActivo(caja.jefe.id(), true); // activo otra vez, pero con otra versión de acceso
+        assertThrows(ValidacionException.class, () -> ventas.cancelar(ticket, vieja));
+        assertFalse(ticket.vacio());
+    }
+
+    @Test
     void cancelarUnaVentaPausada() {
         ventas.agregar(ticket, caja.leche, PIEZA);
         long id = ventas.pausar(ticket, "Se fue");

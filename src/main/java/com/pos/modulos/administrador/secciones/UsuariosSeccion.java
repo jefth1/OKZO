@@ -1,12 +1,17 @@
 package com.pos.modulos.administrador.secciones;
 
 import com.pos.app.Contenedor;
+import com.pos.app.Navegador;
 import com.pos.core.model.Rol;
 import com.pos.core.model.Usuario;
+import com.pos.core.service.Permisos;
+import com.pos.core.service.ValidacionException;
+import com.pos.core.session.Sesion;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
 import com.pos.modulos.administrador.dialogos.UsuarioDialogo;
 import com.pos.modulos.comun.ConfirmacionDialogo;
+import com.pos.modulos.comun.SegundoPlano;
 import com.pos.modulos.comun.Tablas;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -69,6 +74,9 @@ public class UsuariosSeccion extends VistaSeccion {
     @Override
     public void alMostrar() {
         recargar();
+        if (ocupado) {
+            aviso(enCurso); // se cambió de sección a la mitad: al volver se sigue viendo qué está pasando
+        }
     }
 
     @Override
@@ -111,7 +119,7 @@ public class UsuariosSeccion extends VistaSeccion {
         cambiar.setDisable(u == null);
         cambiar.setText(u != null && u.esJefe() ? "Cambiar contraseña  Enter" : "Cambiar PIN  Enter");
         // Uno mismo no se puede desactivar (lo impide también el servicio): el botón ni se ofrece
-        boolean yoMismo = u != null && com.pos.core.session.Sesion.activa() && u.id() == com.pos.core.session.Sesion.usuario().id();
+        boolean yoMismo = u != null && Sesion.activa() && u.id() == Sesion.usuario().id();
         estado.setDisable(u == null || yoMismo);
         estado.setText(u != null && !u.activo() ? "Reactivar" : "Desactivar");
     }
@@ -130,29 +138,80 @@ public class UsuariosSeccion extends VistaSeccion {
 
     private void cambiarSecreto() {
         Usuario u = seleccionado();
-        if (u == null) {
+        if (u == null || ocupado) {
             return;
         }
-        panel.mostrar(UsuarioDialogo.cambiarSecreto(u), r -> confirmar(recargar(), r.aviso()));
+        panel.mostrar(UsuarioDialogo.cambiarSecreto(u), r -> {
+            if (Sesion.activa() && u.id() == Sesion.usuario().id()) {
+                // Cambiar la contraseña cierra las sesiones abiertas, también esta: se vuelve a entrar con la nueva
+                if (!Navegador.cerrarSesion("Tu contraseña cambió. Entra con la nueva.")) {
+                    confirmar(false, r.aviso() + " Cierra sesión y entra con la nueva.");
+                }
+                return;
+            }
+            confirmar(recargar(), r.aviso());
+        });
     }
 
     private void cambiarEstado() {
         Usuario u = seleccionado();
-        if (u == null) {
+        if (u == null || ocupado) {
             return;
         }
         if (!u.activo()) {
-            if (intentar(() -> Contenedor.usuarios().cambiarActivo(u.id(), true))) {
-                confirmar(recargar(), "«" + u.nombre() + "» puede volver a entrar.");
-            }
+            cambiarActivo(u, true, "«" + u.nombre() + "» puede volver a entrar.");
             return;
         }
         panel.mostrar(new ConfirmacionDialogo("¿Desactivar a «" + u.nombre() + "»?",
                 "Ya no aparecerá en el login ni podrá hacer nada en el sistema. Su historial (ventas, cortes) "
-                        + "se conserva y puedes reactivarlo cuando quieras.", "Desactivar"), ok -> {
-            if (intentar(() -> Contenedor.usuarios().cambiarActivo(u.id(), false))) {
-                confirmar(recargar(), "«" + u.nombre() + "» quedó desactivado.");
-            }
-        });
+                        + "se conserva y puedes reactivarlo cuando quieras.", "Desactivar"),
+                ok -> cambiarActivo(u, false, "«" + u.nombre() + "» quedó desactivado."));
+    }
+
+    /**
+     * Desactivar o reactivar revoca accesos: puede esperar a que termine de guardarse un archivo y a la base. Va en
+     * segundo plano (la ventana sigue respondiendo); mientras tanto la lista y sus botones no aceptan otro cambio.
+     */
+    private void cambiarActivo(Usuario u, boolean activo, String hecho) {
+        enCurso = (activo ? "Reactivando a «" : "Desactivando a «") + u.nombre() + "»…";
+        limpiarMensaje();
+        aviso(enCurso);
+        ocupar(true);
+        String sesion = Sesion.id();
+        // El resultado pasa por la cola de la sección: si el jefe se fue a otra, lo ve al volver
+        SegundoPlano.ejecutar(() -> Permisos.enSesion(sesion, () -> Contenedor.usuarios().cambiarActivo(u.id(), activo)),
+                r -> {
+                    ocupar(false);
+                    boolean alDia = recargar();
+                    resultado(alDia ? hecho
+                            : hecho + " Se guardó, pero no se pudo actualizar la lista: vuelve a abrir la sección.", !alDia);
+                }, e -> {
+                    ocupar(false);
+                    if (e instanceof ValidacionException) {
+                        resultado(e.getMessage(), true);
+                    } else {
+                        e.printStackTrace(); // detalle técnico a la consola; al jefe, qué hacer
+                        resultado("No se pudo confirmar el cambio. Revisa la lista e intenta de nuevo.", true);
+                    }
+                });
+    }
+
+    private boolean ocupado;
+    /** Lo que se está haciendo («Desactivando a …»), para volver a mostrarlo si se regresa a la sección. */
+    private String enCurso;
+    private Runnable alTerminar = () -> { };
+
+    private void ocupar(boolean valor) {
+        ocupado = valor;
+        tabla.setDisable(valor);
+        // Mientras se guarda, ni la X ni «Cerrar sesión» cortan el cambio a la mitad
+        alTerminar.run();
+        alTerminar = valor ? Navegador.trabajoQueNoSeCorta() : () -> { };
+        if (valor) {
+            cambiar.setDisable(true);
+            estado.setDisable(true);
+        } else {
+            actualizarBotones();
+        }
     }
 }

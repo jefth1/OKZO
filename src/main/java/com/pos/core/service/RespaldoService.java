@@ -363,12 +363,12 @@ public class RespaldoService {
         });
         boolean[] cancelado = {false};
         Publicacion conSesion = paso -> {
-            // Dentro del candado de la sesión («Cerrar sesión» espera a que termine este paso): sigue siendo un jefe
-            // activo y su sesión sigue abierta en el instante de publicar
-            if (!Sesion.siSigueVigente(sesion, () -> {
-                permisos.exigirJefe();
-                paso.hacer();
-            })) {
+            // Sigue siendo un jefe vigente (activo, misma versión de sesión) y ninguna revocación se confirma hasta
+            // publicar; su sesión sigue abierta en el instante de escribir (el candado de la sesión, que espera
+            // «Cerrar sesión», envuelve solo la escritura)
+            boolean[] cerrada = {false};
+            boolean vigente = permisos.siElJefeSigueVigente(() -> cerrada[0] = !Sesion.siSigueVigente(sesion, paso));
+            if (!vigente || cerrada[0]) {
                 cancelado[0] = true;
                 return false;
             }
@@ -382,10 +382,12 @@ public class RespaldoService {
             anotar(jefe, Evento.RESPALDO_INTENTO, "Sin guardar (falta confirmar la carpeta): respaldo manual en " + donde);
             throw e;
         } catch (RuntimeException e) {
-            anotar(jefe, Evento.RESPALDO_INTENTO, (cancelado[0] ? "Cancelado (se cerró la sesión antes de guardar)"
+            anotar(jefe, Evento.RESPALDO_INTENTO, (cancelado[0]
+                    ? "Cancelado (la sesión se cerró o dejó de valer antes de guardar)"
                     : "Fallido") + ": respaldo manual en " + donde);
             if (cancelado[0]) {
-                throw new ValidacionException("Se cerró la sesión antes de guardar el respaldo: no se guardó nada.");
+                throw new ValidacionException("La sesión se cerró o dejó de valer antes de guardar el respaldo: "
+                        + "no se guardó nada.");
             }
             throw e;
         }

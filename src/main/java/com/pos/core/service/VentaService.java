@@ -238,7 +238,7 @@ public class VentaService {
         conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
             Usuario usuario = permisos.exigirUsuario();
             exigirTomaVigente(ticket);
-            permisos.exigirJefeActivo(autorizacion.jefe().id());
+            permisos.exigirJefeActivo(autorizacion);
             resolverReanudada(ticket); // antes de gastar la autorización: si la toma se perdió, no se gasta
             Usuario jefe = autorizacion.consumir(Operacion.CANCELAR_VENTA, reloj.instant());
             bitacora.registrar(usuario.id(), jefe.id(), Evento.VENTA_CANCELADA, "Venta en curso de "
@@ -255,7 +255,7 @@ public class VentaService {
             Turno turno = turnos.exigirAbierto();
             VentaPausada v = ventas.pausada(ventaId, turno.id())
                     .orElseThrow(() -> new ValidacionException("Esa venta ya no está en pausa."));
-            permisos.exigirJefeActivo(autorizacion.jefe().id());
+            permisos.exigirJefeActivo(autorizacion);
             Usuario jefe = autorizacion.consumir(Operacion.CANCELAR_PAUSADA, reloj.instant());
             ventas.eliminarPausada(ventaId);
             bitacora.registrar(usuario.id(), jefe.id(), Evento.VENTA_CANCELADA, "Venta en pausa de "

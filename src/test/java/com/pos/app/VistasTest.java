@@ -1573,6 +1573,215 @@ class VistasTest {
         assertTrue(mismoPanel.get(15, TimeUnit.SECONDS), "El panel debe conservarse (p. ej. con una venta en curso)");
     }
 
+    @Test
+    void cerrarLaVentanaPausaComoCerrarSesionYSiNoSePuedeNoSeCierra() throws Exception {
+        bdConfigurada.usar(c -> c.createStatement().executeUpdate("INSERT OR IGNORE INTO productos (codigo_barras, nombre,"
+                + " unidad, precio_centavos) VALUES ('7501', 'Leche entera 1 L', 'PIEZA', 2950)"));
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        long turno = Contenedor.turnos().abierto().orElseThrow().id();
+        int pausadasAntes = Contenedor.ventas().pausadas().size();
+        CompletableFuture<WritableImage> captura = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                Stage ventana = new Stage();
+                Navegador.iniciar(ventana);
+                Navegador.entrarAlPanel();
+                Parent raiz = ventana.getScene().getRoot();
+                raiz.applyCss();
+                raiz.layout();
+                escanear(raiz, "7501");
+                ((Button) raiz.lookup("#botonCobrar")).fire(); // el cobro queda abierto encima de la caja
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                Parent cobro = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+
+                // 1) No se puede pausar (otra ventana hizo el corte): la ventana no se cierra y el aviso sale en el
+                // cobro, que sigue abierto
+                bdConfigurada.usar(c -> c.createStatement().executeUpdate("UPDATE turnos SET cerrado_en = datetime('now'),"
+                        + " cerrado_por = " + jefe.id() + " WHERE id = " + turno));
+                javafx.stage.WindowEvent cierre = new javafx.stage.WindowEvent(ventana,
+                        javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST);
+                ventana.getOnCloseRequest().handle(cierre);
+                assertTrue(cierre.isConsumed(), "La ventana no se cierra");
+                cobro.applyCss();
+                javafx.scene.control.Label enCobro = (javafx.scene.control.Label) cobro.lookup(".mensaje-error");
+                assertTrue(enCobro.isVisible() && enCobro.getText().contains("vuelve a intentar salir"),
+                        "El aviso se lee en el cobro: " + enCobro.getText());
+                assertTrue(capas.getChildren().contains(cobro), "El cobro sigue abierto");
+                raiz.applyCss();
+                raiz.layout();
+                WritableImage imagen = ventana.getScene().snapshot(null);
+
+                // 2) Con la caja abierta otra vez, la X guarda la venta en pausa y la ventana se cierra
+                bdConfigurada.usar(c -> c.createStatement().executeUpdate(
+                        "UPDATE turnos SET cerrado_en = NULL, cerrado_por = NULL WHERE id = " + turno));
+                cierre = new javafx.stage.WindowEvent(ventana, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST);
+                ventana.getOnCloseRequest().handle(cierre);
+                assertFalse(cierre.isConsumed(), "Con la venta guardada, se cierra");
+                captura.complete(imagen); // después del segundo intento: lo de abajo ya ve la venta en pausa
+            } catch (Throwable t) {
+                captura.completeExceptionally(t);
+            } finally {
+                Navegador.alSalir(null);
+            }
+        });
+        try {
+            guardarPng(captura.get(15, TimeUnit.SECONDS), Path.of("target", "capturas", "13c-cerrar-ventana-cobro.png"));
+            var pausadas = Contenedor.ventas().pausadas();
+            assertEquals(pausadasAntes + 1, pausadas.size(), "La venta quedó en pausa (F7)");
+            var guardada = pausadas.stream().filter(v -> "Pausada al salir".equals(v.nota())).findFirst().orElseThrow();
+            assertEquals(2950, guardada.totalCentavos());
+        } finally {
+            // Limpieza aunque algo falle: la caja abierta y sin esta venta en pausa (las demás capturas no cuentan
+            // con ella), y sin la sesión de Ana
+            bdConfigurada.usar(c -> c.createStatement().executeUpdate(
+                    "UPDATE turnos SET cerrado_en = NULL, cerrado_por = NULL WHERE id = " + turno));
+            Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+            for (var v : Contenedor.ventas().pausadas()) {
+                if ("Pausada al salir".equals(v.nota())) {
+                    Contenedor.ventas().cancelarPausada(v.id(), Contenedor.auth().autorizarJefe("tortillas2026",
+                            com.pos.core.service.AuthService.Autorizacion.Operacion.CANCELAR_PAUSADA));
+                }
+            }
+            Sesion.cerrar();
+        }
+    }
+
+    @Test
+    void elJefeCambiaSuContrasenaYVuelveAlLoginConUnAviso() throws Exception {
+        com.pos.core.service.AuthService.Acceso acceso = Contenedor.auth().entrar(jefe.id(), "tortillas2026");
+        Sesion.iniciar(acceso.usuario(), Apariencia.PREDETERMINADA, acceso.versionSesion());
+        // Otra operación retiene el candado de revocaciones (como una exportación que tarda): el cambio se queda
+        // «Guardando…» en segundo plano, con la ventana respondiendo, hasta que se suelte
+        java.util.concurrent.CountDownLatch tomado = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch soltar = new java.util.concurrent.CountDownLatch(1);
+        Thread retiene = new Thread(() -> com.pos.core.service.Permisos.revocando(bdConfigurada, () -> {
+            tomado.countDown();
+            try {
+                soltar.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }));
+        retiene.start();
+        assertTrue(tomado.await(5, TimeUnit.SECONDS));
+        java.util.concurrent.atomic.AtomicBoolean cambiada = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicReference<Stage> ventanaRef = new java.util.concurrent.atomic.AtomicReference<>();
+        CompletableFuture<WritableImage> dialogo = new CompletableFuture<>();
+        CompletableFuture<WritableImage> guardando = new CompletableFuture<>();
+        try {
+            Platform.runLater(() -> {
+                try {
+                    Stage ventana = new Stage();
+                    ventanaRef.set(ventana);
+                    Navegador.iniciar(ventana);
+                    Navegador.entrarAlPanel();
+                    Parent raiz = ventana.getScene().getRoot();
+                    raiz.applyCss();
+                    raiz.layout();
+                    navegar(raiz, "Usuarios");
+                    @SuppressWarnings("unchecked")
+                    javafx.scene.control.TableView<Usuario> tabla =
+                            (javafx.scene.control.TableView<Usuario>) raiz.lookup(".table-view");
+                    tabla.getSelectionModel().select(tabla.getItems().stream().filter(u -> u.id() == jefe.id())
+                            .findFirst().orElseThrow());
+                    boton(raiz, "Cambiar contraseña").fire();
+                    javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                    capas.applyCss();
+                    capas.layout();
+                    Parent caja = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                    // El diálogo avisa que se cerrará la sesión
+                    assertTrue(caja.lookupAll(".label").stream().anyMatch(n -> ((javafx.scene.control.Label) n)
+                            .getText().startsWith("Al guardar se cierra tu sesión")));
+                    dialogo.complete(ventana.getScene().snapshot(null));
+                    for (Node n : caja.lookupAll(".password-field")) {
+                        ((javafx.scene.control.PasswordField) n).setText("jamaica2027");
+                    }
+                    Button guardar = boton(caja, "Guardar");
+                    guardar.fire();
+                    // En segundo plano: se ve que se está guardando y no se puede reenviar ni cancelar
+                    assertTrue(caja.lookupAll(".mensaje-aviso").stream().anyMatch(n -> n.isVisible()
+                            && ((javafx.scene.control.Label) n).getText().startsWith("Guardando…")));
+                    assertTrue(guardar.isDisabled() && boton(caja, "Cancelar").isDisabled());
+                    assertTrue(Sesion.activa(), "Aún no se confirma");
+                    // Ni la X ni «Cerrar sesión» cortan el cambio a la mitad
+                    java.util.List<String> avisos = new java.util.ArrayList<>();
+                    var avisoNormal = Navegador.avisarQueNoSePuedeSalir;
+                    Navegador.avisarQueNoSePuedeSalir = avisos::add;
+                    try {
+                        javafx.stage.WindowEvent cierre = new javafx.stage.WindowEvent(ventana,
+                                javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST);
+                        ventana.getOnCloseRequest().handle(cierre);
+                        assertTrue(cierre.isConsumed(), "La ventana no se cierra mientras se guarda");
+                        assertFalse(Navegador.cerrarSesion(), "No se sale mientras se guarda");
+                    } finally {
+                        Navegador.avisarQueNoSePuedeSalir = avisoNormal;
+                    }
+                    assertEquals(java.util.List.of(Navegador.AVISO_SIN_CORTAR, Navegador.AVISO_SIN_CORTAR), avisos,
+                            "Cada intento rechazado avisa en la pantalla actual");
+                    assertTrue(Sesion.activa());
+                    raiz.applyCss();
+                    raiz.layout();
+                    guardando.complete(ventana.getScene().snapshot(null));
+                } catch (Throwable t) {
+                    dialogo.completeExceptionally(t);
+                    guardando.completeExceptionally(t);
+                }
+            });
+            WritableImage imagenDialogo = dialogo.get(15, TimeUnit.SECONDS);
+            WritableImage imagenGuardando = guardando.get(15, TimeUnit.SECONDS);
+            // Se suelta antes de escribir las imágenes: el cambio no se acerca a su plazo
+            soltar.countDown();
+            guardarPng(imagenDialogo, Path.of("target", "capturas", "13a-contrasena-propia.png"));
+            guardarPng(imagenGuardando, Path.of("target", "capturas", "13d-contrasena-guardando.png"));
+        } finally {
+            soltar.countDown();
+            retiene.join(10_000);
+        }
+        // Confirmado el cambio, sale al login, que lo dice una sola vez
+        WritableImage login = null;
+        long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        try {
+            while (login == null) {
+                CompletableFuture<WritableImage> intento = new CompletableFuture<>();
+                Platform.runLater(() -> {
+                    try {
+                        Parent alSalir = ventanaRef.get().getScene().getRoot();
+                        alSalir.applyCss();
+                        alSalir.layout();
+                        javafx.scene.control.Label aviso = (javafx.scene.control.Label) alSalir.lookup("#avisoRestauracion");
+                        if (aviso == null || !aviso.isVisible()) {
+                            intento.complete(null);
+                            return;
+                        }
+                        cambiada.set(true);
+                        assertEquals("Tu contraseña cambió. Entra con la nueva.", aviso.getText());
+                        assertFalse(Sesion.activa(), "La sesión se cerró");
+                        intento.complete(ventanaRef.get().getScene().snapshot(null));
+                    } catch (Throwable t) {
+                        intento.completeExceptionally(t);
+                    }
+                });
+                login = intento.get(15, TimeUnit.SECONDS);
+                if (login == null && System.nanoTime() > limite) {
+                    throw new AssertionError("No se abrió el login con el aviso");
+                }
+            }
+            guardarPng(login, Path.of("target", "capturas", "13b-login-contrasena-cambio.png"));
+        } finally {
+            // Se deja la contraseña de siempre (las demás pruebas la usan), solo si de verdad se cambió
+            if (cambiada.get() || !Sesion.activa()) {
+                com.pos.core.service.AuthService.Acceso nuevo = Contenedor.auth().entrar(jefe.id(), "jamaica2027");
+                Sesion.iniciar(nuevo.usuario(), Apariencia.PREDETERMINADA, nuevo.versionSesion());
+                Contenedor.usuarios().cambiarContrasena(jefe.id(), "tortillas2026", "tortillas2026");
+            }
+            Sesion.cerrar();
+        }
+    }
+
     /** Carga la vista en el hilo de JavaFX, aplica el tema, valida el CSS y guarda un PNG. */
     private static void capturar(Vista vista, Apariencia apariencia, String nombre) throws Exception {
         capturar(vista, apariencia, nombre, raiz -> { });
