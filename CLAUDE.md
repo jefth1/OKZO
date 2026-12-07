@@ -19,13 +19,15 @@ Claude Opus actúa como **desarrollador principal especializado en puntos de ven
 4. Commit por sección aprobada. Las decisiones nuevas se escriben en `contexto/` en el mismo commit.
 
 ## Comandos
-- `mvn test` · pruebas y capturas de pantalla en `target/capturas/`
-- `mvn javafx:run` · ejecutar la app
+- `./mvnw test` (o `mvn test`) · pruebas y capturas de pantalla en `target/capturas/`
+- `./mvnw javafx:run` · ejecutar la app
 - `scripts/revisar.sh <astra|sol> <seccion> <ronda> [extra.md]` · revisión con Codex
 - `empaquetado/empaquetar.sh` (Linux) · `empaquetado\empaquetar.ps1` (Windows) · instaladores con Java incluido en `target/paquete/`
-- `git tag vX.Y.Z && git push origin vX.Y.Z` · GitHub Actions (`.github/workflows/lanzamiento.yml`) construye Windows y Linux y crea el Release
+- `git tag vX.Y.Z && git push origin vX.Y.Z` · GitHub Actions (`.github/workflows/lanzamiento.yml`) corre las pruebas, construye Windows y Linux, prueba que cada paquete arranque y crea el Release
+- Probar un paquete a mano: `JAVA_TOOL_OPTIONS=-Duser.home=<carpeta vacía> OKZO --comprobar-arranque=<archivo>` (cambiar `HOME` no basta: tocaría el `~/.okzo` real)
 
 ## Estado
 - [x] Módulo 1: Login (configuración inicial, login PIN/contraseña, apariencia por trabajador)
 - [x] Módulo 2: Caja (venta, cobro, pausas, devoluciones, cancelación, apertura y corte; impresión de ticket pendiente)
 - [x] Módulo 3: Jefe — [x] sección C (productos, categorías, inventario) · [x] D (usuarios, proveedores, clientes, configuración) · [x] E1 (inicio, reportes, cortes) · [x] E2 (Excel: exportar e importar inventario)
+- [ ] Versión 1.0.1 (rama `version-1.0.1`, plan en `contexto/05-modulos.md`): [x] G1 datos seguros · [x] G2 caja · [x] G3 permisos del cajero · [x] G4 pulido, limpieza y lanzamiento · [ ] revisiones de Codex pendientes y auditoría final. Sin impresión de tickets.

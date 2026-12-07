@@ -20,7 +20,7 @@
 
     <groupId>com.pos</groupId>
     <artifactId>punto-de-venta</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>Punto de Venta</name>
 
     <properties>

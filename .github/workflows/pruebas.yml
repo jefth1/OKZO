@@ -1,0 +1,43 @@
+# Corre todas las pruebas de OKZO (también las de pantallas, con una pantalla virtual).
+# Se dispara en cada push y pull request, y el flujo de lanzamiento la usa antes de construir: si falla, no se publica.
+name: Pruebas
+
+on:
+  push:
+    branches-ignore: ["main", "master"]
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Qué versión probar (etiqueta o rama)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # Pantalla virtual para las pruebas de pantallas, y la letra que usa OKZO (Noto Sans) para medir igual que en
+      # las tiendas: las pruebas revisan que ningún texto quede recortado
+      - name: Pantalla virtual y letras
+        run: sudo apt-get update && sudo apt-get install -y xvfb fonts-noto-core
+      - name: Pruebas
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" ./mvnw -B test
+      - name: Capturas de pantalla (para revisar si algo falló)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: target/capturas/
+          if-no-files-found: ignore

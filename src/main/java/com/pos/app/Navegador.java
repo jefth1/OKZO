@@ -55,6 +55,7 @@ public final class Navegador {
     private static Vista enCarga;
     /** Propiedad de una raíz con lo que debe correr al volver a mostrarse (p. ej. refrescar la sección). */
     public static final String AL_VOLVER = "okzo.alVolver";
+    private static Vista mostrada;
     /** Mensaje que el login muestra una vez al abrirse (p. ej. «tu contraseña cambió»). */
     private static String avisoParaElLogin;
 
@@ -114,6 +115,12 @@ public final class Navegador {
     public static void mostrar(Vista vista) {
         escena.setRoot(cargar(vista));
         GestorTema.aplicar(escena, aparienciaActual());
+        mostrada = vista;
+    }
+
+    /** La última pantalla completa que se mostró (la usa la comprobación de arranque del paquete). */
+    public static Vista mostrada() {
+        return mostrada;
     }
 
     /**

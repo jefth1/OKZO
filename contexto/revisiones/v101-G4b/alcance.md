@@ -1,6 +1,6 @@
 # Alcance · 1.0.1 · G4b: limpieza
 
-Revisa el commit «G4b: limpieza». El detalle está en `contexto/05-modulos.md`, en la nota «Hecho (G4b)» de la
+Revisa el commit `8fc6c15` («G4b: limpieza»), con `git show 8fc6c15`. El detalle está en `contexto/05-modulos.md`, en la nota «Hecho (G4b)» de la
 sección G4.
 
 ## Qué entra

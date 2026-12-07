@@ -1,4 +1,4 @@
-## OKZO · Punto de venta
+## OKZO 1.0.1 · Punto de venta
 
 Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java): no hay que instalar nada más.
 
@@ -11,16 +11,37 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 | **Ubuntu / Debian / Mint** | `okzo_…_amd64.deb` | Doble clic (o `sudo apt install ./okzo_…_amd64.deb`). Queda en el menú de aplicaciones. |
 | Cualquier Linux | `OKZO-…-linux.tar.gz` | `tar -xzf OKZO-…-linux.tar.gz` y abrir `OKZO/bin/OKZO`. |
 
-### Primer arranque
-
-OKZO empieza **vacío, sin jefe ni trabajadores**. La primera vez pide la configuración inicial: nombre de la
-tienda y la cuenta del jefe. Después, el jefe da de alta a los trabajadores, productos e inventario.
-
-Los datos se guardan en el equipo, en la carpeta `.okzo` del usuario
-(Windows: `C:\Users\<usuario>\.okzo\okzo.db` · Linux: `~/.okzo/okzo.db`).
-Respalda esa carpeta. Al instalar una versión nueva, los datos se conservan.
-
 > Windows puede mostrar «Windows protegió su PC» porque el instalador no está firmado: elige
 > **Más información → Ejecutar de todas formas**.
 
-Pendiente en esta versión: impresión de tickets.
+### Qué hay de nuevo
+
+- **Tus datos, más seguros:**
+  - respaldo automático en cada corte y antes de actualizar;
+  - «Respaldar ahora» a una memoria USB;
+  - restaurar un respaldo;
+  - OKZO no se abre dos veces en la misma computadora.
+- **El cajero cuida los productos cuando no estás:**
+  - en **Usuarios → Permisos** eliges qué puede hacer cada cajero: ver inventario (sin costos), registrar entradas,
+    agregar proveedores, dar de alta y editar productos, ajustar existencias, cambiar precios;
+  - en Caja abre «Productos» con **F5**;
+  - lo que da de alta un cajero no se vende hasta que lo apruebas; Inicio te dice cuántos hay.
+- **Caja:**
+  - el jefe también vende en su caja;
+  - el corte compara el resumen completo;
+  - se pide confirmar un cambio grande;
+  - al reanudar una venta se avisa si cambió un precio.
+- **Inventario:** lo agotado se marca para resurtir aunque no tenga mínimo.
+
+### Al actualizar desde la 1.0.0
+
+Tus datos se conservan: OKZO los mueve a `.okzo/datos` y antes guarda un respaldo. Tus cajeros reciben los permisos
+por omisión (ver inventario, registrar entradas y agregar proveedores); Inicio te lo recuerda para que los revises.
+Cómo volver a la 1.0.0: ver el README del proyecto.
+
+### Respalda fuera de la computadora
+
+Entra a **Configuración → Respaldos → «Respaldar ahora»** y elige una memoria USB. Guárdala en un lugar seguro: la
+copia trae los datos de la tienda.
+
+**No imprime tickets** en esta versión: la venta se cobra y se registra igual.

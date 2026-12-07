@@ -31,8 +31,48 @@ public class MainApp extends Application {
             alerta.show();
         });
 
+        java.util.Optional<java.nio.file.Path> comprobacion = archivoDeComprobacion();
+        if (comprobacion.isPresent() && java.nio.file.Files.exists(
+                java.nio.file.Path.of(System.getProperty("user.home"), ".okzo"))) {
+            // La prueba solo corre en una carpeta de datos vacía: nunca traslada ni migra los datos de una tienda
+            terminarComprobacion(comprobacion.get(), "FALLA ya hay una carpeta .okzo en " + System.getProperty("user.home"), 3);
+            return;
+        }
         Navegador.iniciar(stage);
         PuestaEnMarcha.iniciar(stage);
+        comprobacion.ifPresent(MainApp::comprobarArranque);
+    }
+
+    /** El archivo de {@code --comprobar-arranque=<archivo>}, si se pidió la prueba del paquete. */
+    private java.util.Optional<java.nio.file.Path> archivoDeComprobacion() {
+        String prefijo = "--comprobar-arranque=";
+        return getParameters().getRaw().stream().filter(a -> a.startsWith(prefijo)).findFirst()
+                .map(a -> java.nio.file.Path.of(a.substring(prefijo.length())));
+    }
+
+    /**
+     * {@code --comprobar-arranque=<archivo>}: la prueba del paquete en el flujo de GitHub. Abre OKZO como siempre (con
+     * su Java incluido, sus módulos y una carpeta de datos nueva), espera 2 segundos, escribe en el archivo qué
+     * pantalla quedó («OK CONFIGURACION_INICIAL» en una computadora nueva) y cierra. Si el arranque falla, el archivo
+     * no dice OK.
+     */
+    private static void comprobarArranque(java.nio.file.Path archivo) {
+        javafx.animation.PauseTransition espera = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(2));
+        espera.setOnFinished(e -> {
+            Vista vista = Navegador.mostrada();
+            boolean bien = vista == Vista.CONFIGURACION_INICIAL;
+            terminarComprobacion(archivo, (bien ? "OK " : "FALLA ") + vista, bien ? 0 : 2);
+        });
+        espera.play();
+    }
+
+    private static void terminarComprobacion(java.nio.file.Path archivo, String resultado, int codigo) {
+        try {
+            java.nio.file.Files.writeString(archivo, resultado + System.lineSeparator());
+        } catch (java.io.IOException ex) {
+            ex.printStackTrace();
+        }
+        System.exit(codigo);
     }
 
     public static void main(String[] args) {

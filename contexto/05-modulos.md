@@ -758,6 +758,35 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   - el texto vacío ya no habla de casillas;
   - Inventario menciona lo agotado;
   - un nombre de archivo largo en Importar se acorta, con el nombre completo al pasar el ratón.
+- ✅ Aprobado por Sonnet (`contexto/revisiones/v101-G4b/`).
+
+*Hecho (G4c · lanzamiento):*
+- **Versión 1.0.1** en `pom.xml`. Los comentarios de los empaquetadores ya dicen `.okzo/datos`.
+- **`.github/workflows/pruebas.yml`:**
+  - corre `./mvnw -B test` con pantalla virtual (`xvfb-run`, 1920×1080) y la letra Noto Sans (`fonts-noto-core`),
+    para medir los recortes igual que en las tiendas;
+  - sube las capturas como artefacto, también si algo falla;
+  - corre en cada push (salvo main/master) y en cada pull request.
+- **`lanzamiento.yml`:**
+  - primero llama a `pruebas.yml` con la etiqueta, y Linux y Windows esperan a que pase (`needs: pruebas`);
+  - cada empaquetado prueba que su portable arranque;
+  - `publicar` necesita los dos: si algo falla, no se publica nada.
+- **Prueba de arranque del paquete (`--comprobar-arranque=<archivo>` en `MainApp`):**
+  - abre OKZO con su Java incluido en una carpeta de datos nueva (`JAVA_TOOL_OPTIONS=-Duser.home=<temporal>`; ojo:
+    cambiar `HOME` no basta, Java toma la carpeta del usuario del sistema);
+  - a los 2 s escribe la pantalla que quedó y cierra: «OK CONFIGURACION_INICIAL» sale con código 0; cualquier otra
+    pantalla (aviso de arranque, recuperación) escribe FALLA y sale con 2;
+  - **si ya existe `~/.okzo` no arranca** (FALLA, código 3): la prueba nunca traslada ni migra los datos de una
+    tienda;
+  - `Navegador.mostrada()` dice qué pantalla completa se mostró al último.
+- **README y `empaquetado/NOTAS.md`** (las notas del Release):
+  - qué hay de nuevo;
+  - dónde quedan los datos;
+  - respaldo a USB fuera de la computadora;
+  - restaurar;
+  - cómo volver a la 1.0.0 con el respaldo «antes-de-actualizar» (esquema 8), renombrando `.okzo`;
+  - que no imprime tickets (el folio se ve en «Ventas del turno»);
+  - el wrapper `./mvnw`.
 
 ### Decisiones técnicas (G1a · arranque seguro)
 - Paquete `core/datos`: `CarpetaDatos` (rutas, permisos 700/600, sincronizar archivo y carpeta), `CandadoInstancia`
