@@ -57,8 +57,9 @@ public class InventarioService {
      *
      * @param unidadCapturada unidad con la que el jefe escribió la cantidad (la del producto al abrir)
      * @param cantidad        en milésimas, mayor a cero
-     * @param costoUnitario   a cuánto se compró cada unidad; null o 0 = no se sabe. Si viene, pasa a ser
-     *                        el costo del producto (último costo) y el cambio queda en la bitácora
+     * @param costoUnitario   a cuánto se compró cada unidad; null o 0 = no se sabe. Queda en el movimiento. Si
+     *                        quien registra puede cambiar costos (el jefe, o un cajero con «Cambiar precios y
+     *                        costos»), pasa a ser el costo del producto y el cambio queda en la bitácora
      * @param proveedorId     de quién, o null
      * @throws InventarioDesactualizadoException si la unidad del producto ya no es la capturada
      */

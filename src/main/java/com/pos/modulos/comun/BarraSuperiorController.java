@@ -32,15 +32,35 @@ public class BarraSuperiorController {
         String panel = u.esJefe() ? "Panel del jefe" : "Productos";
         seccion.setText(enCaja ? "Caja" : panel);
         usuario.setText(u.nombre() + " · " + u.rol().etiqueta());
-        if (com.pos.modulos.administrador.Seccion.hayPanelParaLaSesion()) {
-            cambiarPantalla.setText(enCaja ? panel + "  F5" : "Caja");
-            cambiarPantalla.setVisible(true);
-            cambiarPantalla.setManaged(true);
-        }
+        cambiarPantalla.setText(enCaja ? panel + "  F5" : "Caja");
+        actualizarCambiarPantalla();
+        // La caja queda viva toda la sesión: al volver a mostrarse, el botón refleja los permisos de ese momento
+        raiz.sceneProperty().addListener((o, antes, ahora) -> {
+            if (ahora != null) {
+                actualizarCambiarPantalla();
+            }
+        });
         // Se reacomoda al cambiar el ancho de la ventana, la letra o el nombre de la tienda
         raiz.widthProperty().addListener((o, a, b) -> acomodar());
         nombreTienda.widthProperty().addListener((o, a, b) -> acomodar());
         acciones.widthProperty().addListener((o, a, b) -> acomodar());
+    }
+
+    /**
+     * El botón para cambiar entre Caja y el panel: en el panel siempre (para volver a Caja); en Caja, si hay panel (el
+     * jefe, o un cajero con permisos de productos). Si no se pueden leer los permisos, no se ofrece; F5 los vuelve a
+     * revisar y lo explica.
+     */
+    private void actualizarCambiarPantalla() {
+        boolean mostrar;
+        try {
+            mostrar = !enCaja || com.pos.modulos.administrador.Seccion.hayPanelParaLaSesion();
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // detalle técnico a la consola; la caja sigue funcionando
+            mostrar = false;
+        }
+        cambiarPantalla.setVisible(mostrar);
+        cambiarPantalla.setManaged(mostrar);
     }
 
     /**
