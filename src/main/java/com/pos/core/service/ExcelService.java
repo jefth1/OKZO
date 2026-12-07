@@ -124,7 +124,7 @@ public class ExcelService {
             libro.hoja("Existencias", "Producto", "Unidad", "Existencia", "Stock mínimo", "Estado", "Costo",
                     "Valor al costo");
             for (Producto p : d.productos()) {
-                String estado = p.existencia() < 0 ? "Negativo" : p.requiereResurtir() ? "Bajo" : "Bien";
+                String estado = p.requiereResurtir() ? p.marcaResurtir() : "Bien";
                 libro.fila(p.nombre(), p.unidad().etiqueta(), new Cantidad(p.existencia(), p.unidad()),
                         new Cantidad(p.stockMinimo(), p.unidad()), estado,
                         p.costoCentavos() == 0 ? null : new Pesos(p.costoCentavos()),

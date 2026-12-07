@@ -23,11 +23,11 @@ public class ProductoDAOSQLite implements ProductoDAO {
             + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, por_aprobar";
 
     /**
-     * Hay que resurtir: existencia negativa, o en su mínimo o por debajo. Misma regla que
-     * {@link Producto#requiereResurtir()}.
+     * Hay que resurtir: agotado o en negativo (aunque no tenga mínimo), o en su mínimo o por debajo; nunca uno por
+     * aprobar. Misma regla que {@link Producto#requiereResurtir()}.
      */
     private static final String REQUIERE_RESURTIR =
-            "(existencia < 0 OR (stock_minimo > 0 AND existencia <= stock_minimo))";
+            "(por_aprobar = 0 AND (existencia <= 0 OR (stock_minimo > 0 AND existencia <= stock_minimo)))";
 
     private final ConexionBD bd;
 
@@ -335,9 +335,9 @@ public class ProductoDAOSQLite implements ProductoDAO {
     @Override
     public List<Producto> stockBajo() {
         return bd.usar(c -> {
-            // Lo más urgente primero: los negativos y luego la menor proporción de existencia contra el mínimo
+            // Lo más urgente primero: los negativos, los agotados y luego la menor proporción contra el mínimo
             String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND " + REQUIERE_RESURTIR
-                    + " ORDER BY CASE WHEN existencia < 0 THEN 0 ELSE 1 END, "
+                    + " ORDER BY CASE WHEN existencia < 0 THEN 0 WHEN existencia = 0 THEN 1 ELSE 2 END, "
                     + "CAST(existencia AS REAL) / NULLIF(stock_minimo, 0), nombre COLLATE NOCASE";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 return lista(ps);

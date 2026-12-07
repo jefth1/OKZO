@@ -727,6 +727,19 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   cómo respaldar fuera de la computadora, cómo volver a una versión anterior), auditoría final de Codex con pruebas, y
   la etiqueta `v1.0.1` solo cuando el dueño lo pida.
 
+*Hecho (G4a · resurtir y diseño):*
+- **Resurtir:** `Producto.requiereResurtir` y la consulta del DAO incluyen lo agotado (existencia 0 o menos), aunque
+  no tenga mínimo; un producto por aprobar no cuenta.
+  - Orden de urgencia: negativo, agotado y luego la proporción contra el mínimo.
+  - `marcaResurtir()` da «Negativo», «Agotado» o «Bajo» en un solo lugar: tabla, Excel e Inicio («(agotado)»).
+- **Productos:** las casillas «Solo por resurtir», «Solo por aprobar» y «Ver desactivados» se juntan en un selector
+  «Mostrar» (Activos, Por resurtir, Por aprobar, Activos y desactivados). Los filtros caben en un renglón junto a la
+  categoría y la tabla gana alto a 1000 × 640 con letra grande.
+- **Importar:** el nombre del archivo va junto a los botones; con la vista previa se oculta la ayuda inicial; el
+  orden es resumen, filas y el detalle de la elegida, así que en pantalla chica se ven filas al abrir.
+- **Inicio:** «La semana día por día» y «Stock por acabarse» van lado a lado si caben (FlowPane con tarjetas de 30em,
+  alineadas arriba); si no, uno bajo el otro.
+
 ### Decisiones técnicas (G1a · arranque seguro)
 - Paquete `core/datos`: `CarpetaDatos` (rutas, permisos 700/600, sincronizar archivo y carpeta), `CandadoInstancia`
   (`FileChannel.tryLock` sobre `okzo.lock`), `InspectorBase` (revisión de solo lectura: `quick_check`, versión,

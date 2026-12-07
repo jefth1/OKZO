@@ -48,7 +48,7 @@ final class CeldasProducto {
         return c;
     }
 
-    /** Existencia alineada a la derecha, con la marca "Negativo" o "Bajo" si hay que resurtir. */
+    /** Existencia alineada a la derecha, con la marca "Negativo", "Agotado" o "Bajo" si hay que resurtir. */
     static TableColumn<Producto, Producto> existencia() {
         TableColumn<Producto, Producto> c = new TableColumn<>("Existencia");
         c.setCellValueFactory(d -> new SimpleObjectProperty<>(d.getValue()));
@@ -67,7 +67,7 @@ final class CeldasProducto {
                 caja.getStyleClass().add("fila");
                 caja.setAlignment(Pos.CENTER_RIGHT);
                 if (p.requiereResurtir()) {
-                    caja.getChildren().add(marca(p.existencia() < 0 ? "Negativo" : "Bajo", "etiqueta-stock-bajo"));
+                    caja.getChildren().add(marca(p.marcaResurtir(), "etiqueta-stock-bajo"));
                 }
                 caja.getChildren().add(new Label(p.unidad().formato(p.existencia())));
                 setGraphic(caja);

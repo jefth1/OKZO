@@ -87,7 +87,7 @@ public interface ProductoDAO {
     List<Movimiento> movimientos(Long productoId, int limite, Movimiento anteriorA);
 
     /**
-     * Activos que hay que resurtir (existencia negativa, o en su mínimo o por debajo), primero los más
+     * Activos que hay que resurtir (agotados, en negativo, o en su mínimo o por debajo), primero los más
      * urgentes. Misma regla que {@link Producto#requiereResurtir()}.
      */
     List<Producto> stockBajo();

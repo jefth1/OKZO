@@ -702,6 +702,11 @@
     -fx-max-width: 34em;
 }
 
+/* Inicio: la semana y el stock lado a lado si caben (FlowPane), cada uno con el mismo ancho */
+.panel-lado {
+    -fx-pref-width: 30em;
+}
+
 .renglon-stock {
     -fx-padding: 0 0 0.45em 0;
     -fx-border-color: -okzo-linea;

@@ -41,10 +41,19 @@ public record Producto(
     }
 
     /**
-     * ¿Hay que resurtirlo? Si la existencia es negativa (se vendió sin existencia registrada) o está en su
-     * mínimo o por debajo. La misma regla usa la consulta {@code stockBajo} del DAO.
+     * ¿Hay que resurtirlo? Si se agotó o quedó en negativo (se vendió sin existencia registrada), aunque no tenga
+     * mínimo, o si está en su mínimo o por debajo. Uno por aprobar no: su mercancía entra al aprobarlo. La misma regla
+     * usa la consulta {@code stockBajo} del DAO.
      */
     public boolean requiereResurtir() {
-        return existencia < 0 || (stockMinimo > 0 && existencia <= stockMinimo);
+        return !porAprobar && (existencia <= 0 || (stockMinimo > 0 && existencia <= stockMinimo));
+    }
+
+    /** La marca de resurtir: "Negativo", "Agotado" o "Bajo" (null si no hay que resurtir). */
+    public String marcaResurtir() {
+        if (!requiereResurtir()) {
+            return null;
+        }
+        return existencia < 0 ? "Negativo" : existencia == 0 ? "Agotado" : "Bajo";
     }
 }

@@ -18,8 +18,8 @@ import java.util.Map;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -41,9 +41,25 @@ public class ProductosSeccion extends VistaSeccion {
 
     private final TextField buscar = new TextField();
     private final ComboBox<Elegible> categoria = new ComboBox<>();
-    private final CheckBox desactivados = new CheckBox("Ver desactivados");
-    private final CheckBox soloBajo = new CheckBox("Solo por resurtir");
-    private final CheckBox soloPorAprobar = new CheckBox("Solo por aprobar");
+    /** Qué productos mostrar. Un solo selector: con letra grande en pantalla chica, la tabla conserva su alto. */
+    private enum Mostrar {
+        ACTIVOS("Activos"), POR_RESURTIR("Por resurtir"), POR_APROBAR("Por aprobar"),
+        CON_DESACTIVADOS("Activos y desactivados");
+
+        private final String texto;
+
+        Mostrar(String texto) {
+            this.texto = texto;
+        }
+
+        @Override
+        public String toString() {
+            return texto;
+        }
+    }
+
+    private final ComboBox<Mostrar> mostrar = new ComboBox<>(javafx.collections.FXCollections.observableArrayList(
+            Mostrar.values()));
     /** Puede dar de alta (el jefe, o un cajero con «Alta y edición de productos»). */
     private final boolean puedeDarDeAlta = puede(Permiso.ALTA_PRODUCTOS);
     /** Puede abrir un producto para cambiarlo: sus datos o su precio. */
@@ -73,9 +89,9 @@ public class ProductosSeccion extends VistaSeccion {
                 recargar();
             }
         });
-        desactivados.setOnAction(e -> recargar());
-        soloBajo.setOnAction(e -> recargar());
-        soloPorAprobar.setOnAction(e -> recargar());
+        mostrar.getSelectionModel().select(Mostrar.ACTIVOS);
+        mostrar.setAccessibleText("Mostrar");
+        mostrar.setOnAction(e -> recargar());
 
         Button nuevo = new Button("Nuevo producto  Ctrl+N");
         nuevo.getStyleClass().add("primario");
@@ -86,7 +102,12 @@ public class ProductosSeccion extends VistaSeccion {
         HBox busqueda = new HBox(buscar, nuevo);
         busqueda.getStyleClass().add("fila");
         busqueda.setAlignment(Pos.CENTER_LEFT);
-        FlowPane filtros = new FlowPane(categoria, soloBajo, soloPorAprobar, desactivados);
+        Label etiquetaMostrar = new Label("Mostrar");
+        etiquetaMostrar.setLabelFor(mostrar);
+        HBox conEtiqueta = new HBox(etiquetaMostrar, mostrar);
+        conEtiqueta.getStyleClass().add("fila");
+        conEtiqueta.setAlignment(Pos.CENTER_LEFT);
+        FlowPane filtros = new FlowPane(categoria, conEtiqueta);
         filtros.getStyleClass().add("opciones");
         filtros.setAlignment(Pos.CENTER_LEFT);
 
@@ -185,12 +206,13 @@ public class ProductosSeccion extends VistaSeccion {
         boolean bien = intentar(() -> {
             FiltroProductos filtro = new FiltroProductos(buscar.getText(),
                     categoria.getValue() == null ? null : categoria.getValue().id(),
-                    desactivados.isSelected(), soloBajo.isSelected());
+                    mostrar.getValue() == Mostrar.CON_DESACTIVADOS, mostrar.getValue() == Mostrar.POR_RESURTIR);
             List<Producto> lista = Contenedor.productos().listar(filtro);
-            tabla.getItems().setAll(soloPorAprobar.isSelected()
+            boolean soloPorAprobar = mostrar.getValue() == Mostrar.POR_APROBAR;
+            tabla.getItems().setAll(soloPorAprobar
                     ? lista.stream().filter(Producto::porAprobar).toList() : lista);
             boolean filtrando = !buscar.getText().isBlank() || filtro.categoriaId() != null || filtro.soloStockBajo();
-            if (soloPorAprobar.isSelected() && !filtrando) {
+            if (soloPorAprobar && !filtrando) {
                 Tablas.mensajeVacio(tabla, "No hay productos por aprobar.");
                 seleccionar(elegido);
                 return;
@@ -200,10 +222,11 @@ public class ProductosSeccion extends VistaSeccion {
                     : !jefe && puedeDarDeAlta
                             ? "Aún no hay productos. Da de alta uno con «Nuevo producto»: el jefe lo aprueba."
                     : !jefe
-                            ? (desactivados.isSelected() ? "Aún no hay productos." : "No hay productos activos.")
-                            : desactivados.isSelected()
+                            ? (mostrar.getValue() == Mostrar.CON_DESACTIVADOS ? "Aún no hay productos."
+                                    : "No hay productos activos.")
+                            : mostrar.getValue() == Mostrar.CON_DESACTIVADOS
                                     ? "Aún no hay productos. Da de alta el primero con «Nuevo producto»."
-                                    : "No hay productos activos. Da de alta uno con «Nuevo producto» o marca «Ver desactivados».");
+                                    : "No hay productos activos. Da de alta uno con «Nuevo producto» o muestra «Activos y desactivados».");
             seleccionar(elegido);
         });
         actualizarBotones();
@@ -236,8 +259,7 @@ public class ProductosSeccion extends VistaSeccion {
     /** Desde el aviso de Inicio: solo lo que espera la aprobación del jefe. */
     public void mostrarPorAprobar() {
         buscar.clear();
-        soloBajo.setSelected(false);
-        soloPorAprobar.setSelected(true);
+        mostrar.getSelectionModel().select(Mostrar.POR_APROBAR);
     }
 
     /** Qué puede cambiar quien tiene la sesión en el formulario del producto. */

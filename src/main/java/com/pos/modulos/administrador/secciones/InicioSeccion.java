@@ -165,7 +165,15 @@ public class InicioSeccion extends VistaSeccion {
         verReportes.setOnAction(e -> panel.irA(Seccion.REPORTES));
         VBox panelDias = new VBox(tituloDias, dias, verReportes);
         panelDias.getStyleClass().addAll("tarjeta", "panel-stock");
-        contenido.getChildren().addAll(tituloVentas, indicadores, mensajeVentas, panelDias, panelStock);
+        // Con ancho, la semana y el stock lado a lado; en pantalla chica o con letra grande, uno bajo el otro
+        panelDias.getStyleClass().add("panel-lado");
+        panelStock.getStyleClass().add("panel-lado");
+        FlowPane paneles = new FlowPane(panelDias, panelStock);
+        paneles.getStyleClass().add("rejilla-indicadores");
+        paneles.setRowValignment(javafx.geometry.VPos.TOP);
+        panelDias.setMaxHeight(Region.USE_PREF_SIZE); // cada tarjeta mide lo suyo, sin estirarse al alto de la otra
+        panelStock.setMaxHeight(Region.USE_PREF_SIZE);
+        contenido.getChildren().addAll(tituloVentas, indicadores, mensajeVentas, paneles);
 
         // Con letra grande o pantalla chica, Inicio se desplaza en lugar de cortarse
         ScrollPane desplazable = new ScrollPane(contenido);
@@ -250,7 +258,7 @@ public class InicioSeccion extends VistaSeccion {
             List<Producto> bajos = Contenedor.inventario().stockBajo();
             listaStock.getChildren().clear();
             if (bajos.isEmpty()) {
-                Label ok = new Label("Todo en orden: ningún producto está en su mínimo ni en negativo.");
+                Label ok = new Label("Todo en orden: ningún producto está agotado, en su mínimo ni en negativo.");
                 ok.setWrapText(true);
                 listaStock.getChildren().add(ok);
                 return;
@@ -261,7 +269,8 @@ public class InicioSeccion extends VistaSeccion {
                 Region espacio = new Region();
                 HBox.setHgrow(espacio, Priority.ALWAYS);
                 Label cifras = new Label(p.unidad().formato(p.existencia())
-                        + (p.stockMinimo() > 0 ? " / mín " + p.unidad().formato(p.stockMinimo()) : " (negativo)"));
+                        + (p.stockMinimo() > 0 ? " / mín " + p.unidad().formato(p.stockMinimo())
+                        : p.existencia() < 0 ? " (negativo)" : " (agotado)"));
                 cifras.getStyleClass().add("etiqueta-stock-bajo");
                 HBox renglon = new HBox(nombre, espacio, cifras);
                 renglon.getStyleClass().addAll("fila", "renglon-stock");

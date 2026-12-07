@@ -35,6 +35,10 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     private final Label archivo = etiqueta("Aún no eliges un archivo.");
     private final Label resumen = etiqueta(null);
     private final Label detalleElegido = etiqueta(null);
+    /** Cómo funciona: se oculta al ver la vista previa, para que la tabla tenga más alto en una pantalla chica. */
+    private final Label ayuda = etiqueta("Llena la plantilla (un producto por renglón) y elígela. Antes de guardar "
+            + "verás qué pasará con cada renglón: los productos que ya existen suman su cantidad como entrada; los "
+            + "nuevos se dan de alta.");
     private final TableView<Renglon> tabla = Tablas.nueva("Elige un archivo para ver qué se importará.");
     private final VBox resultado;
     private final Button plantilla = new Button("Descargar plantilla");
@@ -48,12 +52,12 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     public ImportarDialogo() {
         super("Importar inventario desde Excel");
         tarjeta.getStyleClass().add("dialogo-ancho"); // la columna «Qué pasará» necesita espacio
-        Label ayuda = etiqueta("Llena la plantilla (un producto por renglón) y elígela. Antes de guardar verás qué "
-                + "pasará con cada renglón: los productos que ya existen suman su cantidad como entrada; los nuevos se dan de alta.");
         ayuda.getStyleClass().add("texto-suave");
         plantilla.setOnAction(e -> descargarPlantilla());
         elegir.setOnAction(e -> elegir());
-        FlowPane acciones = new FlowPane(plantilla, elegir);
+        archivo.setWrapText(false); // junto a los botones: el nombre del archivo no ocupa un renglón propio
+        FlowPane acciones = new FlowPane(plantilla, elegir, archivo);
+        acciones.setRowValignment(javafx.geometry.VPos.CENTER);
         acciones.getStyleClass().add("opciones");
         Controles.mostrarMensaje(avisoPlantilla, null);
         resumen.getStyleClass().add("cifra");
@@ -68,8 +72,8 @@ public class ImportarDialogo extends Dialogo<Analisis> {
                 : "Fila " + r.fila() + (r.nombre().isEmpty() ? "" : " · " + r.nombre()) + " · " + r.accion().etiqueta()
                 + ": " + r.detalle()));
 
-        // Archivo, resumen y detalle juntos: lo que se va a importar siempre se ve junto a su estado
-        resultado = new VBox(archivo, resumen, detalleElegido, tabla);
+        // Resumen, filas y el detalle de la elegida juntos: lo que se va a importar siempre se ve junto a su estado
+        resultado = new VBox(resumen, tabla, detalleElegido);
         resultado.getStyleClass().add("grupo");
         cuerpo.getChildren().addAll(ayuda, acciones, avisoPlantilla, resultado);
         cancelar = botonCancelar();
@@ -172,13 +176,15 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     }
 
     private void mostrarVista(String motivo) {
+        ayuda.setVisible(false);
+        ayuda.setManaged(false);
         tabla.getItems().setAll(vista.renglones());
         long errores = vista.cuantos(Accion.ERROR);
         resumen.setText(textoResumen());
         if (errores > 0) {
             error((motivo == null ? "" : motivo + " ")
-                    + "Revisa el detalle de cada fila con error, corrige esas filas en Excel y vuelve a elegir el archivo. "
-                    + "No se importa nada mientras haya errores.");
+                    + "Corrige en Excel las filas con error y vuelve a elegir el archivo: no se importa nada mientras "
+                    + "haya errores.");
             vista.renglones().stream().filter(r -> r.accion() == Accion.ERROR).findFirst().ifPresent(r -> {
                 tabla.getSelectionModel().select(r);
                 Tablas.desplazarA(tabla, r);
