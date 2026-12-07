@@ -62,14 +62,33 @@ public class ProductoDAOSQLite implements ProductoDAO {
 
     @Override
     public List<Producto> buscarPorTexto(String texto, int limite) {
-        // El texto se compara en Java, sin mayúsculas ni acentos ("cafe" encuentra "Café"): el LIKE de
-        // SQLite solo ignora mayúsculas en ASCII. El catálogo de una tienda cabe de sobra en memoria.
+        // El filtro corre en SQLite sobre nombre_busqueda (sin acentos ni mayúsculas, escrito por este DAO): "cafe"
+        // encuentra "Café" sin cargar el catálogo entero. Una fila sin nombre_busqueda (dada de alta por fuera de la
+        // app, antes del siguiente arranque) se compara en Java para no dejarla fuera.
+        String buscado = Textos.normalizar(texto);
+        String patron = "%" + escaparLike(buscado) + "%";
         return bd.usar(c -> {
-            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 ORDER BY nombre COLLATE NOCASE";
+            List<Producto> encontrados = new ArrayList<>();
+            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND nombre_busqueda IS NOT NULL"
+                    + " AND (nombre_busqueda LIKE ? ESCAPE '\\' OR lower(codigo_barras) LIKE ? ESCAPE '\\')"
+                    + " ORDER BY nombre_busqueda, id LIMIT ?";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
-                return ordenar(filtrarPorTexto(lista(ps), texto)).stream().limit(limite).toList();
+                ps.setString(1, patron);
+                ps.setString(2, patron);
+                ps.setInt(3, limite);
+                encontrados.addAll(lista(ps));
             }
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND nombre_busqueda IS NULL")) {
+                encontrados.addAll(filtrarPorTexto(lista(ps), texto));
+            }
+            return ordenar(encontrados).stream().limit(limite).toList();
         });
+    }
+
+    /** El texto buscado se toma literal: % y _ no son comodines. */
+    private static String escaparLike(String texto) {
+        return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     /** Por nombre sin que mayúsculas ni acentos cambien el orden ("Águila" junto a "aguacate", no al final). */
@@ -97,8 +116,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
         }
         return bd.usar(c -> {
             String sql = "INSERT INTO productos (codigo_barras, nombre, categoria_id, proveedor_id, unidad, "
-                    + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, nombre_busqueda) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, p.codigoBarras());
                 ps.setString(2, p.nombre());
@@ -111,6 +130,7 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 ps.setLong(9, p.stockMinimo());
                 ps.setInt(10, p.esAlcohol() ? 1 : 0);
                 ps.setInt(11, p.activo() ? 1 : 0);
+                ps.setString(12, Textos.normalizar(p.nombre()));
                 ps.executeUpdate();
                 try (ResultSet llaves = ps.getGeneratedKeys()) {
                     llaves.next();
@@ -196,7 +216,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
     public void actualizar(long id, DatosProducto d) {
         bd.usar(c -> {
             String sql = "UPDATE productos SET codigo_barras = ?, nombre = ?, categoria_id = ?, proveedor_id = ?, "
-                    + "unidad = ?, precio_centavos = ?, costo_centavos = ?, stock_minimo = ?, es_alcohol = ? WHERE id = ?";
+                    + "unidad = ?, precio_centavos = ?, costo_centavos = ?, stock_minimo = ?, es_alcohol = ?, "
+                    + "nombre_busqueda = ? WHERE id = ?";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 ps.setString(1, d.codigoBarras());
                 ps.setString(2, d.nombre());
@@ -207,7 +228,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 ps.setLong(7, d.costoCentavos());
                 ps.setLong(8, d.stockMinimo());
                 ps.setInt(9, d.esAlcohol() ? 1 : 0);
-                ps.setLong(10, id);
+                ps.setString(10, Textos.normalizar(d.nombre()));
+                ps.setLong(11, id);
                 if (ps.executeUpdate() != 1) {
                     throw new SQLException("Producto inexistente: " + id);
                 }

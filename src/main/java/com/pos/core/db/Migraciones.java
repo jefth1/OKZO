@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import com.pos.core.util.Textos;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -29,8 +30,12 @@ public final class Migraciones {
             "V6__reportes.sql",
             "V7__ley_seca_revision.sql",
             "V8__ley_seca_disparadores.sql",
-            "V9__tienda_identificador_folios.sql"
+            "V9__tienda_identificador_folios.sql",
+            "V10__busqueda_y_alcohol.sql"
     );
+
+    /** Versión que agregó {@code productos.nombre_busqueda}. */
+    private static final int VERSION_NOMBRE_BUSQUEDA = 10;
 
     private Migraciones() {
     }
@@ -95,8 +100,38 @@ public final class Migraciones {
                     s.executeUpdate("INSERT INTO version_esquema (version) VALUES (" + versionObjetivo + ")");
                 }
             }
+            if (Math.max(actual, versionObjetivo) >= VERSION_NOMBRE_BUSQUEDA) {
+                rellenarNombresDeBusqueda(c);
+            }
             return null;
         });
+    }
+
+    /**
+     * Calcula {@code nombre_busqueda} donde falta: todas las filas al llegar a V10 y, después, las que alguien dé de
+     * alta por fuera de la app. Corre en cada arranque; sin filas pendientes es una sola consulta vacía. SQLite no
+     * sabe quitar acentos, por eso se calcula aquí con {@link Textos#normalizar}.
+     */
+    static void rellenarNombresDeBusqueda(Connection c) throws SQLException {
+        List<Object[]> pendientes = new java.util.ArrayList<>();
+        try (Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT id, nombre FROM productos WHERE nombre_busqueda IS NULL")) {
+            while (rs.next()) {
+                pendientes.add(new Object[] {rs.getLong(1), Textos.normalizar(rs.getString(2))});
+            }
+        }
+        if (pendientes.isEmpty()) {
+            return;
+        }
+        try (java.sql.PreparedStatement ps = c.prepareStatement(
+                "UPDATE productos SET nombre_busqueda = ? WHERE id = ?")) {
+            for (Object[] fila : pendientes) {
+                ps.setString(1, (String) fila[1]);
+                ps.setLong(2, (Long) fila[0]);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
     }
 
     private static int versionActual(Connection c) throws SQLException {

@@ -343,6 +343,59 @@ class VistasTest {
         }
     }
 
+    /** F2: la lista espera 150 ms tras la última tecla, pero Enter siempre agrega del texto actual, nunca de uno viejo. */
+    @Test
+    void laBusquedaF2EsperaLaUltimaTeclaYEnterUsaElTextoActual() throws Exception {
+        bdConfigurada.usar(c -> c.createStatement().executeUpdate("INSERT OR IGNORE INTO productos (codigo_barras,"
+                + " nombre, unidad, precio_centavos) VALUES ('7601', 'Yogur natural 1 kg', 'PIEZA', 4950),"
+                + " ('7603', 'Café de olla 250 g', 'PIEZA', 6400), ('7604', 'Yogur griego 500 g', 'PIEZA', 3900)"));
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        java.util.concurrent.atomic.AtomicReference<String> visto = new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "16d-busqueda-f2", raiz -> {
+                boton(raiz, "Buscar").fire();
+                raiz.applyCss();
+                raiz.layout();
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                Parent dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                TextField texto = (TextField) dialogo.lookup(".text-field");
+                @SuppressWarnings("unchecked")
+                javafx.scene.control.ListView<com.pos.core.model.Producto> lista =
+                        (javafx.scene.control.ListView<com.pos.core.model.Producto>) dialogo.lookup(".list-view");
+                // «yogur» busca en el acto (como si pasara la pausa) y luego se cambia a «cafe»: la lista vieja no vale
+                texto.setText("yogur");
+                texto.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                        javafx.scene.input.KeyCode.DOWN, false, false, false, false));
+                String antes = lista.getItems().stream().map(com.pos.core.model.Producto::nombre).toList().toString();
+                texto.requestFocus();
+                texto.setText("cafe de olla");
+                String mientras = lista.getItems().size() + " visibles, esperando";
+                texto.fireEvent(new javafx.event.ActionEvent()); // Enter antes de los 150 ms
+                String ticket = ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().stream()
+                        .map(r -> ((com.pos.core.model.Caja.Renglon) r).nombre()).toList().toString();
+                visto.set(antes + "|" + mientras + "|" + ticket);
+                // Para la captura: la búsqueda abierta con la lista ya renovada
+                boton(raiz, "Buscar").fire();
+                raiz.applyCss();
+                raiz.layout();
+                Parent otro = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                TextField t2 = (TextField) otro.lookup(".text-field");
+                t2.setText("yogu");
+                t2.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                        javafx.scene.input.KeyCode.DOWN, false, false, false, false));
+            });
+            String[] partes = visto.get().split("\\|");
+            assertEquals("[Yogur griego 500 g, Yogur natural 1 kg]", partes[0]);
+            assertEquals("2 visibles, esperando", partes[1], "La lista vieja sigue a la vista mientras pasa la pausa");
+            assertEquals("[Café de olla 250 g]", partes[2], "Enter agregó del texto actual, no el yogur de antes");
+        } finally {
+            Sesion.cerrar();
+        }
+    }
+
     /** Al reanudar: aviso de precios cambiados, confirmar quitar lo que ya no se vende, o pausar/cancelar si es todo. */
     @Test
     void alReanudarSeAvisaDePreciosYSeOfreceQuitarLoQueYaNoSeVende() throws Exception {

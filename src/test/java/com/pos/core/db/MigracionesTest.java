@@ -74,6 +74,18 @@ class MigracionesTest {
     }
 
     @Test
+    void unaTiendaQueActualizaDeV9RecibeLosNombresDeBusquedaYElHorarioSinConfirmar() {
+        ConexionBD bd = new ConexionBD(carpeta.resolve("v9.db"));
+        Migraciones.aplicarHasta(bd, 9);
+        bd.usar(c -> c.createStatement().executeUpdate("INSERT INTO productos (codigo_barras, nombre, unidad, "
+                + "precio_centavos) VALUES ('1', 'Piña en almíbar', 'PIEZA', 4000)"));
+        Migraciones.aplicar(bd);
+        assertEquals(1, entero(bd, "SELECT COUNT(*) FROM productos WHERE nombre_busqueda = 'pina en almibar'"));
+        assertEquals(1, new com.pos.core.dao.ProductoDAOSQLite(bd).buscarPorTexto("PIÑA", 30).size());
+        assertEquals(0, entero(bd, "SELECT confirmada FROM regla_alcohol"), "El jefe debe confirmar el horario");
+    }
+
+    @Test
     void unaBaseQueYaTeniaV7RecibeLosDisparadoresDeLeySeca() {
         ConexionBD bd = new ConexionBD(carpeta.resolve("v7.db"));
         Migraciones.aplicarHasta(bd, 7);

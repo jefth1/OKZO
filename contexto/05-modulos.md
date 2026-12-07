@@ -529,9 +529,23 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
    acentos, minúsculas; columna nueva en V10 mantenida por el DAO) y devuelve 30. La lista se actualiza 150 ms después de
    la última tecla; al cambiar el texto los resultados anteriores dejan de valer, y Enter resuelve la consulta vigente
    en el acto. Meta: 95 % de consultas bajo 100 ms con 20,000 productos y resultados en 250 ms desde la última tecla.
+   *Hecho (G2d):*
+   - **V10:** `productos.nombre_busqueda`, que se calcula con `Textos.normalizar`:
+     - el DAO lo escribe al dar de alta y al editar;
+     - `Migraciones.rellenarNombresDeBusqueda` llena los que faltan en cada arranque (todas las filas al llegar a V10,
+       y después las dadas de alta por fuera de la app).
+   - **Consulta:**
+     - `buscarPorTexto` filtra en SQLite con `nombre_busqueda LIKE ?` o `lower(codigo_barras) LIKE ?` (`%` y `_`
+       literales), ordena por `nombre_busqueda, id` y usa `LIMIT 30`;
+     - una fila sin `nombre_busqueda` se compara en Java, para no dejarla fuera.
+   - **Diálogo:** `BusquedaDialogo` usa una `PauseTransition` de 150 ms. Si la lista no es del texto actual, Enter,
+     ↓ y «Agregar» primero buscan en el acto (`asegurarVigente`).
+   - **Medido:** con 20,000 productos, el p95 de 198 consultas queda muy por debajo de 100 ms
+     (`BusquedaProductosTest`).
 7. **Horario de alcohol confirmado:** la configuración inicial incluye el horario de alcohol (sugiere 10:00–22:00 y pide
    confirmarlo con el reglamento del municipio). En una tienda que actualiza desde la 1.0.0, Caja vende todo lo demás
    pero no alcohol hasta que el jefe confirme el horario en Configuración.
+   *(G2e.)* La columna `regla_alcohol.confirmada` ya está en V10.
 
 ### G3 · El cajero cuida los productos cuando el jefe no está
 **Decisión del dueño:** el jefe elige con casillas, por cajero, qué puede hacer. Permisos (`Permiso`, tabla
