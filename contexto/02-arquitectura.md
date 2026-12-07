@@ -2,7 +2,8 @@
 
 ## Stack
 - Java 21 (nivel de lenguaje; JDK instalado Temurin 25) · JavaFX 21.0.5 (controls + fxml) · Maven
-- SQLite (`sqlite-jdbc`) en `~/.okzo/okzo.db` (cambiar con `-Dokzo.db=ruta`) · BCrypt (`jbcrypt`)
+- SQLite (`sqlite-jdbc`) en `~/.okzo/okzo.db` (cambiar con `-Dokzo.db=ruta`) · BCrypt (`jbcrypt`). Desde la 1.0.1 la
+  base vive en `~/.okzo/datos/okzo.db` (la ruta vieja queda trasladada; ver «Versión 1.0.1» en `05-modulos.md`)
 - Apache POI para Excel (Módulo 3)
 - Ejecutar: `mvn javafx:run` · Pruebas: `mvn test` (incluye capturas de pantalla en `target/capturas/`)
 - VS Code: configuración "OKZO · Punto de venta" (clase `com.pos.app.Lanzador`)
@@ -69,7 +70,7 @@ src/main/resources/
   Linux (`.deb` y `.tar.gz`). Un instalador de Windows solo se puede construir en Windows.
 - `jpackage` (JDK 25) arma cada paquete con su propio Java recortado (`--add-modules` calculados con `jdeps` +
   `jdk.localedata` para es-MX); arranca por `com.pos.app.Lanzador` con JavaFX en el classpath.
-- El paquete **no lleva datos**: cada equipo crea su base vacía en `~/.okzo/okzo.db` y la configuración inicial pide
+- El paquete **no lleva datos**: cada equipo crea su base vacía en `~/.okzo/okzo.db` (desde la 1.0.1, `~/.okzo/datos/okzo.db`) y la configuración inicial pide
   la tienda y el jefe. Actualizar conserva los datos (las migraciones los llevan a la versión nueva).
 - `--win-upgrade-uuid` es fijo (`empaquetado/empaquetar.ps1`): no cambiarlo, o un instalador nuevo no reemplazaría
   al anterior.

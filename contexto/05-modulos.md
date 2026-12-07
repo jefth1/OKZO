@@ -320,3 +320,183 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
     vuelve 7.5E+12). Bitácora `IMPORTACION_INVENTARIO` con cuántos nuevos y entradas.
   - Pantalla: `ImportarDialogo` (ancho) con resumen, tabla Fila/Producto/Acción/Qué pasará y el detalle completo del
     renglón elegido (el primer error queda elegido).
+
+## Versión 1.0.1 · la que se vende a las tiendas
+
+**Decisión del dueño (2026-12-06):** la 1.0.1 es la versión que se venderá a las tiendas: sin errores, con el mismo
+flujo de revisión (Astra, Sol, Sonnet) y hecha junto a Codex (revisa el plan, cada sección y una auditoría final con
+pruebas). Alcance: los puntos del debate Codex–Opus del 2026-12-05, las opciones del cajero, respaldos y los arreglos
+baratos de la revisión de OpenCode. Fuera de alcance: impresión de tickets, fiado, retiros parciales, cifrado de
+respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan/`).
+
+### G1 · Datos seguros
+1. **Una sola instancia por computadora:** al arrancar, OKZO toma un candado exclusivo (`~/.okzo/okzo.lock`); si otra
+   ventana de OKZO ya lo tiene, avisa «OKZO ya está abierto» y no abre la base. La tienda tiene una sola caja: así el
+   corte, la restauración y una venta en memoria no chocan con otra ventana.
+   **La 1.0.0 no conoce el candado** (y una copia portable puede seguir existiendo). Por eso la 1.0.1 **traslada la base
+   a `~/.okzo/datos/okzo.db`**, fuera del alcance de la 1.0.0, con un traslado recuperable que nunca suelta la base vieja:
+   1. Con el candado de OKZO tomado, abre la base vieja, vacía su WAL y cambia su diario a DELETE (SQLite lo niega si
+      otra conexión la tiene abierta: si está ocupada, avisa que se cierre la otra ventana de OKZO y no sigue).
+   2. En esa misma conexión pasa a `locking_mode=EXCLUSIVE` y hace una escritura: desde ahí SQLite retiene el bloqueo
+      exclusivo del archivo hasta cerrar, y una 1.0.0 que intente abrirla (aunque estuviera inactiva) recibe «ocupada».
+   3. Escribe `datos/traslado-en-curso` con un identificador al azar (y lo sincroniza). Copia la base (`VACUUM INTO`) a
+      un temporal en `datos/`, le graba ese identificador (tabla `traslado_origen`), la verifica (`integrity_check`,
+      que sea de OKZO), sincroniza el archivo, la publica como `datos/okzo.db` y sincroniza la carpeta `datos/` (en
+      Linux el nombre nuevo solo queda guardado al sincronizar la carpeta; si `datos/` se acaba de crear, también se
+      sincroniza `~/.okzo`). Esa copia es el respaldo previo a migrar.
+   4. En **una sola transacción** de la base vieja, todavía bloqueada: anota el traslado (tabla `traslado` con la ruta
+      nueva) y renombra sus tablas de operación con el sufijo `_trasladada`. Una 1.0.0 que la abra después ve su esquema
+      al día pero sin tablas: falla con error, sin crear una tienda vacía ni tocar los datos (que quedan en la base
+      vieja como copia extra).
+   5. Cierra la base vieja, borra `traslado-en-curso` (y sincroniza `datos/`) y abre la nueva por la ruta normal.
+   **Al arrancar**, con el candado tomado, se decide **en este orden** (la primera regla que se cumple manda; «vieja»
+   es `~/.okzo/okzo.db`, «vigente» es `datos/okzo.db`, «en curso» es `datos/traslado-en-curso`, «marcada» es que la
+   vieja tenga la tabla `traslado`; «rastro de la 1.0.1» es cualquiera de: `~/.okzo/instalada` —se escribe y sincroniza
+   al terminar el primer traslado o la instalación nueva—, respaldos automáticos o `restauraciones.log`):
+   1. **Hay «en curso»** (un traslado empezó):
+      - vieja sin marca: la vieja es la verdad; si hay vigente o temporal con el **mismo identificador** se aparta
+        (`okzo-traslado-incompleto-<fecha>.db`) y el traslado se repite desde el paso 1;
+      - vieja marcada y vigente con el mismo identificador: el traslado terminó; se completa el paso 5;
+      - vieja marcada, sin vigente y con tablas `_trasladada` con datos: en una transacción se deshace el renombrado y
+        se repite;
+      - cualquier otra combinación: recuperación autenticada (abajo), sin tocar archivos.
+   2. **Hay vigente** (sin «en curso»): se usa. Si la vieja falta, se crea la marca de instalación nueva. Si la vieja es
+      una base sin marca (la creó un portable 1.0.0 después), no se toca su contenido: sin jefe se marca como en el paso
+      4; con datos, se anota en `restauraciones.log` y el jefe ve un aviso en Inicio («hay otra base de una versión
+      anterior en esta computadora»).
+   3. **No hay vigente, no hay rastro de la 1.0.1 y la vieja es una base de OKZO sin marca y legible** (versión ≤ 8):
+      **primer traslado** (pasos 1–5). También cuando un traslado se interrumpió antes de escribir «en curso». Con
+      rastro de la 1.0.1, esa base sin marca (p. ej. creada por un portable) no se traslada: regla 5.
+   4. **No hay vigente ni vieja, ni rastro de la 1.0.1**: **instalación nueva**: se crea la vigente, la marca de la ruta
+      vieja (una transacción con `traslado` y `version_esquema` en 8, sin tablas de operación: la 1.0.0 no migra nada y
+      falla antes del asistente) y se abre el asistente inicial, sin más preguntas.
+   5. **Todo lo demás** (falta la vigente y hay vieja marcada, rastro de la 1.0.1 o una vieja dañada):
+      **recuperación autenticada** (G1.3: restaurar un respaldo, con los automáticos listados). OKZO nunca crea una
+      tienda vacía ni vuelve sola a la base vieja; conserva todos los archivos; empezar de cero exige escribir
+      «EMPEZAR DE CERO».
+   Con `-Dokzo.db` (pruebas) no hay traslado: se usa esa ruta tal cual.
+   Se prueba con el portable 1.0.0 abierto e inactivo, abierto después de instalar la 1.0.1 (limpia y actualizada: debe
+   fallar antes del asistente y sin crear tablas de operación) y con una interrupción entre cada paso (incluida la
+   creación de `datos/` y antes de publicar la copia), cubriendo cada regla de arranque.
+2. **Cerrar la ventana (X) guarda la venta** por la misma ruta que «Cerrar sesión» (`Navegador.alSalir`): la venta en
+   pantalla queda en pausa. Si no se puede pausar, la ventana **no se cierra**, se lleva al usuario a la caja con su
+   ticket y se explica qué hacer (no hay salida que descarte la venta: eso es cancelar).
+3. **Base de una versión más nueva:** antes de abrir la base por la ruta normal (que activa WAL y migra), una lectura
+   de solo lectura revisa `version_esquema`. Si es mayor que la última migración conocida, OKZO no escribe nada: avisa
+   que esa base es de una versión más nueva de OKZO y se cierra. Para volver a una versión anterior se usa el respaldo
+   automático previo a la migración (se documenta). La 1.0.0 ya distribuida no tiene esta protección.
+   Si la base existe pero no se puede abrir (dañada), en lugar de fallar se abre la **recuperación**: «Restaurar un
+   respaldo» (autenticando un jefe de la copia) o salir; el archivo dañado se aparta (`okzo-dañada-<fecha>.db`) solo al
+   instalar la copia.
+4. **Respaldos** (`RespaldoService`, `VACUUM INTO`):
+   - Cada copia se crea en un temporal en la carpeta destino (creado vacío y ya privado, 600, antes de escribir), se
+     verifica (`PRAGMA integrity_check` y que sea una base de OKZO) y solo entonces se publica con su nombre final
+     (fecha y hora; mover sin reemplazar, nunca sobrescribe). Si falla, se borra el temporal y no entra en la rotación.
+   - Si el destino no admite archivos privados (memoria USB FAT), antes de escribir se advierte que cualquiera con esa
+     memoria puede copiar el archivo, que contiene los datos de la tienda y los hashes de PIN y contraseñas, y se pide
+     confirmar; si no permite
+     publicar sin sobrescribir, se explica y se ofrece la carpeta privada.
+   - Automáticos en `~/.okzo/respaldos/`: antes de aplicar migraciones pendientes y después de cada corte. Se
+     conservan los 30 automáticos más recientes (la rotación corre solo tras publicar uno correcto). Si el corte se
+     cerró pero el respaldo falló, se dice así («Corte cerrado · no se pudo respaldar») con «Reintentar respaldo».
+   - Manual (solo jefe, en Configuración → Respaldos): «Respaldar ahora» a la carpeta de respaldos o a la que elija
+     (memoria USB). Muestra el último respaldo correcto y su fecha. Queda en bitácora. La pantalla advierte que la copia
+     contiene los datos de la tienda y debe guardarse en un lugar seguro, fuera de la computadora.
+5. **Restaurar un respaldo** (dos entradas):
+   - Desde Configuración (jefe con su contraseña; exige que no haya turno abierto) o desde la configuración inicial
+     («¿Ya usabas OKZO? Restaurar un respaldo», para una computadora nueva: se autentica un jefe activo **de la copia**).
+   - El archivo elegido se copia a un temporal privado, se verifica y se migra ahí. La confirmación muestra: tienda,
+     fecha del último movimiento, último folio, si tenía un turno abierto, y advierte que se pierden las ventas,
+     movimientos y cambios de cuentas posteriores a la copia (vuelven las cuentas y PIN de esa fecha).
+   - Al confirmar: respaldo verificado de la base actual (si existe) y la copia queda como restauración pendiente;
+     OKZO se cierra. Al abrir, con el candado tomado y antes de conectar, se sustituye la base de forma atómica (la
+     anterior sin WAL pendiente). Si se interrumpe, la base anterior sigue intacta y la restauración se reintenta.
+   - Tienda: V9 da a cada tienda un identificador permanente. Con una base vigente, una copia de **otra** tienda se
+     rechaza; una copia anterior al identificador (1.0.0) pide confirmar escribiendo el nombre de la tienda y, si hay
+     base vigente, recibe el identificador de esa tienda (sin base vigente, uno nuevo).
+   - Folios: nunca se repite uno ya entregado. V9 guarda un mínimo para el siguiente folio; restaurar lo fija en el mayor
+     de: el mínimo ya registrado en cualquiera de las dos bases y el siguiente folio según las ventas de ambas. En una
+     computadora nueva (sin base reemplazada) no se puede saber qué folios se dieron después de la copia: los folios
+     pasan a una **serie nueva**, el siguiente millón (último 4521 → 1000001; desde la serie 2, 2000001…), que la
+     computadora perdida no pudo alcanzar; la bitácora anota el cambio de serie. Límite documentado: 999,999 folios por
+     serie. **Decisión del dueño (2026-12-06):** el folio sigue siendo un número; restaurar el mismo respaldo en dos
+     computadoras que venden a la vez queda como limitación documentada (la tienda tiene una sola caja), y la devolución
+     muestra fecha, cajero y total de la venta antes de devolver para que el cajero compare con lo que presenta el
+     cliente.
+   - La restauración se anota en un registro fuera de la base (`~/.okzo/restauraciones.log`) y en la bitácora de la
+     base restaurada.
+6. **Permisos de la carpeta de datos** (POSIX): `~/.okzo`, `respaldos` 700; base, `-wal`, `-shm` y respaldos 600. En
+   Windows la carpeta del usuario ya es privada. Si la computadora comparte una sola cuenta entre jefe y cajeros, esto
+   no los separa: se documenta.
+7. **Cambiar PIN o contraseña cierra las sesiones abiertas** de ese usuario (`version_sesion + 1`) y anula las
+   autorizaciones pendientes que dio ese jefe (la autorización guarda su versión y se vuelve a comprobar al usarla). Si
+   el jefe cambia su propia contraseña, sale al inicio de sesión por la ruta que pausa el ticket.
+
+### G2 · Caja
+1. **Caja del jefe:** el panel del jefe tiene «Caja» y la caja del jefe tiene «Panel del jefe». El jefe vende con su
+   propia cuenta en el turno abierto (la caja es una sola) y su nombre queda en ventas, cancelaciones y devoluciones.
+   Al ir al panel, la caja queda **en espera con su ticket** (como Apariencia) y al volver sigue igual. Cerrar sesión o
+   la ventana desde el panel también pausa esa venta. Cuando quien cancela ya es un jefe activo, la autorización es
+   una confirmación (sin volver a pedir su contraseña) y la bitácora lo anota; el servicio lo verifica.
+2. **Corte con el resumen completo:** al confirmar se compara todo lo que el cajero vio (fondo, número de ventas,
+   importes por método, devoluciones, esperado). Si algo cambió, no cierra y vuelve a mostrar el resumen nuevo.
+3. **Impresión:** se quita del cobro el aviso «disponible cuando se conecte una impresora»; la falta de impresión se
+   documenta en el README y las notas de la versión.
+4. **Cambio grande:** si el cambio de un cobro pasa de $500, se pide confirmarlo; el foco queda en «Corregir» para que
+   un Enter por costumbre no lo acepte.
+5. **Precio al reanudar:** el precio sigue **congelado al agregar** (regla vigente). Al reanudar se avisa qué precios
+   del catálogo cambiaron desde la pausa (de $a a $b), por si el cajero quiere quitar y volver a agregar. Un producto
+   desactivado mientras tanto se avisa antes de cobrar y se pide confirmar quitarlo; si era el único renglón, la venta
+   puede volver a la pausa o cancelarse (con autorización).
+6. **Búsqueda F2 rápida:** busca por nombre o código; el filtro corre en SQLite sobre un nombre normalizado (sin
+   acentos, minúsculas; columna nueva en V9 mantenida por el DAO) y devuelve 30. La lista se actualiza 150 ms después de
+   la última tecla; al cambiar el texto los resultados anteriores dejan de valer, y Enter resuelve la consulta vigente
+   en el acto. Meta: 95 % de consultas bajo 100 ms con 20,000 productos y resultados en 250 ms desde la última tecla.
+7. **Horario de alcohol confirmado:** la configuración inicial incluye el horario de alcohol (sugiere 10:00–22:00 y pide
+   confirmarlo con el reglamento del municipio). En una tienda que actualiza desde la 1.0.0, Caja vende todo lo demás
+   pero no alcohol hasta que el jefe confirme el horario en Configuración.
+
+### G3 · El cajero cuida los productos cuando el jefe no está
+**Decisión del dueño:** el jefe elige con casillas, por cajero, qué puede hacer. Permisos (`Permiso`, tabla
+`permisos_usuario` en V9; el jefe los tiene todos):
+
+| Permiso | Por omisión | Qué permite |
+| --- | --- | --- |
+| Ver productos e inventario | Sí | Productos, existencias y movimientos, **sin costos** |
+| Registrar entradas | Sí | Entrada de mercancía con proveedor y costo de la factura |
+| Proveedores | Sí | Ver y agregar proveedores (editar y desactivar: jefe) |
+| Alta y edición de productos | No | Proponer productos nuevos (el jefe los aprueba) y cambiar nombre, código, categoría y mínimo |
+| Ajustar existencias | No | Merma, conteo y correcciones, con motivo |
+| Cambiar precios y costos | No | Precio, costo y unidad de productos existentes; ver costos |
+
+- **Costo:** la entrada guarda el costo de la factura en su movimiento. Solo actualiza el costo del catálogo si quien
+  la registra puede cambiar precios y costos (regla de «Entrada» ajustada). Sin ese permiso, el cajero no ve costos en
+  listas, historial, sugerencias ni mensajes.
+- **Altas del cajero:** el producto queda **«Por aprobar»**: aparece en Productos e Inventario, pero Caja no lo vende
+  hasta que el jefe revise y apruebe su precio, unidad y clasificación de alcohol (el servicio lo exige; Caja explica
+  «pendiente de aprobación del jefe»). Inicio dice cuántos hay por aprobar. La cantidad que llegó con el alta (exige
+  «Registrar entradas») queda **pendiente, sin movimiento**: se registra como entrada al aprobar, cuando el jefe ya
+  confirmó la unidad (si la cambia, revisa cantidad y costo antes). Mientras está por aprobar no admite otras
+  entradas ni ajustes. Su costo de catálogo exige «Cambiar precios y costos». El cajero
+  puede marcar un producto como alcohol pero nunca quitar esa marca (solo el jefe). Cambiar la unidad de un producto
+  existente conserva la confirmación de valores y los bloqueos por movimientos y ventas.
+- El servicio valida **cada campo** según el permiso (un cajero no puede cambiar precio o alcohol por la ruta de editar
+  aunque la pantalla lo oculte). Desactivar productos, importar, exportar, categorías, clientes, reportes, cortes,
+  usuarios, respaldos y configuración siguen siendo del jefe.
+- Un ajuste delegado (permiso dado por el jefe) no pide su contraseña: el permiso es la autorización; queda en bitácora
+  con el cajero y el motivo. Se actualiza la regla de `04-ux-seguridad.md`.
+- Caja tiene «Productos» (atajo en la barra), que abre el panel del cajero con solo sus secciones permitidas
+  (Productos, Inventario, Proveedores) y «Volver a Caja»; la caja queda en espera con su ticket, igual que con el jefe.
+- Cada servicio exige el permiso dentro de su transacción (`Permisos.exigir(Permiso)`, leído de la base en cada
+  operación: quitar un permiso vale al instante). Los cajeros existentes reciben los permisos por omisión.
+
+### G4 · Pulido, limpieza y lanzamiento
+- «Requiere resurtir» incluye los productos activos con existencia 0 o menos aunque no tengan mínimo.
+- Diseño: Productos e Importar muestran más filas a 1000 × 640 con letra grande (filtros compactos, tabla con el alto
+  disponible); Inicio pone ventas y stock lado a lado cuando hay ancho.
+- Limpieza: quitar `ProximamenteSeccion` y el import duplicado de `CajaController`, resolver `botonCobrar` sin campo,
+  actualizar `docs/DISENO.md`, fechas fijas en `VistasTest`, agregar `mvnw`.
+- Lanzamiento: el flujo de GitHub corre `mvn test` (con pantalla virtual) y una prueba de arranque del paquete antes de
+  construir y publicar; si algo falla, no se publica. Versión 1.0.1, README y notas actualizados (impresión pendiente,
+  cómo respaldar fuera de la computadora, cómo volver a una versión anterior), auditoría final de Codex con pruebas, y
+  la etiqueta `v1.0.1` solo cuando el dueño lo pida.
