@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.pos.core.db.ConexionBD;
 import com.pos.core.model.Usuario;
 import com.pos.core.service.ConfiguracionService.CajeroNuevo;
-import com.pos.core.service.ConfiguracionService.DatosConfiguracionInicial;
 import com.pos.core.session.Sesion;
 import com.pos.core.tema.Apariencia;
 import com.pos.core.tema.Estacion;
@@ -74,7 +73,7 @@ class VistasTest {
 
         bdConfigurada = new ConexionBD(carpeta.resolve("vistas.db"));
         Contenedor.inicializar(bdConfigurada);
-        Contenedor.configuracion().completar(new DatosConfiguracionInicial("OKZO", "Don Beto",
+        Contenedor.configuracion().completar(com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto",
                 "tortillas2026", "tortillas2026",
                 List.of(new CajeroNuevo("Ana López", "4821"), new CajeroNuevo("Luis Mora", "1357"),
                         new CajeroNuevo("Marta Ruiz", "2468"))));
@@ -530,6 +529,22 @@ class VistasTest {
             assertTrue(visto.get().startsWith("Venta reanudada: Prueba precios. Cambió el precio desde la pausa: "
                     + "Leche entera 1 L de $29.50 a $31.00."), visto.get());
             assertTrue(visto.get().contains("Quitar del ticket  Enter"), visto.get());
+            // Confirmar «Quitar del ticket»: el aviso dice qué se quitó y sigue mostrando el precio cambiado
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "16a2-reanudar-quitado", raiz -> {
+                Contenedor.ventas().recuperarReanudadas(new com.pos.core.service.Ticket());
+                reanudar.accept(raiz, "Prueba precios");
+                Platform.runLater(() -> {
+                    javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                    Parent arriba = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                    boton(arriba, "Quitar del ticket").fire();
+                    visto.set(((javafx.scene.control.Label) raiz.lookup("#aviso")).getText() + "|"
+                            + ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().size());
+                });
+            });
+            assertTrue(visto.get().startsWith("Se quitó del ticket lo que ya no se vende: Refresco de cola 600 ml. "
+                    + "Cambió el precio desde la pausa: Leche entera 1 L de $29.50 a $31.00."), visto.get());
+            assertTrue(visto.get().contains("agrégalo otra vez y después quita el renglón anterior"), visto.get());
+            assertTrue(visto.get().endsWith("|1"), visto.get());
             capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "16b-reanudar-sin-productos", raiz -> {
                 reanudar.accept(raiz, "Prueba sin productos");
                 Platform.runLater(() -> {
@@ -549,10 +564,17 @@ class VistasTest {
                     Parent arriba = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
                     boton(arriba, "Volver").fire();
                     String tras = ((javafx.scene.control.Label) raiz.lookup("#mensaje")).getText();
-                    visto.set(tras);
+                    // Cobrar (F12) no abre la captura de pagos: vuelve a ofrecer pausar o cancelar
+                    ((Button) raiz.lookup("#botonCobrar")).fire();
+                    Parent otra = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                    String titulo = otra.lookupAll(".label").stream().map(n -> ((javafx.scene.control.Label) n).getText())
+                            .filter("Ningún producto se puede cobrar"::equals).findFirst().orElse("(otro diálogo)");
+                    boton(otra, "Volver").fire();
+                    visto.set(tras + "|" + titulo);
                 });
             });
-            assertEquals("Esta venta no se puede cobrar: páusala (F6) o cancélala (F8).", visto.get());
+            assertEquals("Esta venta no se puede cobrar: páusala (F6) o cancélala (F8).|Ningún producto se puede cobrar",
+                    visto.get());
         } finally {
             bdConfigurada.usar(c -> {
                 var st = c.createStatement();

@@ -260,6 +260,13 @@ class RestauracionServiceTest {
                 return rs.getString(1);
             }
         }));
+        // Un respaldo de la 1.0.0 trae el horario de alcohol sin confirmar: Caja no lo vende hasta que el jefe lo revise
+        ReglaAlcoholService regla = new ReglaAlcoholService(new com.pos.core.dao.ReglaAlcoholDAOSQLite(caja.datos.bd),
+                caja.reloj);
+        ValidacionException e = assertThrows(ValidacionException.class,
+                () -> regla.validar(true, "Cerveza", java.time.LocalDateTime.of(2026, 12, 1, 12, 0)));
+        assertTrue(e.getMessage().contains("falta que el jefe confirme"), e.getMessage());
+        regla.validar(false, "Leche", java.time.LocalDateTime.of(2026, 12, 1, 12, 0)); // lo demás sí
     }
 
     @Test

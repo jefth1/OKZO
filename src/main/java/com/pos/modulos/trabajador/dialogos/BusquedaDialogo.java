@@ -103,6 +103,7 @@ public class BusquedaDialogo extends Dialogo<Producto> {
             return false;
         }
         resultados.getItems().clear(); // lo de antes ya no vale, aunque la búsqueda falle
+        buscado = null; // y la lista vacía no es de ningún texto: volver al anterior también busca
         intentar(() -> {
             resultados.getItems().setAll(Contenedor.catalogo().buscar(consulta));
             resultados.setPlaceholder(new Label(consulta.trim().length() < 2

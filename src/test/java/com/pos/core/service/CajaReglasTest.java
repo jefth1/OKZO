@@ -428,10 +428,22 @@ class CajaReglasTest {
         sql("UPDATE productos SET activo = 0 WHERE id IN (" + caja.leche.id() + ", " + caja.cerveza.id() + ")");
         VentaService.Reanudacion r = caja.ventas.reanudar(ticket, id);
         assertEquals(List.of(0, 2), r.noDisponibles());
-        for (int i = r.noDisponibles().size() - 1; i >= 0; i--) {
-            caja.ventas.quitar(ticket, r.noDisponibles().get(i));
-        }
+        assertEquals(r.noDisponibles(), caja.ventas.revisarCatalogo(ticket).noDisponibles(), "Lo mismo antes de cobrar");
+        caja.ventas.quitarVarios(ticket, List.of(2, 0)); // en cualquier orden
         assertEquals(List.of(caja.queso.id()), ticket.renglones().stream().map(Renglon::productoId).toList());
+        assertEquals(2, entero("SELECT COUNT(*) FROM bitacora WHERE evento = 'LINEA_QUITADA'"), "Las dos bajas");
+        assertEquals(List.of(), caja.ventas.revisarCatalogo(ticket).noDisponibles());
+    }
+
+    @Test
+    void quitarTodosLosRenglonesDeUnaReanudadaSeRechazaSinTocarNada() {
+        caja.ventas.agregar(ticket, caja.leche, PIEZA);
+        caja.ventas.agregar(ticket, caja.queso, 500);
+        long id = caja.ventas.pausar(ticket, "");
+        caja.ventas.reanudar(ticket, id);
+        assertThrows(ValidacionException.class, () -> caja.ventas.quitarVarios(ticket, List.of(0, 1)));
+        assertEquals(2, ticket.renglones().size());
+        assertEquals(0, entero("SELECT COUNT(*) FROM bitacora WHERE evento = 'LINEA_QUITADA'"));
     }
 
     @Test

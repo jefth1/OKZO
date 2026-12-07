@@ -110,12 +110,6 @@ public class ConfiguracionService {
                 throw new ValidacionException("Escribe el horario de venta de alcohol.");
             }
         }
-
-        /** Con el horario sugerido (10:00 a 22:00), como lo deja la pantalla si el jefe no lo cambia. */
-        public DatosConfiguracionInicial(String nombreTienda, String nombreJefe, String contrasena,
-                                         String confirmacion, List<CajeroNuevo> cajeros) {
-            this(nombreTienda, nombreJefe, contrasena, confirmacion, cajeros, ReglaAlcoholService.SUGERIDO);
-        }
     }
 
     /** Cajero agregado durante la configuración inicial. */

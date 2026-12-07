@@ -347,12 +347,7 @@ public class CajaController {
             aviso.setText(precios.isEmpty() || reanudada.endsWith(".") ? reanudada + precios : reanudada + "." + precios);
             if (!revision.noDisponibles().isEmpty()) {
                 // Antes de cobrar: se pide quitar lo que ya no se vende (el cobro lo rechazaría)
-                // Se recuerda qué producto había en cada posición: si el ticket cambia antes de que se pregunte,
-                // no se quita otro producto por error
-                List<Long> productos = revision.noDisponibles().stream()
-                        .map(i -> ticket.renglones().get(i).productoId()).toList();
-                Long venta = ticket.ventaReanudadaId();
-                Platform.runLater(() -> ofrecerQuitar(venta, revision.noDisponibles(), productos));
+                ofrecerQuitarLuego(revision.noDisponibles(), revision.preciosCambiados());
             }
         }));
     }
@@ -376,8 +371,22 @@ public class CajaController {
         if (cambios.size() > mostrados) {
             texto.append(" y ").append(cambios.size() - mostrados).append(" más");
         }
-        return texto.append(". El ticket conserva el precio con que se agregó; para cobrar el nuevo, quítalo y vuelve "
-                + "a agregarlo.").toString();
+        // Agregar primero: el último renglón de una reanudada no se puede quitar, y con otro precio el producto va en
+        // un renglón aparte
+        return texto.append(". El ticket conserva el precio con que se agregó; para cobrar el nuevo, agrégalo otra vez "
+                + "y después quita el renglón anterior.").toString();
+    }
+
+    /**
+     * Ofrece quitar lo que ya no se vende en cuanto se cierre lo que esté abierto. Se recuerda qué producto había en
+     * cada posición: si el ticket cambia antes de que se pregunte, no se quita otro producto por error.
+     *
+     * @param precios cambios de precio a mantener en el aviso después de quitar (vacío si no vienen de una pausa)
+     */
+    private void ofrecerQuitarLuego(List<Integer> posiciones, List<VentaService.CambioPrecio> precios) {
+        List<Long> productos = posiciones.stream().map(i -> ticket.renglones().get(i).productoId()).toList();
+        Long venta = ticket.ventaReanudadaId();
+        Platform.runLater(() -> ofrecerQuitar(venta, posiciones, productos, precios));
     }
 
     /** ¿El ticket sigue siendo la misma venta reanudada, con esos productos en esas posiciones? */
@@ -395,7 +404,8 @@ public class CajaController {
     }
 
     /** Renglones que ya no se pueden cobrar: se confirma quitarlos; si son todos, se elige pausar o cancelar. */
-    private void ofrecerQuitar(Long venta, List<Integer> posiciones, List<Long> productos) {
+    private void ofrecerQuitar(Long venta, List<Integer> posiciones, List<Long> productos,
+                               List<VentaService.CambioPrecio> precios) {
         if (!mismosRenglones(venta, posiciones, productos)) {
             return; // la venta se resolvió o cambió por otro camino: el cobro rechazará lo que no se vende
         }
@@ -415,9 +425,11 @@ public class CajaController {
             });
             return;
         }
-        String explicacion = (nombres.size() == 1 ? lista + " ya no está a la venta"
-                : lista + " ya no están a la venta") + " (el jefe lo desactivó o le cambió la unidad). Para cobrar hay que "
-                + "quitar" + (nombres.size() == 1 ? "lo" : "los") + " del ticket; lo demás se queda.";
+        String explicacion = nombres.size() == 1
+                ? lista + " ya no está a la venta (el jefe lo desactivó o le cambió la unidad). Para cobrar, quítalo "
+                        + "del ticket; lo demás se queda."
+                : lista + " ya no están a la venta (el jefe los desactivó o les cambió la unidad). Para cobrar, quita "
+                        + "estos productos del ticket; los demás se quedan.";
         mostrar(new ConfirmacionDialogo(nombres.size() == 1 ? "Un producto ya no se vende" : "Productos que ya no se venden",
                 explicacion, "Quitar del ticket").alCorregir(() -> error(
                         "Antes de cobrar, quita del ticket lo que ya no se vende: " + lista + ".")),
@@ -426,11 +438,10 @@ public class CajaController {
                         throw new ValidacionException("El ticket cambió: quita a mano lo que ya no se vende (" + lista
                                 + ").");
                     }
-                    // De la última posición a la primera: quitar una no mueve las que faltan
-                    for (int i = posiciones.size() - 1; i >= 0; i--) {
-                        Contenedor.ventas().quitar(ticket, posiciones.get(i));
-                    }
-                    aviso.setText("Se quitó del ticket lo que ya no se vende: " + lista + ".");
+                    Contenedor.ventas().quitarVarios(ticket, posiciones); // todo o nada
+                    // El aviso de precios cambiados sigue a la vista: son de los productos que se quedan
+                    aviso.setText("Se quitó del ticket lo que ya no se vende: " + lista + "."
+                            + textoPreciosCambiados(precios));
                 }));
     }
 
@@ -479,6 +490,22 @@ public class CajaController {
     private void cobrar() {
         if (ticket.vacio()) {
             error("Escanea productos antes de cobrar.");
+            return;
+        }
+        // Lo que ya no se vende se resuelve antes de capturar pagos (el cobro lo rechazaría al final)
+        List<Integer> noDisponibles;
+        try {
+            noDisponibles = Contenedor.ventas().revisarCatalogo(ticket).noDisponibles();
+        } catch (ValidacionException e) {
+            error(e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            noDisponibles = List.of(); // sin poder revisar, el cobro valida todo al final
+        }
+        if (!noDisponibles.isEmpty()) {
+            ofrecerQuitar(ticket.ventaReanudadaId(), noDisponibles,
+                    noDisponibles.stream().map(i -> ticket.renglones().get(i).productoId()).toList(), List.of());
             return;
         }
         mostrar(new CobroDialogo(ticket), (VentaCobrada v) -> aviso.setText("Folio " + v.folio() + " · Cambio "

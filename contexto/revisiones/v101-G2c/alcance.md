@@ -3,7 +3,7 @@
 Revisa **solo** esta subsección. El plan aprobado está en `contexto/05-modulos.md`, «Versión 1.0.1», punto G2.5;
 lo implementado está en su nota «*Hecho (G2c)*». G2a y G2b ya están aprobados (último commit f7346a7).
 
-Cambios: **`git diff f7346a7`** (sin commit).
+Cambios: **`git diff f7346a7 cb6b7b1`**. Lo posterior es G2d y G2e, que se revisan aparte.
 
 - `core/service/VentaService.java`:
   - Nuevos records `CambioPrecio` y `Reanudacion`.

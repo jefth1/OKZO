@@ -216,6 +216,46 @@ public class VentaService {
         return tomada.revision();
     }
 
+    /**
+     * Revisa el ticket en pantalla contra el catálogo vigente antes de abrir el cobro: así Caja ofrece quitar lo que ya
+     * no se vende en lugar de dejar capturar pagos que {@link #cobrar} rechazaría. No guarda nada.
+     */
+    public Reanudacion revisarCatalogo(Ticket ticket) {
+        permisos.exigirUsuario();
+        return revisarCatalogo(List.copyOf(ticket.renglones()));
+    }
+
+    /**
+     * Quita varios renglones con una sola confirmación (los que ya no se venden): todas las bajas se registran en la
+     * bitácora en una sola transacción y el ticket cambia solo si se guardó, así nunca queda a medias.
+     *
+     * @param indices posiciones en el ticket (en cualquier orden)
+     */
+    public void quitarVarios(Ticket ticket, List<Integer> indices) {
+        Usuario usuario = permisos.exigirUsuario();
+        verificarToma(ticket);
+        List<Integer> orden = indices.stream().distinct().sorted().toList();
+        if (orden.isEmpty()) {
+            return;
+        }
+        List<Renglon> quitados = orden.stream().map(ticket::renglon).toList(); // valida cada posición
+        if (ticket.ventaReanudadaId() != null && orden.size() >= ticket.renglones().size()) {
+            throw new ValidacionException("Son todos los productos de esta venta: para descartarla usa Cancelar (F8).");
+        }
+        conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
+            exigirTomaVigente(ticket);
+            for (Renglon r : quitados) {
+                bitacora.registrar(usuario.id(), Evento.LINEA_QUITADA, r.nombre() + " ("
+                        + r.unidad().formato(r.cantidad()) + ", " + Dinero.formato(r.importeCentavos()) + ")");
+            }
+            return null;
+        }));
+        // De la última posición a la primera: quitar una no mueve las que faltan
+        for (int k = orden.size() - 1; k >= 0; k--) {
+            ticket.quitar(orden.get(k));
+        }
+    }
+
     /** Compara cada renglón con el producto vigente (las mismas condiciones que exige {@link #cobrar}). */
     private Reanudacion revisarCatalogo(List<Renglon> renglones) {
         List<CambioPrecio> cambios = new ArrayList<>();
