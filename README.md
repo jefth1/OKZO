@@ -44,7 +44,8 @@ La 1.0.1 mueve la base a `.okzo/datos` y deja en la ruta vieja una base vacía q
 1. Cierra OKZO y desinstala la 1.0.1.
 2. Cambia el nombre de la carpeta `.okzo` (por ejemplo, a `.okzo-1.0.1`): ahí quedan todos tus datos.
 3. Crea una carpeta `.okzo` nueva y copia dentro el archivo `respaldos/okzo-respaldo-…-antes-de-actualizar.db` de la
-   carpeta renombrada, con el nombre `okzo.db`.
+   carpeta renombrada, con el nombre `okzo.db`. Si hay varios, usa el más antiguo: es el de cuando se pasó de la 1.0.0
+   a la 1.0.1. OKZO nunca borra esos archivos.
 4. Instala la 1.0.0.
 
 Se pierde lo que se hizo con la 1.0.1 (ventas, entradas, cambios). Una versión anterior nunca abre una base de una

@@ -28,6 +28,7 @@ jobs:
   linux:
     needs: pruebas
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +38,12 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      # La etiqueta debe ser la versión del pom.xml (v1.0.1 ↔ 1.0.1): así el Release y los paquetes dicen lo mismo
+      - name: La etiqueta coincide con la versión
+        run: |
+          version="$(./mvnw -q help:evaluate -Dexpression=project.version -DforceStdout)"
+          echo "Etiqueta $ETIQUETA · pom.xml $version"
+          test "$ETIQUETA" = "v$version"
       - name: Herramientas para el .deb y pantalla virtual
         run: sudo apt-get update && sudo apt-get install -y fakeroot xvfb
       - name: Empaquetar
@@ -60,6 +67,7 @@ jobs:
   windows:
     needs: pruebas
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,7 +99,7 @@ jobs:
           $zip = Get-ChildItem "target\paquete\*-windows-portable.zip" | Select-Object -First 1
           Expand-Archive -Path $zip.FullName -DestinationPath "$prueba\app"
           $env:JAVA_TOOL_OPTIONS = "-Duser.home=$prueba\casa"
-          $p = Start-Process -FilePath "$prueba\app\OKZO\OKZO.exe" -ArgumentList "--comprobar-arranque=$prueba\resultado.txt" -PassThru
+          $p = Start-Process -FilePath "$prueba\app\OKZO\OKZO.exe" -ArgumentList "`"--comprobar-arranque=$prueba\resultado.txt`"" -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "OKZO no terminó la prueba de arranque" }
           $resultado = (Get-Content "$prueba\resultado.txt" -ErrorAction SilentlyContinue | Select-Object -First 1)
           Write-Host "Resultado: $resultado"
@@ -104,6 +112,7 @@ jobs:
   publicar:
     needs: [linux, windows]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

@@ -134,6 +134,22 @@ class RespaldoServiceTest {
     }
 
     @Test
+    void elRespaldoDeAntesDeActualizarNoRota() throws Exception {
+        // Es la única copia que abre la versión anterior: los cortes de los meses siguientes no lo desplazan
+        Path vieja = carpeta.resolve("vieja.db");
+        BaseAntigua.enVersion(vieja, Migraciones.versionMasReciente() - 1);
+        Respaldo antes = RespaldoService.antesDeActualizar(vieja, respaldos, caja.reloj).orElseThrow();
+        servicio.anotarAntesDeActualizar(antes);
+        for (int i = 0; i < RespaldoService.AUTOMATICOS_QUE_SE_CONSERVAN + 2; i++) {
+            caja.reloj.avanzar(Duration.ofHours(1));
+            servicio.trasCorte();
+        }
+        assertTrue(Files.exists(antes.archivo()), "El de antes de actualizar sigue");
+        assertEquals(RespaldoService.AUTOMATICOS_QUE_SE_CONSERVAN, RespaldoService.listar(respaldos).stream()
+                .filter(r -> r.tipo() == Tipo.CORTE).count());
+    }
+
+    @Test
     void unaCarpetaElegidaQueYaNoExisteNoCreaNada() {
         Path ausente = carpeta.resolve("memoria-usb");
         RespaldoService.RespaldoFallidoException e = assertThrows(RespaldoService.RespaldoFallidoException.class,

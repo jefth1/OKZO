@@ -51,8 +51,9 @@ import org.sqlite.SQLiteConfig;
  *
  * <ul>
  *   <li><b>Automáticos</b> en la carpeta de respaldos: antes de aplicar migraciones pendientes
- *       ({@link #antesDeActualizar}) y después de cada corte ({@link #trasCorte}). Se conservan los
- *       {@value #AUTOMATICOS_QUE_SE_CONSERVAN} más recientes; la rotación corre solo tras publicar uno correcto.</li>
+ *       ({@link #antesDeActualizar}) y después de cada corte ({@link #trasCorte}). De los de corte se conservan los
+ *       {@value #AUTOMATICOS_QUE_SE_CONSERVAN} más recientes (la rotación corre solo tras publicar uno correcto); los
+ *       de antes de actualizar no rotan.</li>
  *   <li><b>Manual</b> (solo jefe, {@link #respaldarAhora}): a la carpeta de respaldos o a la que elija (memoria USB).
  *       Si el destino no guarda archivos privados, antes de escribir se pide confirmar. Se publica solo si la sesión
  *       que lo pidió sigue abierta.</li>
@@ -794,8 +795,10 @@ public class RespaldoService {
     }
 
     /**
-     * Deja solo los {@value #AUTOMATICOS_QUE_SE_CONSERVAN} automáticos confirmados más recientes (el orden es por la
-     * fecha del nombre). Los manuales no se tocan; un automático sin confirmar (su publicación o su constancia
+     * Deja solo los {@value #AUTOMATICOS_QUE_SE_CONSERVAN} respaldos de corte confirmados más recientes (el orden es
+     * por la fecha del nombre). Los manuales no se tocan, y tampoco los de antes de actualizar: son la única copia que
+     * una versión anterior de OKZO puede abrir (así se vuelve a ella, ver el README) y hay uno por actualización. Un
+     * respaldo de corte sin confirmar (su publicación o su constancia
      * fallaron) ni cuenta ni se borra: no desplaza a uno confirmado. Limpia también los temporales ocultos de intentos
      * cortados hace más de un día.
      *
@@ -803,7 +806,7 @@ public class RespaldoService {
      */
     static void rotar(Path carpeta, Clock reloj, Set<String> confirmados) {
         List<Respaldo> automaticos = listar(carpeta).stream()
-                .filter(r -> r.tipo().automatico() && confirmados.contains(r.archivo().getFileName().toString()))
+                .filter(r -> r.tipo() == Tipo.CORTE && confirmados.contains(r.archivo().getFileName().toString()))
                 .toList();
         for (Respaldo viejo : automaticos.subList(Math.min(AUTOMATICOS_QUE_SE_CONSERVAN, automaticos.size()),
                 automaticos.size())) {

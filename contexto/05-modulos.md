@@ -401,7 +401,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
      confirmar; si no permite
      publicar sin sobrescribir, se explica y se ofrece la carpeta privada.
    - Automáticos en `~/.okzo/respaldos/`: antes de aplicar migraciones pendientes y después de cada corte. Se
-     conservan los 30 automáticos más recientes (la rotación corre solo tras publicar uno correcto). Si el corte se
+     conservan los 30 de corte más recientes (la rotación corre solo tras publicar uno correcto); los de antes de actualizar no rotan. Si el corte se
      cerró pero el respaldo falló, se dice así («Corte cerrado · no se pudo respaldar») con «Reintentar respaldo».
    - Manual (solo jefe, en Configuración → Respaldos): «Respaldar ahora» a la carpeta de respaldos o a la que elija
      (memoria USB). Muestra el último respaldo correcto y su fecha. Queda en bitácora. La pantalla advierte que la copia
@@ -787,6 +787,12 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   - cómo volver a la 1.0.0 con el respaldo «antes-de-actualizar» (esquema 8), renombrando `.okzo`;
   - que no imprime tickets (el folio se ve en «Ventas del turno»);
   - el wrapper `./mvnw`.
+- **Notas de Sonnet (r1):**
+  - los respaldos «antes-de-actualizar» ya no rotan, porque son la única copia que abre la versión anterior; solo rotan
+    los de corte (30);
+  - la prueba de arranque también se niega con `-Dokzo.db`;
+  - `timeout-minutes` en los flujos;
+  - la etiqueta debe coincidir con la versión del `pom.xml`.
 
 ### Decisiones técnicas (G1a · arranque seguro)
 - Paquete `core/datos`: `CarpetaDatos` (rutas, permisos 700/600, sincronizar archivo y carpeta), `CandadoInstancia`
@@ -883,7 +889,7 @@ cerrar la ventana pausa la venta (G1.2) y cambiar PIN o contraseña cierra sesio
   copia a ningún corte: muestra el aviso general con «Reintentar respaldo» (el servicio recuerda en memoria que terminó
   un intento, así ninguna Caja, tampoco la del siguiente cajero, se queda en «Guardando…»). Copiar, anotar y fijar ese
   resultado van juntos y en orden: una copia vieja nunca termina después de una nueva.
-- **Rotación:** solo tras confirmar uno correcto; quedan los 30 automáticos confirmados más recientes. Los manuales no rotan.
+- **Rotación:** solo tras confirmar uno correcto; quedan los 30 respaldos de corte confirmados más recientes. Los manuales y los de antes de actualizar no rotan (G4c).
 - **Manual (solo jefe), Configuración → Respaldos:** «Respaldar ahora» (carpeta de OKZO) y «Respaldar en otra
   carpeta…». Muestra el último respaldo correcto (el último confirmado en bitácora, con tipo y carpeta) y la
   advertencia de guardarlo en un lugar seguro y fuera de la computadora. Bitácora: `RESPALDO_INTENTO` «Iniciado»

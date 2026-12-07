@@ -32,10 +32,12 @@ public class MainApp extends Application {
         });
 
         java.util.Optional<java.nio.file.Path> comprobacion = archivoDeComprobacion();
-        if (comprobacion.isPresent() && java.nio.file.Files.exists(
-                java.nio.file.Path.of(System.getProperty("user.home"), ".okzo"))) {
-            // La prueba solo corre en una carpeta de datos vacía: nunca traslada ni migra los datos de una tienda
-            terminarComprobacion(comprobacion.get(), "FALLA ya hay una carpeta .okzo en " + System.getProperty("user.home"), 3);
+        if (comprobacion.isPresent() && (System.getProperty("okzo.db") != null || java.nio.file.Files.exists(
+                java.nio.file.Path.of(System.getProperty("user.home"), ".okzo")))) {
+            // La prueba solo corre en una carpeta de datos vacía y sin base elegida (-Dokzo.db): nunca traslada ni
+            // migra los datos de una tienda
+            terminarComprobacion(comprobacion.get(), "FALLA ya hay una carpeta .okzo en " + System.getProperty("user.home")
+                    + " o se eligió una base con -Dokzo.db", 3);
             return;
         }
         Navegador.iniciar(stage);
