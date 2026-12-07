@@ -3,9 +3,10 @@
 Revisa **solo** esta subsección. El plan aprobado está en `contexto/05-modulos.md`, «Versión 1.0.1», punto G2.7;
 lo implementado está en su nota «*Hecho (G2e)*».
 
-Los cambios son el commit de G2e, que ya está en el historial: búscalo con `git log --oneline -5` (el que empieza
-con «1.0.1 · G2e») y revisa con `git show <hash>`. La columna `regla_alcohol.confirmada` llegó antes, en V10
-(commit de G2d).
+Los cambios son **32ae961** (G2e) y, en **b2d1c6d**, las correcciones de Sonnet r1 (`respuesta-r1.md`):
+`ConfiguracionService`, `test/.../ConfiguracionPrueba.java`, `RestauracionServiceTest` y los cambios de
+`DatosConfiguracionInicial` en las pruebas. La columna `regla_alcohol.confirmada` llegó antes, en V10 (070af7d). Lo
+demás de b2d1c6d es de G2c y G2d.
 
 - **Datos:**
   - `core/dao/ReglaAlcoholDAO(.SQLite)`: `horarioConfirmado()`. `guardarHorario` también confirma.
@@ -29,7 +30,7 @@ con «1.0.1 · G2e») y revisa con `git show <hash>`. La columna `regla_alcohol.
   - `JefeAdministracionTest.sinConfirmarElHorarioCajaVendeTodoMenosAlcohol…`.
   - `MigracionesTest.unaTiendaQueActualizaDeV9…`, que comprueba `confirmada = 0`.
   - `VistasTest.elHorarioDeAlcoholSeConfirmaAlConfigurarYEnConfiguracion`.
-- La suite completa pasa: 359 pruebas, 1 omitida.
+- La suite completa pasa: 360 pruebas, 1 omitida.
 
 Capturas: `16e-configuracion-inicial-alcohol`, `16f0-inicio-alcohol-sin-confirmar`,
 `16f-configuracion-alcohol-sin-confirmar` y `16g-configuracion-alcohol-confirmado`.

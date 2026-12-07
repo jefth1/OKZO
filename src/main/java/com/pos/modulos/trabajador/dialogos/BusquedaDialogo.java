@@ -49,7 +49,11 @@ public class BusquedaDialogo extends Dialogo<Producto> {
             }
         });
         espera.setOnFinished(e -> asegurarVigente());
-        texto.textProperty().addListener((obs, antes, ahora) -> espera.playFromStart());
+        texto.textProperty().addListener((obs, antes, ahora) -> {
+            // Lo elegido era de otro texto: ya no vale (la lista se renueva al pasar la pausa)
+            resultados.getSelectionModel().clearSelection();
+            espera.playFromStart();
+        });
         // Flecha abajo pasa a la lista; Enter en el texto toma el primero (de la búsqueda del texto actual)
         texto.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.DOWN) {
@@ -70,25 +74,29 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         });
         resultados.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER) {
-                elegir(resultados.getSelectionModel().getSelectedItem());
+                elegirDeLaLista();
             }
         });
         resultados.setOnMouseClicked(e -> {
             if (e.getClickCount() == 2) {
-                elegir(resultados.getSelectionModel().getSelectedItem());
+                elegirDeLaLista();
             }
         });
         cuerpo.getChildren().addAll(texto, resultados);
         botonCancelar();
-        boton("Agregar  Enter", true, () -> {
-            boolean cambio = asegurarVigente();
-            if (!texto.getText().equals(buscado)) {
-                return; // la búsqueda falló: su error ya está a la vista
-            }
-            // Si la lista se acaba de renovar, lo que estaba elegido ya no está: se toma el primero del texto actual
-            elegir(cambio && !resultados.getItems().isEmpty() ? resultados.getItems().get(0)
-                    : resultados.getSelectionModel().getSelectedItem());
-        });
+        boton("Agregar  Enter", true, this::elegirDeLaLista);
+    }
+
+    /**
+     * Agregar, Enter en la lista o doble clic: toman la fila elegida solo si la lista es del texto actual. Si no lo
+     * era, primero se renueva (con la primera fila elegida) y el cajero confirma otra vez: nunca se agrega un producto
+     * que no vio en la lista.
+     */
+    private void elegirDeLaLista() {
+        if (asegurarVigente()) {
+            return; // la lista se acaba de renovar (o la búsqueda falló y su aviso está a la vista)
+        }
+        elegir(resultados.getSelectionModel().getSelectedItem());
     }
 
     /**
@@ -104,12 +112,21 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         }
         resultados.getItems().clear(); // lo de antes ya no vale, aunque la búsqueda falle
         buscado = null; // y la lista vacía no es de ningún texto: volver al anterior también busca
-        intentar(() -> {
+        try {
             resultados.getItems().setAll(Contenedor.catalogo().buscar(consulta));
             resultados.setPlaceholder(new Label(consulta.trim().length() < 2
                     ? "Escribe para buscar" : "Sin resultados para «" + consulta.trim() + "»"));
+            resultados.getSelectionModel().selectFirst(); // a la vista: es lo que agrega «Agregar»
             buscado = consulta; // solo si funcionó: tras un fallo, Enter vuelve a intentar
-        });
+            error(null);
+        } catch (com.pos.core.service.ValidacionException e) {
+            error(e.getMessage());
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // el detalle técnico, a la consola
+            resultados.setPlaceholder(new Label("No se pudo buscar"));
+            error("No se pudo buscar por un problema técnico. Presiona Enter para reintentar; si sigue, reinicia "
+                    + "la aplicación.");
+        }
         return true;
     }
 

@@ -222,7 +222,9 @@ public class VentaService {
      */
     public Reanudacion revisarCatalogo(Ticket ticket) {
         permisos.exigirUsuario();
-        return revisarCatalogo(List.copyOf(ticket.renglones()));
+        List<Renglon> renglones = List.copyOf(ticket.renglones());
+        // Una sola conexión y una foto coherente del catálogo para todos los renglones
+        return bd.enLectura(c -> revisarCatalogo(renglones));
     }
 
     /**

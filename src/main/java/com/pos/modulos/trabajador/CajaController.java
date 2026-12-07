@@ -361,7 +361,7 @@ public class CajaController {
             return "";
         }
         StringBuilder texto = new StringBuilder(cambios.size() == 1
-                ? " Cambió el precio desde la pausa: " : " Cambiaron precios desde la pausa: ");
+                ? " Cambió el precio en el catálogo: " : " Cambiaron precios en el catálogo: ");
         int mostrados = Math.min(cambios.size(), 3);
         for (int i = 0; i < mostrados; i++) {
             VentaService.CambioPrecio c = cambios.get(i);
@@ -374,7 +374,7 @@ public class CajaController {
         // Agregar primero: el último renglón de una reanudada no se puede quitar, y con otro precio el producto va en
         // un renglón aparte
         return texto.append(". El ticket conserva el precio con que se agregó; para cobrar el nuevo, agrégalo otra vez "
-                + "y después quita el renglón anterior.").toString();
+                + "con la misma cantidad (F3) y después quita el renglón anterior.").toString();
     }
 
     /**
@@ -493,19 +493,23 @@ public class CajaController {
             return;
         }
         // Lo que ya no se vende se resuelve antes de capturar pagos (el cobro lo rechazaría al final)
-        List<Integer> noDisponibles;
+        VentaService.Reanudacion revision;
         try {
-            noDisponibles = Contenedor.ventas().revisarCatalogo(ticket).noDisponibles();
+            revision = Contenedor.ventas().revisarCatalogo(ticket);
         } catch (ValidacionException e) {
             error(e.getMessage());
             return;
         } catch (RuntimeException e) {
-            e.printStackTrace();
-            noDisponibles = List.of(); // sin poder revisar, el cobro valida todo al final
+            e.printStackTrace(); // el detalle técnico, a la consola; no se piden pagos sin revisar el ticket
+            error("No se pudo revisar el ticket antes de cobrar. Presiona F12 otra vez; si sigue, reinicia la aplicación.");
+            return;
         }
+        List<Integer> noDisponibles = revision.noDisponibles();
         if (!noDisponibles.isEmpty()) {
+            // Con los precios cambiados de lo que se queda: el aviso los conserva después de quitar
             ofrecerQuitar(ticket.ventaReanudadaId(), noDisponibles,
-                    noDisponibles.stream().map(i -> ticket.renglones().get(i).productoId()).toList(), List.of());
+                    noDisponibles.stream().map(i -> ticket.renglones().get(i).productoId()).toList(),
+                    revision.preciosCambiados());
             return;
         }
         mostrar(new CobroDialogo(ticket), (VentaCobrada v) -> aviso.setText("Folio " + v.folio() + " · Cambio "

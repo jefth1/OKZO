@@ -457,10 +457,19 @@ class VistasTest {
                 texto.requestFocus();
                 texto.setText("cafe de olla");
                 String mientras = lista.getItems().size() + " visibles, esperando";
+                // Doble clic o Enter en una fila de la lista vieja: no agrega, renueva la lista y la deja a la vista
+                lista.getSelectionModel().select(0);
+                lista.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                        javafx.scene.input.KeyCode.ENTER, false, false, false, false));
+                String trasEnterEnLista = lista.getItems().stream().map(com.pos.core.model.Producto::nombre).toList()
+                        + " elegido " + lista.getSelectionModel().getSelectedItem().nombre() + " "
+                        + ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().size();
+                texto.setText("cafe de oll");
+                texto.setText("cafe de olla");
                 texto.fireEvent(new javafx.event.ActionEvent()); // Enter antes de los 150 ms
                 String ticket = ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().stream()
                         .map(r -> ((com.pos.core.model.Caja.Renglon) r).nombre()).toList().toString();
-                visto.set(antes + "|" + mientras + "|" + ticket);
+                visto.set(antes + "|" + mientras + "|" + ticket + "|" + trasEnterEnLista);
                 // Para la captura: la búsqueda abierta con la lista ya renovada
                 boton(raiz, "Buscar").fire();
                 raiz.applyCss();
@@ -475,6 +484,8 @@ class VistasTest {
             assertEquals("[Yogur griego 500 g, Yogur natural 1 kg]", partes[0]);
             assertEquals("2 visibles, esperando", partes[1], "La lista vieja sigue a la vista mientras pasa la pausa");
             assertEquals("[Café de olla 250 g]", partes[2], "Enter agregó del texto actual, no el yogur de antes");
+            assertEquals("[Café de olla 250 g] elegido Café de olla 250 g 0", partes[3],
+                    "Enter en la lista vieja no agregó: renovó la lista con el primero elegido");
         } finally {
             Sesion.cerrar();
         }
@@ -526,7 +537,7 @@ class VistasTest {
                             + arriba.lookupAll(".button").stream().map(n -> ((Button) n).getText()).toList());
                 });
             });
-            assertTrue(visto.get().startsWith("Venta reanudada: Prueba precios. Cambió el precio desde la pausa: "
+            assertTrue(visto.get().startsWith("Venta reanudada: Prueba precios. Cambió el precio en el catálogo: "
                     + "Leche entera 1 L de $29.50 a $31.00."), visto.get());
             assertTrue(visto.get().contains("Quitar del ticket  Enter"), visto.get());
             // Confirmar «Quitar del ticket»: el aviso dice qué se quitó y sigue mostrando el precio cambiado
@@ -542,9 +553,26 @@ class VistasTest {
                 });
             });
             assertTrue(visto.get().startsWith("Se quitó del ticket lo que ya no se vende: Refresco de cola 600 ml. "
-                    + "Cambió el precio desde la pausa: Leche entera 1 L de $29.50 a $31.00."), visto.get());
-            assertTrue(visto.get().contains("agrégalo otra vez y después quita el renglón anterior"), visto.get());
+                    + "Cambió el precio en el catálogo: Leche entera 1 L de $29.50 a $31.00."), visto.get());
+            assertTrue(visto.get().contains("agrégalo otra vez con la misma cantidad (F3) y después quita el renglón "
+                    + "anterior"), visto.get());
             assertTrue(visto.get().endsWith("|1"), visto.get());
+            // Por otro camino: «Corregir», luego F12 y «Quitar del ticket» desde ahí; el aviso de precio también queda
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "16a3-reanudar-corregir-y-cobrar", raiz -> {
+                Contenedor.ventas().recuperarReanudadas(new com.pos.core.service.Ticket());
+                reanudar.accept(raiz, "Prueba precios");
+                Platform.runLater(() -> {
+                    javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                    Parent arriba = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                    boton(arriba, "Corregir").fire();
+                    ((Button) raiz.lookup("#botonCobrar")).fire();
+                    Parent otra = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                    boton(otra, "Quitar del ticket").fire();
+                    visto.set(((javafx.scene.control.Label) raiz.lookup("#aviso")).getText());
+                });
+            });
+            assertTrue(visto.get().startsWith("Se quitó del ticket lo que ya no se vende: Refresco de cola 600 ml. "
+                    + "Cambió el precio en el catálogo: Leche entera 1 L de $29.50 a $31.00."), visto.get());
             capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "16b-reanudar-sin-productos", raiz -> {
                 reanudar.accept(raiz, "Prueba sin productos");
                 Platform.runLater(() -> {
