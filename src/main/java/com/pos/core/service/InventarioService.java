@@ -11,6 +11,7 @@ import com.pos.core.model.Inventario.MotivoAjuste;
 import com.pos.core.model.Inventario.Movimiento;
 import com.pos.core.model.Inventario.Proveedor;
 import com.pos.core.model.Inventario.Referencia;
+import com.pos.core.model.Permiso;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Unidad;
 import com.pos.core.model.Usuario;
@@ -70,9 +71,11 @@ public class InventarioService {
                     + Dinero.formato(ProductoService.MAX_PRECIO_CENTAVOS) + ". Si no lo sabes, déjalo vacío.");
         }
         return bd.enTransaccion(c -> {
-            Usuario jefe = permisos.exigirJefe();
+            // El jefe o un cajero con «Registrar entradas» (el permiso es la autorización: queda su nombre)
+            Usuario jefe = permisos.exigir(Permiso.REGISTRAR_ENTRADAS);
+            boolean veCostos = permisos.veCostos(jefe);
             Producto p = exigir(productoId);
-            exigirUnidad(p, unidadCapturada);
+            exigirUnidad(p, unidadCapturada, veCostos);
             if (!p.activo()) {
                 throw new ValidacionException("«" + p.nombre() + "» está desactivado: reactívalo antes de registrar mercancía.");
             }
@@ -88,7 +91,8 @@ public class InventarioService {
             }
             productos.moverExistencia(p.id(), cantidad, TipoMovimiento.ENTRADA, referencia, jefe.id(),
                     Fechas.marca(reloj), costo, proveedorId);
-            if (costo != null && costo != p.costoCentavos()) {
+            // El costo de la factura queda en el movimiento; el del catálogo solo lo cambia quien puede cambiar costos
+            if (veCostos && costo != null && costo != p.costoCentavos()) {
                 productos.cambiarCosto(p.id(), costo);
                 bitacora.registrar(jefe.id(), Evento.CAMBIO_COSTO, p.nombre() + ": " + Dinero.formato(p.costoCentavos())
                         + " → " + Dinero.formato(costo) + " (entrada de mercancía)");
@@ -120,16 +124,19 @@ public class InventarioService {
             Objects.requireNonNull(vista, "vista");
         }
         return bd.enTransaccion(c -> {
-            Usuario jefe = permisos.exigirJefe();
+            // El jefe o un cajero con «Ajustar existencias»: el permiso dado por el jefe es la autorización (no se
+            // pide su contraseña); la bitácora guarda quién y el motivo
+            Usuario jefe = permisos.exigir(Permiso.AJUSTAR_EXISTENCIAS);
+            boolean veCostos = permisos.veCostos(jefe);
             // Se lee dentro de la transacción: el conteo se compara con la existencia de este momento
             Producto p = exigir(productoId);
-            exigirUnidad(p, unidadCapturada);
+            exigirUnidad(p, unidadCapturada, veCostos);
             long delta;
             if (motivo == MotivoAjuste.MERMA) {
                 // Puede dejar la existencia en negativo (la pantalla lo confirma antes): se registra lo que se perdió
                 ProductoService.validarCantidad(valor, p.unidad(), "La merma", false);
                 if (vista != null && vista.existencia() != p.existencia() && p.existencia() - valor < 0) {
-                    throw desactualizado(p, "La existencia de «" + p.nombre() + "» cambió de "
+                    throw desactualizado(p, veCostos, "La existencia de «" + p.nombre() + "» cambió de "
                             + p.unidad().formato(vista.existencia()) + " a " + p.unidad().formato(p.existencia())
                             + ": con esta merma quedaría en " + p.unidad().formato(p.existencia() - valor)
                             + ". Revisa la cantidad y confirma otra vez.");
@@ -140,7 +147,7 @@ public class InventarioService {
                 Long ultimo = productos.ultimoMovimientoId(p.id());
                 if (vista.existencia() != p.existencia() || !Objects.equals(vista.ultimoMovimientoId(), ultimo)) {
                     // Se compara también el último movimiento: una venta y una entrada iguales dejan el mismo saldo
-                    throw desactualizado(p, "Mientras contabas hubo movimientos de «" + p.nombre()
+                    throw desactualizado(p, veCostos, "Mientras contabas hubo movimientos de «" + p.nombre()
                             + "»" + (vista.existencia() == p.existencia()
                                     ? " (la existencia sigue en " + p.unidad().formato(p.existencia()) + ", pero hubo ventas o entradas)"
                                     : ": la existencia pasó de " + p.unidad().formato(vista.existencia()) + " a "
@@ -169,26 +176,38 @@ public class InventarioService {
      * @param anteriorA último movimiento ya mostrado, para cargar los anteriores; null para empezar
      */
     public List<Movimiento> historial(Long productoId, int limite, Movimiento anteriorA) {
-        permisos.exigirJefe();
-        return productos.movimientos(productoId, Math.max(1, Math.min(MAX_HISTORIAL, limite)), anteriorA);
+        return bd.enLectura(c -> {
+            Usuario u = permisos.exigir(Permiso.VER_INVENTARIO);
+            List<Movimiento> lista = productos.movimientos(productoId, Math.max(1, Math.min(MAX_HISTORIAL, limite)),
+                    anteriorA);
+            // Sin «Cambiar precios y costos», el costo de las entradas no se ve (tampoco el de las suyas)
+            return permisos.veCostos(u) ? lista : lista.stream().map(m -> new Movimiento(m.id(), m.productoId(),
+                    m.producto(), m.unidad(), m.tipo(), m.cantidad(), m.referencia(), m.usuario(), m.fecha(), null,
+                    m.proveedor())).toList();
+        });
     }
 
     /** Existencia y último movimiento del producto, para que un ajuste detecte lo que pasó mientras tanto. */
     public Referencia referencia(long productoId) {
-        permisos.exigirJefe();
-        Producto p = exigir(productoId);
-        return new Referencia(p.existencia(), productos.ultimoMovimientoId(productoId));
+        return bd.enLectura(c -> {
+            permisos.exigir(Permiso.VER_INVENTARIO);
+            Producto p = exigir(productoId);
+            return new Referencia(p.existencia(), productos.ultimoMovimientoId(productoId));
+        });
     }
 
     /** Productos activos que hay que resurtir (negativos o en su mínimo), primero los más urgentes. */
     public List<Producto> stockBajo() {
-        permisos.exigirJefe();
-        return productos.stockBajo();
+        return bd.enLectura(c -> {
+            Usuario u = permisos.exigir(Permiso.VER_INVENTARIO);
+            List<Producto> lista = productos.stockBajo();
+            return permisos.veCostos(u) ? lista : lista.stream().map(Permisos::sinCosto).toList();
+        });
     }
 
     /** Proveedores activos para elegir en una entrada. */
     public List<Proveedor> proveedores() {
-        permisos.exigirJefe();
+        permisos.exigir(Permiso.REGISTRAR_ENTRADAS);
         return proveedores.listar(false);
     }
 
@@ -225,16 +244,17 @@ public class InventarioService {
     }
 
     /** La cantidad se escribió en la unidad que tenía el producto al abrir el diálogo: debe seguir siendo esa. */
-    private void exigirUnidad(Producto p, Unidad capturada) {
+    private void exigirUnidad(Producto p, Unidad capturada, boolean veCostos) {
         if (capturada == null || p.unidad() != capturada) {
-            throw desactualizado(p, "«" + p.nombre() + "» ahora se vende por "
+            throw desactualizado(p, veCostos, "«" + p.nombre() + "» ahora se vende por "
                     + ProductoService.nombreUnidad(p.unidad()) + ": revisa la cantidad y guarda otra vez.");
         }
     }
 
     /** Aviso de "cambió mientras tanto" con el producto y la referencia tal como se compararon. */
-    private InventarioDesactualizadoException desactualizado(Producto p, String mensaje) {
-        return new InventarioDesactualizadoException(mensaje, p,
+    private InventarioDesactualizadoException desactualizado(Producto p, boolean veCostos, String mensaje) {
+        // El diálogo se pone al día con este producto: sin costo para quien no debe verlo
+        return new InventarioDesactualizadoException(mensaje, veCostos ? p : Permisos.sinCosto(p),
                 new Referencia(p.existencia(), productos.ultimoMovimientoId(p.id())));
     }
 

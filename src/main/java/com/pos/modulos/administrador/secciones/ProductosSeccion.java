@@ -88,23 +88,27 @@ public class ProductosSeccion extends VistaSeccion {
                 p -> p.categoriaId() == null ? "—" : nombresCategoria.getOrDefault(p.categoriaId(), "—"), false), 8));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Precio",
                 p -> Dinero.formato(p.precioCentavos()) + (p.esGranel() ? " / kg" : ""), true), 8.5));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
-                p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5));
+        if (veCostos()) { // un cajero sin «Cambiar precios y costos» no ve costos (el servicio tampoco se los da)
+            tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
+                    p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5));
+        }
         tabla.getColumns().add(Tablas.anchoMinimo(CeldasProducto.existencia(), 9));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Mínimo",
                 p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 7));
         VBox.setVgrow(tabla, Priority.ALWAYS);
-        tabla.setOnKeyPressed(e -> {
-            if (e.getCode() == KeyCode.ENTER) {
-                editar();
-                e.consume();
-            }
-        });
-        tabla.setOnMouseClicked(e -> {
-            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && seleccionado() != null) {
-                editar();
-            }
-        });
+        if (jefe) { // dar de alta, editar, desactivar y exportar siguen siendo del jefe
+            tabla.setOnKeyPressed(e -> {
+                if (e.getCode() == KeyCode.ENTER) {
+                    editar();
+                    e.consume();
+                }
+            });
+            tabla.setOnMouseClicked(e -> {
+                if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && seleccionado() != null) {
+                    editar();
+                }
+            });
+        }
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarBotones());
 
         Button excel = new Button("Exportar a Excel");
@@ -112,6 +116,11 @@ public class ProductosSeccion extends VistaSeccion {
                 n -> n == 1 ? "Se exportó 1 producto." : "Se exportaron " + n + " productos."));
         HBox acciones = new HBox(editar, estado, excel);
         acciones.getStyleClass().add("fila");
+        mostrarSi(nuevo, jefe);
+        mostrarSi(acciones, jefe);
+        if (!jefe) {
+            Tablas.mensajeVacio(tabla, "Aún no hay productos.");
+        }
         getChildren().addAll(busqueda, filtros, tabla, acciones);
         actualizarBotones();
     }
@@ -150,7 +159,7 @@ public class ProductosSeccion extends VistaSeccion {
 
     @Override
     public boolean atajo(KeyEvent e) {
-        if (e.isShortcutDown() && e.getCode() == KeyCode.N) {
+        if (jefe && e.isShortcutDown() && e.getCode() == KeyCode.N) {
             nuevo();
             return true;
         }
@@ -168,9 +177,11 @@ public class ProductosSeccion extends VistaSeccion {
             boolean filtrando = !buscar.getText().isBlank() || filtro.categoriaId() != null || filtro.soloStockBajo();
             Tablas.mensajeVacio(tabla, filtrando
                     ? "Ningún producto coincide. Prueba con otra búsqueda o quita los filtros."
-                    : desactivados.isSelected()
-                            ? "Aún no hay productos. Da de alta el primero con «Nuevo producto»."
-                            : "No hay productos activos. Da de alta uno con «Nuevo producto» o marca «Ver desactivados».");
+                    : !jefe
+                            ? (desactivados.isSelected() ? "Aún no hay productos." : "No hay productos activos.")
+                            : desactivados.isSelected()
+                                    ? "Aún no hay productos. Da de alta el primero con «Nuevo producto»."
+                                    : "No hay productos activos. Da de alta uno con «Nuevo producto» o marca «Ver desactivados».");
             seleccionar(elegido);
         });
         actualizarBotones();

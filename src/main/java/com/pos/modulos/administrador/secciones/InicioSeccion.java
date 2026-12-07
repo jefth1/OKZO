@@ -48,6 +48,8 @@ public class InicioSeccion extends VistaSeccion {
     private final Button verReportes = new Button("Ver reportes");
     /** Aviso de horario de alcohol sin confirmar (tienda que actualizó desde la 1.0.0); se oculta al confirmarlo. */
     private final VBox avisoAlcohol = new VBox();
+    /** Aviso de que los cajeros recibieron los permisos por omisión al actualizar; se quita al revisarlo. */
+    private final VBox avisoPermisos = new VBox();
 
     public InicioSeccion(PanelJefe panel) {
         super(panel, Seccion.INICIO);
@@ -86,6 +88,30 @@ public class InicioSeccion extends VistaSeccion {
         avisoAlcohol.getStyleClass().add("tarjeta");
         mostrarAvisoAlcohol(false);
         contenido.getChildren().add(avisoAlcohol);
+        Label tituloPermisos = new Label("Tus cajeros ya pueden cuidar los productos cuando no estás");
+        tituloPermisos.getStyleClass().add("mensaje-aviso");
+        tituloPermisos.setWrapText(true);
+        Label detallePermisos = new Label("Con esta versión, cada cajero puede ver productos e inventario, registrar "
+                + "entradas de mercancía y agregar proveedores. No ven costos. Revisa qué puede hacer cada uno: en "
+                + "Usuarios, elige al cajero y presiona «Permisos».");
+        detallePermisos.getStyleClass().add("texto-suave");
+        detallePermisos.setWrapText(true);
+        detallePermisos.setMinHeight(Region.USE_PREF_SIZE);
+        Button revisarPermisos = new Button("Revisar permisos");
+        revisarPermisos.getStyleClass().add("primario");
+        revisarPermisos.setOnAction(e -> {
+            if (permisosRevisados()) {
+                panel.irA(Seccion.USUARIOS);
+            }
+        });
+        Button entendido = new Button("Entendido");
+        entendido.setOnAction(e -> permisosRevisados());
+        HBox botonesPermisos = new HBox(revisarPermisos, entendido);
+        botonesPermisos.getStyleClass().add("fila");
+        avisoPermisos.getChildren().addAll(tituloPermisos, detallePermisos, botonesPermisos);
+        avisoPermisos.getStyleClass().add("tarjeta");
+        mostrarSi(avisoPermisos, false);
+        contenido.getChildren().add(avisoPermisos);
         if (panel.conTarjetas()) {
             tarjetas.getStyleClass().add("rejilla-tarjetas");
             for (Seccion s : Seccion.values()) {
@@ -145,6 +171,21 @@ public class InicioSeccion extends VistaSeccion {
         return b;
     }
 
+    /** @return true si quedó anotado (el aviso ya no vuelve a salir) */
+    private boolean permisosRevisados() {
+        try {
+            Contenedor.tienda().permisosRevisados();
+            mostrarSi(avisoPermisos, false);
+            return true;
+        } catch (com.pos.core.service.ValidacionException e) {
+            error(e.getMessage());
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // detalle técnico a la consola; al jefe, qué hacer
+            error("No se pudo guardar. Intenta de nuevo; si sigue, reinicia la aplicación.");
+        }
+        return false;
+    }
+
     private void mostrarAvisoAlcohol(boolean visible) {
         avisoAlcohol.setVisible(visible);
         avisoAlcohol.setManaged(visible);
@@ -156,6 +197,11 @@ public class InicioSeccion extends VistaSeccion {
             mostrarAvisoAlcohol(!Contenedor.tienda().horarioAlcoholConfirmado());
         } catch (RuntimeException e) {
             mostrarAvisoAlcohol(false); // si no se pudo leer, no se inventa un aviso; Configuración lo dirá
+        }
+        try {
+            mostrarSi(avisoPermisos, Contenedor.tienda().hayQueRevisarPermisos());
+        } catch (RuntimeException e) {
+            mostrarSi(avisoPermisos, false); // sin inventar un aviso: los permisos se ven en Usuarios
         }
         // Ventas y stock por separado: si una lectura falla, la otra se sigue viendo y su aviso queda en su lugar
         fecha.setText(Fechas.fechaLarga(Contenedor.reportes().hoy().desde()));

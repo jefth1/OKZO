@@ -82,8 +82,10 @@ public class InventarioSeccion extends VistaSeccion {
         productos.getColumns().add(Tablas.anchoMinimo(CeldasProducto.existencia(), 9.5));
         productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Mínimo",
                 p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 7));
-        productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
-                p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5));
+        if (veCostos()) {
+            productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
+                    p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5));
+        }
         productos.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> {
             // Solo al elegir OTRO producto se vuelve a su historial; una recarga (que vuelve a elegir el
             // mismo) respeta "ver movimientos de todos"
@@ -101,8 +103,10 @@ public class InventarioSeccion extends VistaSeccion {
         historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Cantidad",
                 m -> (m.cantidad() > 0 ? "+" : "") + m.unidad().formato(m.cantidad()), true), 7));
         historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Detalle", Movimiento::referencia, false), 13));
-        historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo u.",
-                m -> m.costoUnitario() == null ? "—" : Dinero.formato(m.costoUnitario()), true), 6.5));
+        if (veCostos()) {
+            historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo u.",
+                    m -> m.costoUnitario() == null ? "—" : Dinero.formato(m.costoUnitario()), true), 6.5));
+        }
         historial.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Quién", Movimiento::usuario, false), 7));
 
         HBox busqueda = new HBox(buscar, soloBajo);
@@ -114,6 +118,12 @@ public class InventarioSeccion extends VistaSeccion {
         Button importar = new Button("Importar desde Excel…");
         importar.setOnAction(e -> importar());
         javafx.scene.layout.FlowPane acciones = new javafx.scene.layout.FlowPane(entrada, ajuste, importar, excel);
+        // Cada quien ve lo que puede hacer: entradas y ajustes según sus permisos; importar y exportar, el jefe
+        mostrarSi(entrada, puede(com.pos.core.model.Permiso.REGISTRAR_ENTRADAS));
+        mostrarSi(ajuste, puede(com.pos.core.model.Permiso.AJUSTAR_EXISTENCIAS));
+        mostrarSi(importar, jefe);
+        mostrarSi(excel, jefe);
+        mostrarSi(acciones, entrada.isManaged() || ajuste.isManaged() || jefe);
         acciones.getStyleClass().add("opciones");
         tituloHistorial.getStyleClass().add("subtitulo");
         alcanceHistorial.getStyleClass().add("texto-suave");
@@ -156,11 +166,11 @@ public class InventarioSeccion extends VistaSeccion {
 
     @Override
     public boolean atajo(KeyEvent e) {
-        if (e.isShortcutDown() && e.getCode() == KeyCode.E) {
+        if (e.isShortcutDown() && e.getCode() == KeyCode.E && entrada.isManaged()) {
             entrada();
             return true;
         }
-        if (e.isShortcutDown() && e.getCode() == KeyCode.J) {
+        if (e.isShortcutDown() && e.getCode() == KeyCode.J && ajuste.isManaged()) {
             ajuste();
             return true;
         }
@@ -178,7 +188,7 @@ public class InventarioSeccion extends VistaSeccion {
                     ? (soloBajo.isSelected() && buscar.getText().isBlank()
                             ? "Ningún producto está en su mínimo ni en negativo. Todo en orden."
                             : "Ningún producto coincide. Prueba con otra búsqueda.")
-                    : "No hay productos activos. Dalos de alta en Productos.");
+                    : jefe ? "No hay productos activos. Dalos de alta en Productos." : "No hay productos activos.");
             if (elegido != null) {
                 // Se vuelve a elegir y se lleva a la vista: el jefe sigue viendo el producto que movió
                 productos.getItems().stream().filter(p -> p.id() == elegido.id()).findFirst().ifPresent(p -> {
@@ -264,7 +274,7 @@ public class InventarioSeccion extends VistaSeccion {
             error("Elige en la lista el producto que llegó.");
             return;
         }
-        intentar(() -> panel.mostrar(new EntradaDialogo(p, Contenedor.inventario().proveedores()),
+        intentar(() -> panel.mostrar(new EntradaDialogo(p, Contenedor.inventario().proveedores(), veCostos()),
                 cambio -> terminar("Entrada registrada", p, cambio)));
     }
 

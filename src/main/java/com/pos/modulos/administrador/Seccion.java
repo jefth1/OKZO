@@ -43,4 +43,30 @@ public enum Seccion {
     public String llegaEn() {
         return llegaEn;
     }
+
+    /**
+     * ¿La ve quien tiene esos permisos? El jefe, todas. Un cajero: Productos e Inventario con «Ver productos e
+     * inventario» y Proveedores con «Proveedores»; las demás son del jefe.
+     */
+    public boolean permitida(boolean jefe, java.util.Set<com.pos.core.model.Permiso> permisos) {
+        if (jefe) {
+            return true;
+        }
+        return switch (this) {
+            case PRODUCTOS, INVENTARIO -> permisos.contains(com.pos.core.model.Permiso.VER_INVENTARIO);
+            case PROVEEDORES -> permisos.contains(com.pos.core.model.Permiso.PROVEEDORES);
+            default -> false;
+        };
+    }
+
+    /** Las secciones que ve, en el orden del menú. */
+    public static java.util.List<Seccion> permitidas(boolean jefe, java.util.Set<com.pos.core.model.Permiso> permisos) {
+        return java.util.Arrays.stream(values()).filter(s -> s.permitida(jefe, permisos)).toList();
+    }
+
+    /** ¿El usuario de la sesión tiene panel? (El jefe siempre; un cajero, si el jefe le permitió alguna sección.) */
+    public static boolean hayPanelParaLaSesion() {
+        com.pos.core.model.Usuario u = com.pos.core.session.Sesion.usuario();
+        return u.esJefe() || !permitidas(false, com.pos.app.Contenedor.permisos().deLaSesion()).isEmpty();
+    }
 }

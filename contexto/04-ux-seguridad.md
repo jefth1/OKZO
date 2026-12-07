@@ -23,9 +23,14 @@
 ## Reglas de seguridad
 1. **PIN y contraseñas** solo como hash BCrypt (costo 10). Nunca en texto plano, logs ni en la sesión.
 2. **Bloqueo** de 30 s tras 5 intentos fallidos por usuario.
-3. **Autorización del jefe** (su contraseña) para: cancelar una venta completa, devoluciones,
-   ajustes de inventario hechos desde caja y reabrir un turno. Se valida **en el servicio**.
-4. **Roles en el servicio:** las operaciones de administración verifican que la sesión sea de jefe.
+3. **Autorización del jefe** (su contraseña) para: cancelar una venta completa, devoluciones y reabrir un turno.
+   Se valida **en el servicio**. Un ajuste de inventario lo hace el jefe o un cajero con el permiso «Ajustar
+   existencias» (1.0.1). El permiso que dio el jefe es la autorización: no se pide su contraseña, y la bitácora guarda
+   al cajero y el motivo.
+4. **Roles y permisos en el servicio:** las operaciones de administración verifican que la sesión sea de jefe. Lo que
+   el jefe delega a un cajero (ver productos, entradas, proveedores, ajustes, altas, precios) se exige con
+   `Permisos.exigir(Permiso)`, leído de la base dentro de la transacción. Así, quitar un permiso vale al instante.
+   Sin «Cambiar precios y costos», el servicio no le entrega costos al cajero.
 5. **SQL parametrizado** siempre; validación de todos los datos de entrada en el servicio.
 6. **Transacciones** para todo lo que toca varias tablas (cobro, devolución, corte, entradas de inventario).
 7. **Bitácora de auditoría** para eventos sensibles: líneas quitadas, cancelaciones, devoluciones,

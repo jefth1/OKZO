@@ -21,8 +21,9 @@ public class CategoriaService {
     }
 
     /** Por nombre; con o sin las desactivadas. */
+    /** También para un cajero con «Ver productos e inventario» (los filtros y nombres de Productos). */
     public List<Categoria> listar(boolean incluirInactivas) {
-        permisos.exigirJefe();
+        permisos.exigir(com.pos.core.model.Permiso.VER_INVENTARIO);
         return categorias.listar(incluirInactivas);
     }
 

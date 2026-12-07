@@ -28,10 +28,12 @@ public class BarraSuperiorController {
         Usuario u = Sesion.usuario();
         nombreTienda.setText(Contenedor.configuracion().nombreTienda());
         enCaja = Navegador.vistaEnCarga() != com.pos.app.Vista.PANEL_ADMINISTRADOR;
-        seccion.setText(enCaja ? "Caja" : "Panel del jefe");
+        // El panel de un cajero solo trae lo que el jefe le permite de productos: se llama «Productos»
+        String panel = u.esJefe() ? "Panel del jefe" : "Productos";
+        seccion.setText(enCaja ? "Caja" : panel);
         usuario.setText(u.nombre() + " · " + u.rol().etiqueta());
-        if (u.esJefe()) {
-            cambiarPantalla.setText(enCaja ? "Panel del jefe" : "Caja");
+        if (com.pos.modulos.administrador.Seccion.hayPanelParaLaSesion()) {
+            cambiarPantalla.setText(enCaja ? panel + "  F5" : "Caja");
             cambiarPantalla.setVisible(true);
             cambiarPantalla.setManaged(true);
         }
@@ -75,7 +77,7 @@ public class BarraSuperiorController {
     @FXML
     private void cambiarPantalla() {
         if (enCaja) {
-            Navegador.irAlPanelDelJefe();
+            Navegador.irAlPanel();
         } else {
             Navegador.irACaja();
         }

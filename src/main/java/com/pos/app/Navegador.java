@@ -45,11 +45,12 @@ public final class Navegador {
     /** La alerta de espera abierta, si la hay: se retira sola cuando termina el último cambio en curso. */
     private static javafx.scene.control.Alert alertaDeEspera;
     /**
-     * Con el jefe, su caja y su panel quedan vivos al cambiar entre ellos (como con Apariencia): la caja conserva su
-     * ticket y el panel su sección. Se descartan al cerrar sesión o al volver a entrar al panel.
+     * La caja y el panel quedan vivos al cambiar entre ellos (como con Apariencia): la caja conserva su ticket y el
+     * panel del jefe su sección. Se descartan al cerrar sesión o al volver a entrar al panel. El panel de un cajero
+     * (solo las secciones que el jefe le permite) se vuelve a armar cada vez: así refleja sus permisos de ese momento.
      */
-    private static Parent cajaDelJefe;
-    private static Parent panelDelJefe;
+    private static Parent cajaGuardada;
+    private static Parent panelGuardado;
     /** Vista que se está cargando (la barra superior lo usa para saber si está en la caja o en el panel). */
     private static Vista enCarga;
     /** Propiedad de una raíz con lo que debe correr al volver a mostrarse (p. ej. refrescar la sección). */
@@ -132,34 +133,37 @@ public final class Navegador {
         Usuario usuario = Sesion.usuario();
         GestorTema.aplicarPantalla(ventana, Sesion.apariencia().pantalla());
         antesDeSalir = null; // el panel nuevo registra la suya al cargarse
-        cajaDelJefe = null;
-        panelDelJefe = null;
+        cajaGuardada = null;
+        panelGuardado = null;
         mostrar(usuario.esJefe() ? Vista.PANEL_ADMINISTRADOR : Vista.PANEL_TRABAJADOR);
     }
 
     /**
-     * El jefe pasa de su panel a la caja (la única caja de la tienda, con su propia cuenta). El panel queda en espera
-     * tal como estaba; la caja se crea la primera vez y después conserva su ticket.
+     * Del panel a la caja (la del jefe, con su propia cuenta, o la del cajero). El panel queda en espera tal como
+     * estaba; la caja se crea la primera vez y después conserva su ticket.
      */
     public static void irACaja() {
-        if (escena.getRoot() != cajaDelJefe) {
-            panelDelJefe = escena.getRoot();
+        if (escena.getRoot() != cajaGuardada) {
+            panelGuardado = escena.getRoot();
         }
-        if (cajaDelJefe == null) {
-            cajaDelJefe = cargar(Vista.PANEL_TRABAJADOR); // registra su acción al salir (pausar la venta)
+        if (cajaGuardada == null) {
+            cajaGuardada = cargar(Vista.PANEL_TRABAJADOR); // registra su acción al salir (pausar la venta)
         }
-        ponerRaiz(cajaDelJefe);
+        ponerRaiz(cajaGuardada);
     }
 
-    /** El jefe vuelve de la caja a su panel; la caja queda en espera con su ticket. */
-    public static void irAlPanelDelJefe() {
-        if (escena.getRoot() != panelDelJefe) {
-            cajaDelJefe = escena.getRoot();
+    /**
+     * De la caja al panel (el del jefe, o el del cajero con sus secciones permitidas); la caja queda en espera con su
+     * ticket.
+     */
+    public static void irAlPanel() {
+        if (escena.getRoot() != panelGuardado) {
+            cajaGuardada = escena.getRoot();
         }
-        if (panelDelJefe == null) {
-            panelDelJefe = cargar(Vista.PANEL_ADMINISTRADOR);
+        if (panelGuardado == null || !Sesion.usuario().esJefe()) {
+            panelGuardado = cargar(Vista.PANEL_ADMINISTRADOR);
         }
-        ponerRaiz(panelDelJefe);
+        ponerRaiz(panelGuardado);
     }
 
     /** Muestra una raíz que ya existía, con el tema vigente, y corre lo que tenga para cuando vuelve. */
@@ -193,7 +197,7 @@ public final class Navegador {
             if (panelEnEspera != null) {
                 volverAlPanel();
             }
-            if (cajaDelJefe != null && escena.getRoot() != cajaDelJefe) {
+            if (cajaGuardada != null && escena.getRoot() != cajaGuardada) {
                 irACaja();
             }
         } catch (RuntimeException e) {
@@ -238,8 +242,8 @@ public final class Navegador {
         antesDeSalir = null;
         Sesion.cerrar();
         panelEnEspera = null;
-        cajaDelJefe = null;
-        panelDelJefe = null;
+        cajaGuardada = null;
+        panelGuardado = null;
         focoAlVolver = null;
         ventana.setFullScreen(false); // el login nunca queda atrapado en pantalla completa
         avisoParaElLogin = aviso;

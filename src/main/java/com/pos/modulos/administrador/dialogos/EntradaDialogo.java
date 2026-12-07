@@ -35,9 +35,13 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
     private final Label referencia = new Label();
     private final Button usarCatalogo = new Button("Usar último costo y proveedor");
     private final Label etiquetaCosto = new Label();
+    /** Un cajero sin «Cambiar precios y costos» captura el costo de la factura, pero no ve el del catálogo. */
+    private final boolean veCostos;
 
-    public EntradaDialogo(Producto producto, List<Proveedor> proveedores) {
+    public EntradaDialogo(Producto producto, List<Proveedor> proveedores, boolean veCostos) {
         super("Entrada de mercancía");
+        this.veCostos = veCostos;
+        usarCatalogo.setText(veCostos ? "Usar último costo y proveedor" : "Usar el proveedor de siempre");
         que.getStyleClass().add("subtitulo");
         que.setWrapText(true);
         costo.setPromptText("Opcional: a cuánto lo compraste");
@@ -58,8 +62,9 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
         for (TextField campo : List.of(cantidad, costo, nota)) {
             campo.setOnAction(e -> guardar());
         }
-        javafx.scene.layout.VBox campoCosto = Campos.campo("", costo,
-                new Label("Un costo mayor que cero actualiza el del producto. Vacío o 0: se conserva el anterior."));
+        javafx.scene.layout.VBox campoCosto = Campos.campo("", costo, new Label(veCostos
+                ? "Un costo mayor que cero actualiza el del producto. Vacío o 0: se conserva el anterior."
+                : "El de la factura. Queda en la entrada; el costo del producto lo actualiza el jefe."));
         // El rótulo del costo cambia con la unidad vigente ("por pieza" / "por kilo")
         campoCosto.getChildren().set(0, etiquetaCosto);
         etiquetaCosto.setLabelFor(costo);
@@ -87,9 +92,11 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
         cantidad.setPromptText(Campos.ejemploCantidad(p.unidad()));
         String proveedorHabitual = proveedor.getItems().stream()
                 .filter(e -> e.id() != null && e.id().equals(p.proveedorId())).map(Elegible::nombre).findFirst().orElse(null);
-        boolean hayReferencia = p.costoCentavos() > 0 || proveedorHabitual != null;
-        referencia.setText("En el catálogo: " + (p.costoCentavos() > 0 ? "último costo " + Dinero.formato(p.costoCentavos()) : "sin costo")
-                + (proveedorHabitual == null ? "" : " · proveedor " + proveedorHabitual) + ".");
+        boolean hayReferencia = (veCostos && p.costoCentavos() > 0) || proveedorHabitual != null;
+        referencia.setText(veCostos
+                ? "En el catálogo: " + (p.costoCentavos() > 0 ? "último costo " + Dinero.formato(p.costoCentavos()) : "sin costo")
+                        + (proveedorHabitual == null ? "" : " · proveedor " + proveedorHabitual) + "."
+                : "Proveedor de siempre: " + proveedorHabitual + ".");
         referencia.setVisible(hayReferencia);
         referencia.setManaged(hayReferencia);
         usarCatalogo.setVisible(hayReferencia);
@@ -104,7 +111,7 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
     }
 
     private void usarDatosDelCatalogo() {
-        if (producto.costoCentavos() > 0) {
+        if (veCostos && producto.costoCentavos() > 0) {
             costo.setText(Campos.montoParaEditar(producto.costoCentavos()));
         }
         proveedor.getItems().stream().filter(e -> e.id() != null && e.id().equals(producto.proveedorId())).findFirst()

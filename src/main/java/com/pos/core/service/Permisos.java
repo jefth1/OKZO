@@ -186,6 +186,22 @@ public class Permisos {
         }
     }
 
+    /** El jefe y quien puede cambiar precios y costos ven los costos; los demás cajeros, no. */
+    public boolean veCostos(Usuario u) {
+        return u.esJefe() || concedidosA(u).contains(Permiso.PRECIOS_Y_COSTOS);
+    }
+
+    /** El producto tal como lo puede ver {@code u}: sin costo si no le toca verlo. */
+    public com.pos.core.model.Producto paraVer(com.pos.core.model.Producto p, Usuario u) {
+        return veCostos(u) ? p : sinCosto(p);
+    }
+
+    /** Copia del producto con el costo en 0 (lo que ve un cajero sin «Cambiar precios y costos»). */
+    public static com.pos.core.model.Producto sinCosto(com.pos.core.model.Producto p) {
+        return new com.pos.core.model.Producto(p.id(), p.codigoBarras(), p.nombre(), p.categoriaId(), p.proveedorId(),
+                p.unidad(), p.precioCentavos(), 0, p.existencia(), p.stockMinimo(), p.esAlcohol(), p.activo());
+    }
+
     private java.util.Set<Permiso> concedidosA(Usuario u) {
         if (concedidos == null) {
             throw new IllegalStateException("Estos Permisos no leen permisos de cajero");

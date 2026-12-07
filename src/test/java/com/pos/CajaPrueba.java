@@ -85,8 +85,9 @@ public final class CajaPrueba {
         productosJefe = new ProductoService(datos.bd, productos, categoriaDAO, proveedorDAO, datos.permisos,
                 datos.bitacora, reloj);
         inventario = new InventarioService(datos.bd, productos, proveedorDAO, datos.permisos, datos.bitacora, reloj);
-        proveedoresJefe = new DirectorioService(datos.bd, DirectorioDAOSQLite.proveedores(datos.bd), datos.permisos, "proveedor");
-        clientes = new DirectorioService(datos.bd, DirectorioDAOSQLite.clientes(datos.bd), datos.permisos, "cliente");
+        proveedoresJefe = new DirectorioService(datos.bd, DirectorioDAOSQLite.proveedores(datos.bd), datos.permisos, "proveedor",
+                com.pos.core.model.Permiso.PROVEEDORES);
+        clientes = new DirectorioService(datos.bd, DirectorioDAOSQLite.clientes(datos.bd), datos.permisos, "cliente", null);
         tienda = new TiendaService(datos.bd, new TiendaDAOSQLite(datos.bd), new ReglaAlcoholDAOSQLite(datos.bd),
                 datos.permisos, datos.bitacora, reloj);
         reportes = new ReporteService(datos.bd, new ReporteDAOSQLite(datos.bd), datos.permisos, reloj);

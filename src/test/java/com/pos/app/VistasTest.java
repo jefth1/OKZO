@@ -1392,6 +1392,121 @@ class VistasTest {
         }
     }
 
+    /** G3b: el cajero entra a «Productos» (F5) con solo lo que el jefe le permite, sin costos. */
+    @Test
+    void elCajeroCuidaLosProductosConSusPermisos() throws Exception {
+        bdConfigurada.usar(c -> c.createStatement().executeUpdate("INSERT OR IGNORE INTO productos (codigo_barras,"
+                + " nombre, unidad, precio_centavos, costo_centavos) VALUES ('7610', 'Galletas María 170 g', 'PIEZA',"
+                + " 1850, 1200)"));
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        Contenedor.usuarios().cambiarPermisos(ana.id(),
+                Contenedor.usuarios().permisosDeCajeros().getOrDefault(ana.id(), java.util.Set.of()),
+                com.pos.core.model.Permiso.porOmision());
+        Sesion.cerrar();
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        java.util.concurrent.atomic.AtomicReference<String> visto = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.function.Function<Parent, String> columnas = zona -> zona.lookupAll(".table-view").stream()
+                .map(t -> ((javafx.scene.control.TableView<?>) t).getColumns().stream()
+                        .map(javafx.scene.control.TableColumn::getText).toList().toString())
+                .collect(java.util.stream.Collectors.joining(" "));
+        try {
+            // En Caja, la barra ofrece «Productos  F5»
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "18a-cajero-caja-con-productos", raiz ->
+                    visto.set(boton(raiz, "Productos").getText()));
+            assertEquals("Productos  F5", visto.get());
+            // Su panel: solo Productos, Inventario y Proveedores; sin costos ni acciones del jefe
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18b-cajero-productos", raiz -> {
+                String menu = raiz.lookupAll(".nav-item").stream()
+                        .map(n -> ((javafx.scene.control.ToggleButton) n).getText()).toList().toString();
+                boolean nuevoVisible = raiz.lookupAll(".button").stream().map(n -> (Button) n)
+                        .anyMatch(b -> b.getText().startsWith("Nuevo producto") && b.isVisible());
+                visto.set(menu + "|" + columnas.apply(raiz) + "|" + nuevoVisible + "|"
+                        + ((Label) raiz.lookup("#seccion")).getText() + "|" + boton(raiz, "Caja").getText());
+            });
+            assertEquals("[Productos, Inventario, Proveedores]|[Código, Producto, Categoría, Precio, Existencia, Mínimo]"
+                    + "|false|Productos|Caja", visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18c-cajero-entrada", raiz -> {
+                navegar(raiz, "Inventario");
+                String botones = raiz.lookupAll(".button").stream().map(n -> (Button) n)
+                        .filter(b -> b.isVisible() && b.getParent().isVisible()).map(Button::getText)
+                        .filter(t -> t.startsWith("Registrar") || t.startsWith("Ajustar") || t.contains("Excel"))
+                        .toList().toString();
+                String cols = columnas.apply(raiz);
+                @SuppressWarnings("unchecked")
+                javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                        (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+                tabla.getSelectionModel().select(0);
+                boton(raiz, "Registrar entrada").fire();
+                raiz.applyCss();
+                raiz.layout();
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                Parent dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                String ayuda = dialogo.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                        .filter(t -> t != null && (t.contains("costo") || t.contains("Costo"))).toList().toString();
+                sinRecortes(dialogo);
+                visto.set(botones + "|" + cols + "|" + ayuda);
+            });
+            String[] partes = visto.get().split("\\|");
+            assertEquals("[Registrar entrada  Ctrl+E]", partes[0], "Sin ajustar, importar ni exportar");
+            assertTrue(!partes[1].contains("Costo"), partes[1]);
+            assertTrue(partes[2].contains("El de la factura. Queda en la entrada; el costo del producto lo actualiza "
+                    + "el jefe.") && !partes[2].contains("último costo"), partes[2]);
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18d-cajero-proveedores", raiz -> {
+                navegar(raiz, "Proveedores");
+                visto.set(raiz.lookupAll(".button").stream().map(n -> (Button) n)
+                        .filter(b -> b.isVisible() && b.getParent().isVisible()).map(Button::getText)
+                        .filter(t -> t.startsWith("Nuevo") || t.startsWith("Editar") || t.startsWith("Desactivar"))
+                        .toList() + "|" + raiz.lookupAll(".check-box").stream().anyMatch(javafx.scene.Node::isVisible));
+            });
+            assertEquals("[Nuevo proveedor  Ctrl+N]|false", visto.get(), "Agrega; editar y desactivar son del jefe");
+            // Sin ningún permiso de productos: ni botón ni F5
+            Sesion.cerrar();
+            Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+            Contenedor.usuarios().cambiarPermisos(ana.id(), com.pos.core.model.Permiso.porOmision(), java.util.Set.of());
+            Sesion.cerrar();
+            Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "18e-cajero-sin-permisos", raiz -> {
+                boolean hayBoton = raiz.lookupAll(".button").stream().map(n -> (Button) n)
+                        .anyMatch(b -> b.getText().startsWith("Productos") && b.isVisible());
+                raiz.lookup("#campoCodigo").fireEvent(new javafx.scene.input.KeyEvent(
+                        javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.F5,
+                        false, false, false, false));
+                visto.set(hayBoton + "|" + ((Label) raiz.lookup("#mensaje")).getText());
+            });
+            assertEquals("false|El jefe no te ha dado permisos de productos, inventario ni proveedores.", visto.get());
+            // El jefe, al actualizar con cajeros registrados: aviso en Inicio para revisar los permisos
+            Sesion.cerrar();
+            Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+            bdConfigurada.usar(c -> c.createStatement().executeUpdate("UPDATE tienda SET revisar_permisos = 1"));
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18f-inicio-revisar-permisos", raiz -> {
+                Label titulo = raiz.lookupAll(".label").stream().map(n -> (Label) n)
+                        .filter(l -> "Tus cajeros ya pueden cuidar los productos cuando no estás".equals(l.getText()))
+                        .findFirst().orElseThrow();
+                sinRecortes(titulo.getParent());
+                visto.set(String.valueOf(titulo.isVisible() && titulo.getParent().isVisible()));
+            });
+            assertEquals("true", visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18g-inicio-permisos-revisados", raiz -> {
+                boton(raiz, "Revisar permisos").fire();
+                raiz.applyCss();
+                raiz.layout();
+                visto.set(raiz.lookupAll(".titulo").stream().map(n -> ((Label) n).getText()).toList().toString());
+            });
+            assertEquals("[Usuarios]", visto.get(), "Lleva a Usuarios");
+            assertEquals(false, Contenedor.tienda().hayQueRevisarPermisos(), "Y no vuelve a salir");
+        } finally {
+            Sesion.cerrar();
+            Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+            Contenedor.usuarios().cambiarPermisos(ana.id(),
+                    Contenedor.usuarios().permisosDeCajeros().getOrDefault(ana.id(), java.util.Set.of()),
+                    com.pos.core.model.Permiso.porOmision());
+            Sesion.cerrar();
+        }
+    }
+
     /** Panel del jefe, sección D: usuarios, proveedores, clientes y configuración. */
     @Test
     void jefeUsuariosDirectorioYConfiguracion() throws Exception {

@@ -25,6 +25,25 @@ public class TiendaDAOSQLite implements TiendaDAO {
     }
 
     @Override
+    public boolean revisarPermisos() {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT revisar_permisos FROM tienda WHERE id = 1");
+                 ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) == 1;
+            }
+        });
+    }
+
+    @Override
+    public void permisosRevisados() {
+        bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("UPDATE tienda SET revisar_permisos = 0 WHERE id = 1")) {
+                return ps.executeUpdate();
+            }
+        });
+    }
+
+    @Override
     public void guardarNombre(String nombre) {
         bd.usar(c -> {
             String sql = "INSERT INTO tienda (id, nombre) VALUES (1, ?) "

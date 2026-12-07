@@ -60,15 +60,21 @@ public class ProductoService {
         this.reloj = reloj;
     }
 
+    /** Productos para el jefe o para un cajero con «Ver productos e inventario» (sin costos si no le tocan). */
     public List<Producto> listar(FiltroProductos filtro) {
-        permisos.exigirJefe();
-        return productos.listar(filtro == null ? FiltroProductos.TODOS : filtro);
+        return bd.enLectura(c -> {
+            Usuario u = permisos.exigir(com.pos.core.model.Permiso.VER_INVENTARIO);
+            List<Producto> lista = productos.listar(filtro == null ? FiltroProductos.TODOS : filtro);
+            return permisos.veCostos(u) ? lista : lista.stream().map(Permisos::sinCosto).toList();
+        });
     }
 
     /** El producto tal como está guardado ahora (p. ej. para refrescar un diálogo). */
     public Producto buscar(long id) {
-        permisos.exigirJefe();
-        return exigir(id);
+        return bd.enLectura(c -> {
+            Usuario u = permisos.exigir(com.pos.core.model.Permiso.VER_INVENTARIO);
+            return permisos.paraVer(exigir(id), u);
+        });
     }
 
     /** Proveedores activos para elegir en el producto (su directorio llega en la sección D). */

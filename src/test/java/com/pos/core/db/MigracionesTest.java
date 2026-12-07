@@ -91,7 +91,9 @@ class MigracionesTest {
         Migraciones.aplicarHasta(bd, 10);
         bd.usar(c -> c.createStatement().executeUpdate("INSERT INTO usuarios (nombre, rol, hash_secreto) VALUES "
                 + "('Don Beto', 'ADMINISTRADOR', 'x'), ('Ana', 'TRABAJADOR', 'y'), ('Luis', 'TRABAJADOR', 'z')"));
+        new com.pos.core.dao.TiendaDAOSQLite(bd).guardarNombre("Abarrotes Mary");
         Migraciones.aplicar(bd);
+        assertEquals(1, entero(bd, "SELECT revisar_permisos FROM tienda"), "Inicio avisa al jefe que los revise");
         com.pos.core.dao.PermisoDAOSQLite permisos = new com.pos.core.dao.PermisoDAOSQLite(bd);
         java.util.Map<Integer, java.util.Set<com.pos.core.model.Permiso>> todos = permisos.deTodos();
         assertEquals(2, todos.size(), "Solo los cajeros: el jefe lo puede todo sin filas");

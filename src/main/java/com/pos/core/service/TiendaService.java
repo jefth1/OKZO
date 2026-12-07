@@ -66,6 +66,26 @@ public class TiendaService {
         return alcohol.horario();
     }
 
+    /**
+     * ¿Inicio debe avisar que, con la 1.0.1, los cajeros recibieron los permisos por omisión? Solo en una tienda que
+     * actualizó con cajeros registrados, hasta que el jefe lo revise.
+     */
+    public boolean hayQueRevisarPermisos() {
+        return bd.enLectura(c -> {
+            permisos.exigirJefe();
+            return tienda.revisarPermisos();
+        });
+    }
+
+    /** El jefe ya vio el aviso de permisos (fue a revisarlos o dijo «Entendido»). */
+    public void permisosRevisados() {
+        bd.enTransaccion(c -> {
+            permisos.exigirJefe();
+            tienda.permisosRevisados();
+            return null;
+        });
+    }
+
     /** ¿El jefe ya confirmó el horario? Mientras no, Caja no vende alcohol. */
     public boolean horarioAlcoholConfirmado() {
         permisos.exigirJefe();

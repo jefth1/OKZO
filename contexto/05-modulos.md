@@ -637,6 +637,41 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   - botón «Permisos», solo con un cajero elegido, que abre `PermisosDialogo` con una casilla y su explicación por
     permiso; Enter guarda.
 
+*Hecho (G3b · el cajero ve, registra entradas, ajusta y agrega proveedores):*
+- **Servicios:**
+  - Productos (`listar`, `buscar`), categorías (`listar`), inventario (`historial`, `referencia`, `stockBajo`):
+    piden «Ver productos e inventario»;
+  - entradas (con los proveedores para elegir) piden «Registrar entradas»; ajustes piden «Ajustar existencias»;
+  - proveedores: `DirectorioService` recibe el permiso que deja ver y agregar (`PROVEEDORES`; clientes, `null`,
+    solo el jefe). El cajero ve los activos; editar y desactivar siguen siendo del jefe.
+- **Costos:**
+  - sin «Cambiar precios y costos», el servicio entrega los productos con costo 0 (`Permisos.sinCosto`) y el
+    historial sin el costo de las entradas;
+  - el aviso de «cambió la unidad» también viaja sin costo;
+  - la entrada de ese cajero guarda el costo de la factura en el movimiento, pero no cambia el costo del catálogo ni
+    escribe `CAMBIO_COSTO`.
+- **Panel del cajero:**
+  - es el mismo panel con solo sus secciones (`Seccion.permitidas`): Productos e Inventario con «Ver», Proveedores
+    con «Proveedores»;
+  - empieza en la primera; con tarjetas usa menú lateral (las tarjetas viven en Inicio, que es del jefe);
+  - la barra dice «Productos» y trae «Caja»; en Caja, la barra trae «Productos  F5» y F5 lo abre;
+  - la caja queda en espera con su ticket (`Navegador.irAlPanel`). El panel del cajero se vuelve a armar cada vez,
+    para reflejar sus permisos del momento;
+  - si no tiene ningún permiso de productos, F5 lo dice; si se los quitaron con la caja en espera, el panel lo
+    dice en lugar de quedar vacío.
+- **Pantallas:**
+  - Productos: el cajero no ve la columna «Costo», «Nuevo», «Editar», «Desactivar» ni «Exportar» (alta y edición
+    llegan en G3c);
+  - Inventario: «Registrar entrada» y «Ajustar existencia» según sus permisos; importar y exportar, solo el jefe;
+  - la entrada de un cajero sin costos no muestra el último costo; ofrece «Usar el proveedor de siempre» y explica
+    que el costo de la factura queda en la entrada;
+  - Proveedores: «Nuevo proveedor», sin editar, desactivar ni «Ver desactivados».
+- **Aviso al jefe** (nota de Sonnet en G3a):
+  - V11 marca `tienda.revisar_permisos` en una tienda que actualiza con cajeros registrados;
+  - Inicio muestra «Tus cajeros ya pueden cuidar los productos cuando no estás», con «Revisar permisos» (lleva a
+    Usuarios) y «Entendido»; los dos lo quitan para siempre.
+- Seguridad: la regla 3 de `04-ux-seguridad.md` ahora incluye el ajuste delegado.
+
 ### G4 · Pulido, limpieza y lanzamiento
 - «Requiere resurtir» incluye los productos activos con existencia 0 o menos aunque no tengan mínimo.
 - Diseño: Productos e Importar muestran más filas a 1000 × 640 con letra grande (filtros compactos, tabla con el alto

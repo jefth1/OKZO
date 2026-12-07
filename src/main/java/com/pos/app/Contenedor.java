@@ -116,8 +116,9 @@ public final class Contenedor {
         categorias = new CategoriaService(bd, categoriaDAO, permisos);
         productos = new ProductoService(bd, productoDAO, categoriaDAO, proveedorDAO, permisos, bitacoraDAO, reloj);
         inventario = new InventarioService(bd, productoDAO, proveedorDAO, permisos, bitacoraDAO, reloj);
-        proveedores = new DirectorioService(bd, DirectorioDAOSQLite.proveedores(bd), permisos, "proveedor");
-        clientes = new DirectorioService(bd, DirectorioDAOSQLite.clientes(bd), permisos, "cliente");
+        proveedores = new DirectorioService(bd, DirectorioDAOSQLite.proveedores(bd), permisos, "proveedor",
+                com.pos.core.model.Permiso.PROVEEDORES);
+        clientes = new DirectorioService(bd, DirectorioDAOSQLite.clientes(bd), permisos, "cliente", null);
         respaldos = new RespaldoService(bd, carpetaRespaldos, permisos, bitacoraDAO, reloj);
         restauracion = new RestauracionService(bd, permisos, auth, new TurnoDAOSQLite(bd), respaldos, bitacoraDAO);
         tienda = new TiendaService(bd, new TiendaDAOSQLite(bd), new ReglaAlcoholDAOSQLite(bd), permisos, bitacoraDAO, reloj);

@@ -253,6 +253,7 @@ public class CajaController {
             case F2 -> buscar();
             case F3 -> cantidad();
             case F4 -> ventasDelDia();
+            case F5 -> irAlPanel();
             case F10 -> corte();
             // Flechas desde el escaneo: elegir el renglón para F3 o Supr sin soltar el teclado
             case UP -> moverSeleccion(-1);
@@ -734,6 +735,21 @@ public class CajaController {
             }
         }
         return bien;
+    }
+
+    /** F5: al panel (el del jefe, o «Productos» del cajero con lo que el jefe le permite). La caja queda en espera. */
+    private void irAlPanel() {
+        try {
+            if (!com.pos.modulos.administrador.Seccion.hayPanelParaLaSesion()) {
+                error("El jefe no te ha dado permisos de productos, inventario ni proveedores.");
+                return;
+            }
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // detalle técnico a la consola; la venta sigue en pantalla
+            error("No se pudieron revisar tus permisos. Intenta de nuevo; si sigue, reinicia la aplicación.");
+            return;
+        }
+        com.pos.app.Navegador.irAlPanel();
     }
 
     private void error(String texto) {

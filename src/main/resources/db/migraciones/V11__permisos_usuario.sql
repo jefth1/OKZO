@@ -18,3 +18,8 @@ SELECT u.id, p.permiso
 FROM usuarios u,
      (SELECT 'VER_INVENTARIO' AS permiso UNION ALL SELECT 'REGISTRAR_ENTRADAS' UNION ALL SELECT 'PROVEEDORES') p
 WHERE u.rol = 'TRABAJADOR';
+
+-- Una tienda que actualiza con cajeros ya registrados: Inicio le avisa al jefe que ahora pueden cuidar los productos
+-- (con los permisos por omisión) hasta que los revise. Una tienda nueva no lo necesita.
+ALTER TABLE tienda ADD COLUMN revisar_permisos INTEGER NOT NULL DEFAULT 0 CHECK (revisar_permisos IN (0, 1));
+UPDATE tienda SET revisar_permisos = 1 WHERE EXISTS (SELECT 1 FROM usuarios WHERE rol = 'TRABAJADOR');

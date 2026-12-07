@@ -29,6 +29,9 @@ public abstract class VistaSeccion extends VBox {
 
     protected final PanelJefe panel;
     private final Label mensaje = new Label();
+    /** ¿Es el jefe? Un cajero ve la sección con lo que el jefe le permite (el panel se arma de nuevo cada vez). */
+    protected final boolean jefe = com.pos.core.session.Sesion.usuario().esJefe();
+    private final java.util.Set<com.pos.core.model.Permiso> permisos = com.pos.app.Contenedor.permisos().deLaSesion();
 
     protected VistaSeccion(PanelJefe panel, Seccion seccion) {
         this.panel = panel;
@@ -53,6 +56,22 @@ public abstract class VistaSeccion extends VBox {
                 javafx.application.Platform.runLater(this::mostrarPendientes);
             }
         });
+    }
+
+    /** ¿Puede hacer eso quien mira? (La pantalla solo lo ofrece; el servicio lo vuelve a exigir.) */
+    protected boolean puede(com.pos.core.model.Permiso permiso) {
+        return jefe || permisos.contains(permiso);
+    }
+
+    /** El jefe y quien puede cambiar precios y costos ven los costos. */
+    protected boolean veCostos() {
+        return puede(com.pos.core.model.Permiso.PRECIOS_Y_COSTOS);
+    }
+
+    /** Muestra u oculta un control sin dejar su hueco. */
+    protected static void mostrarSi(Node nodo, boolean visible) {
+        nodo.setVisible(visible);
+        nodo.setManaged(visible);
     }
 
     /** Se llama cada vez que la sección se muestra: vuelve a leer los datos. */
