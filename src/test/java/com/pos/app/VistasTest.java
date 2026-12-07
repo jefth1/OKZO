@@ -472,6 +472,17 @@ class VistasTest {
                 boton(dialogo, "Agregar").fire();
                 String desmarcado = ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().size()
                         + " " + lista.getSelectionModel().getSelectedItem().nombre();
+                // Eligió el natural, editó y volvió; pasa la pausa y se le devuelve el natural; lo desmarca y pulsa
+                // «Agregar» sin editar: el recuerdo ya se usó, así que solo se resalta el primero
+                lista.getSelectionModel().select(1);
+                texto.setText("yogurt");
+                texto.setText("yogur");
+                pasarPausaDeBusqueda(capas);
+                desmarcado += " " + lista.getSelectionModel().getSelectedItem().nombre();
+                lista.getSelectionModel().clearSelection();
+                boton(dialogo, "Agregar").fire();
+                desmarcado += " " + ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().size()
+                        + " " + lista.getSelectionModel().getSelectedItem().nombre();
                 // Eligió la segunda (Yogur natural), escribe y borra una letra antes de la pausa: se le devuelve la suya
                 lista.getSelectionModel().select(1);
                 texto.setText("yogurt");
@@ -533,7 +544,7 @@ class VistasTest {
                             + "del texto actual");
             assertEquals("[Café de olla 250 g] elegido Café de olla 250 g 1", partes[3],
                     "Enter en la lista vieja no agregó: renovó la lista con el primero elegido");
-            assertEquals("0 Yogur griego 500 g", partes[4],
+            assertEquals("0 Yogur griego 500 g Yogur natural 1 kg 0 Yogur griego 500 g", partes[4],
                     "Lo desmarcado no se recupera: «Agregar» solo resaltó el primero y no agregó");
         } finally {
             Sesion.cerrar();
@@ -1851,6 +1862,18 @@ class VistasTest {
         ((javafx.scene.control.ToggleButton) dialogo.lookupAll(".chip").stream()
                 .filter(n -> ((javafx.scene.control.ToggleButton) n).getText().startsWith(empiezaCon)).findFirst()
                 .orElseThrow()).fire();
+    }
+
+    /** Como si pasaran los 150 ms de la búsqueda F2 abierta (la prueba corre en el hilo de JavaFX y no puede esperar). */
+    private static void pasarPausaDeBusqueda(javafx.scene.layout.StackPane capas) {
+        try {
+            Object dialogo = com.pos.modulos.comun.Dialogo.activo(capas).orElseThrow();
+            java.lang.reflect.Method m = dialogo.getClass().getDeclaredMethod("asegurarVigente");
+            m.setAccessible(true);
+            m.invoke(dialogo);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static TextField campoConAyuda(Parent dentro, String empiezaCon) {

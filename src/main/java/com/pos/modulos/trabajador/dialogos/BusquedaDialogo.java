@@ -123,10 +123,13 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         String consulta = texto.getText() == null ? "" : texto.getText();
         if (consulta.equals(buscado)) {
             // Se escribió y se borró algo antes de la pausa: la lista sigue valiendo. Vuelve a quedar elegida la fila
-            // que el cajero había elegido; si no había, la primera se resalta y se espera otra confirmación (true)
+            // que el cajero había elegido; si no había, la primera se resalta y se espera otra confirmación (true).
+            // El recuerdo se usa una sola vez: si después desmarca la fila, no vuelve
+            Producto recordado = elegidoAntesDeEditar;
+            elegidoAntesDeEditar = null;
             if (resultados.getSelectionModel().isEmpty() && !resultados.getItems().isEmpty()) {
-                if (elegidoAntesDeEditar != null && resultados.getItems().contains(elegidoAntesDeEditar)) {
-                    resultados.getSelectionModel().select(elegidoAntesDeEditar);
+                if (recordado != null && resultados.getItems().contains(recordado)) {
+                    resultados.getSelectionModel().select(recordado);
                 } else {
                     resultados.getSelectionModel().selectFirst();
                     return true;
