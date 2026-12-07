@@ -159,7 +159,11 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     private void analizar(String motivo) {
         vista = null;
         tabla.getItems().clear();
-        archivo.setText("Archivo: " + elegido.getFileName());
+        // Junto a los botones y en un renglón: un nombre muy largo se acorta (el nombre completo, al pasar el ratón)
+        String nombre = elegido.getFileName().toString();
+        archivo.setText("Archivo: " + (nombre.length() > 40
+                ? nombre.substring(0, 24) + "…" + nombre.substring(nombre.length() - 14) : nombre));
+        archivo.setTooltip(new javafx.scene.control.Tooltip(nombre));
         limpiarError();
         ocupar(true, "Revisando el archivo…");
         Path archivoElegido = elegido;
@@ -254,6 +258,6 @@ public class ImportarDialogo extends Dialogo<Analisis> {
 
     /** Nombre sugerido para exportaciones: "OKZO productos 2026-12-01.xlsx". */
     public static String nombreSugerido(String que) {
-        return "OKZO " + que + " " + LocalDate.now() + ".xlsx";
+        return "OKZO " + que + " " + LocalDate.now(Contenedor.reloj()) + ".xlsx";
     }
 }

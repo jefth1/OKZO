@@ -11,7 +11,6 @@ import com.pos.modulos.administrador.secciones.UsuariosSeccion;
 import com.pos.modulos.administrador.secciones.InicioSeccion;
 import com.pos.modulos.administrador.secciones.InventarioSeccion;
 import com.pos.modulos.administrador.secciones.ProductosSeccion;
-import com.pos.modulos.administrador.secciones.ProximamenteSeccion;
 import com.pos.modulos.administrador.secciones.ReportesSeccion;
 import com.pos.modulos.administrador.secciones.CortesSeccion;
 import com.pos.modulos.administrador.secciones.VistaSeccion;
@@ -155,7 +154,6 @@ public class PanelAdministradorController implements PanelJefe {
             case CONFIGURACION -> new ConfiguracionSeccion(this);
             case REPORTES -> new ReportesSeccion(this);
             case CORTES -> new CortesSeccion(this);
-            default -> new ProximamenteSeccion(this, seccion);
         };
     }
 

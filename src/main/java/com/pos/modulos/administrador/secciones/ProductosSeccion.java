@@ -75,7 +75,11 @@ public class ProductosSeccion extends VistaSeccion {
         super(panel, Seccion.PRODUCTOS);
         buscar.setPromptText("Buscar por nombre o código");
         HBox.setHgrow(buscar, Priority.ALWAYS);
-        buscar.textProperty().addListener((o, a, n) -> recargar());
+        buscar.textProperty().addListener((o, a, n) -> {
+            if (!llenando) {
+                recargar();
+            }
+        });
         // Desde la búsqueda: Enter o flecha abajo pasan a la lista para elegir con el teclado
         buscar.setOnAction(e -> irALista());
         buscar.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
@@ -91,7 +95,11 @@ public class ProductosSeccion extends VistaSeccion {
         });
         mostrar.getSelectionModel().select(Mostrar.ACTIVOS);
         mostrar.setAccessibleText("Mostrar");
-        mostrar.setOnAction(e -> recargar());
+        mostrar.setOnAction(e -> {
+            if (!llenando) {
+                recargar();
+            }
+        });
 
         Button nuevo = new Button("Nuevo producto  Ctrl+N");
         nuevo.getStyleClass().add("primario");
@@ -218,7 +226,7 @@ public class ProductosSeccion extends VistaSeccion {
                 return;
             }
             Tablas.mensajeVacio(tabla, filtrando
-                    ? "Ningún producto coincide. Prueba con otra búsqueda o quita los filtros."
+                    ? "Ningún producto coincide. Prueba con otra búsqueda, otra categoría o «Mostrar: Activos»."
                     : !jefe && puedeDarDeAlta
                             ? "Aún no hay productos. Da de alta uno con «Nuevo producto»: el jefe lo aprueba."
                     : !jefe
@@ -258,8 +266,14 @@ public class ProductosSeccion extends VistaSeccion {
 
     /** Desde el aviso de Inicio: solo lo que espera la aprobación del jefe. */
     public void mostrarPorAprobar() {
-        buscar.clear();
-        mostrar.getSelectionModel().select(Mostrar.POR_APROBAR);
+        // Sin recargar aquí: alMostrar() lee la lista una sola vez, ya con el filtro
+        llenando = true;
+        try {
+            buscar.clear();
+            mostrar.getSelectionModel().select(Mostrar.POR_APROBAR);
+        } finally {
+            llenando = false;
+        }
     }
 
     /** Qué puede cambiar quien tiene la sesión en el formulario del producto. */

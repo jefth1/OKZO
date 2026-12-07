@@ -49,6 +49,9 @@ public final class Contenedor {
 
     private static Permisos permisos;
     private static AuthService auth;
+    /** El reloj de la tienda: el del sistema; las pruebas de pantallas usan uno con fecha fija. */
+    private static Clock reloj = Clock.systemDefaultZone();
+    private static Clock relojDePrueba;
     private static UsuarioService usuarios;
     private static AparienciaService apariencia;
     private static ConfiguracionService configuracion;
@@ -75,6 +78,19 @@ public final class Contenedor {
     }
 
     /** Como {@link #inicializar(ConexionBD, Path)}, con los respaldos junto a la base (pruebas). */
+    /**
+     * Solo para pruebas: el reloj que usarán los servicios en el siguiente {@link #inicializar} (null = el del sistema).
+     * Así las capturas de pantalla no dependen del día en que corren.
+     */
+    public static void usarRelojDePrueba(Clock relojFijo) {
+        relojDePrueba = relojFijo;
+    }
+
+    /** El reloj con el que se crearon los servicios (para fechas que muestra la pantalla). */
+    public static Clock reloj() {
+        return reloj;
+    }
+
     public static void inicializar(ConexionBD bd) {
         inicializar(bd, bd.archivo().getParent().resolve("respaldos"));
     }
@@ -88,7 +104,7 @@ public final class Contenedor {
     public static void inicializar(ConexionBD bd, Path carpetaRespaldos) {
         Migraciones.aplicar(bd);
 
-        Clock reloj = Clock.systemDefaultZone();
+        reloj = relojDePrueba != null ? relojDePrueba : Clock.systemDefaultZone();
         UsuarioDAOSQLite usuarioDAO = new UsuarioDAOSQLite(bd);
         BitacoraDAOSQLite bitacoraDAO = new BitacoraDAOSQLite(bd);
         PermisoDAOSQLite permisoDAO = new PermisoDAOSQLite(bd);

@@ -186,7 +186,7 @@ public class InventarioSeccion extends VistaSeccion {
             boolean filtrando = !buscar.getText().isBlank() || soloBajo.isSelected();
             Tablas.mensajeVacio(productos, filtrando
                     ? (soloBajo.isSelected() && buscar.getText().isBlank()
-                            ? "Ningún producto está en su mínimo ni en negativo. Todo en orden."
+                            ? "Ningún producto está agotado, en su mínimo ni en negativo. Todo en orden."
                             : "Ningún producto coincide. Prueba con otra búsqueda.")
                     : jefe ? "No hay productos activos. Dalos de alta en Productos." : "No hay productos activos.");
             if (elegido != null) {

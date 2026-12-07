@@ -63,8 +63,8 @@ public class LoginController {
         escena.setEstacion(Apariencia.PREDETERMINADA.estacion());
         escena.setModo(Apariencia.PREDETERMINADA.modo());
         nombreTienda.setText(Contenedor.configuracion().nombreTienda());
-        saludo.setText(Fechas.saludo(LocalTime.now()));
-        fecha.setText(Fechas.fechaLarga(LocalDate.now()));
+        saludo.setText(Fechas.saludo(LocalTime.now(com.pos.app.Contenedor.reloj())));
+        fecha.setText(Fechas.fechaLarga(LocalDate.now(com.pos.app.Contenedor.reloj())));
 
         prepararPin();
         campoContrasena.setOnAction(e -> entrar());

@@ -186,7 +186,7 @@ public class InicioSeccion extends VistaSeccion {
         Label titulo = new Label(s.titulo());
         titulo.getStyleClass().add("subtitulo");
         // Una línea por texto: un Label con salto de línea dentro de un botón calcula mal su alto
-        Label descripcion = new Label(s.disponible() ? s.descripcion() : "Próximamente");
+        Label descripcion = new Label(s.descripcion());
         descripcion.getStyleClass().add("texto-suave");
         VBox texto = new VBox(titulo, descripcion);
         Button b = new Button();

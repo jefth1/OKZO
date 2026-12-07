@@ -739,6 +739,25 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   orden es resumen, filas y el detalle de la elegida, así que en pantalla chica se ven filas al abrir.
 - **Inicio:** «La semana día por día» y «Stock por acabarse» van lado a lado si caben (FlowPane con tarjetas de 30em,
   alineadas arriba); si no, uno bajo el otro.
+- ✅ Aprobado por Sonnet (`contexto/revisiones/v101-G4a/`). Sus notas van en G4b.
+
+*Hecho (G4b · limpieza):*
+- Se quitaron `ProximamenteSeccion` y el campo `llegaEn` de `Seccion`: todas las secciones existen y el `switch` de
+  `PanelAdministradorController` es exhaustivo.
+- Se quitó el import duplicado de `CajaController`. `botonCobrar` conserva su `fx:id` sin campo, a propósito: lo
+  usan las pruebas de pantalla, y queda comentado en el FXML.
+- **Fechas fijas en `VistasTest`:**
+  - `Contenedor.usarRelojDePrueba` y `Contenedor.reloj()`;
+  - la prueba usa martes 1 de diciembre de 2026 a las 11:00, con un reloj que avanza, así siguen funcionando los
+    bloqueos y los respaldos;
+  - el login y el nombre sugerido del Excel de errores usan ese reloj.
+- **`mvnw`:** wrapper de Maven 3.9.9 con la suma SHA-256 de la distribución, ya verificada contra el SHA-512 oficial.
+- `docs/DISENO.md` queda aprobado y al día con la 1.0.1.
+- **Notas de Sonnet en G4a:**
+  - «Mostrar» sin la carga doble (bandera `llenando` también en la búsqueda);
+  - el texto vacío ya no habla de casillas;
+  - Inventario menciona lo agotado;
+  - un nombre de archivo largo en Importar se acorta, con el nombre completo al pasar el ratón.
 
 ### Decisiones técnicas (G1a · arranque seguro)
 - Paquete `core/datos`: `CarpetaDatos` (rutas, permisos 700/600, sincronizar archivo y carpeta), `CandadoInstancia`

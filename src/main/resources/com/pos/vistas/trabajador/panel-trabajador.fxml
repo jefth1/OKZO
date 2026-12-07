@@ -55,6 +55,7 @@
                             <Label fx:id="total" styleClass="total-grande"/>
                             <Label fx:id="articulos" styleClass="texto-suave"/>
                         </VBox>
+                        <!-- fx:id sin campo en el controlador a propósito: lo usan las pruebas de pantalla para encontrarlo -->
                         <Button fx:id="botonCobrar" text="Cobrar  F12" styleClass="primario, boton-grande"
                                 maxWidth="Infinity" onAction="#cobrar" focusTraversable="false"/>
                         <GridPane styleClass="teclado">

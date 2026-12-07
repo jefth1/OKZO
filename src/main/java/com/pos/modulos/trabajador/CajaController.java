@@ -14,7 +14,6 @@ import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
-import com.pos.core.service.TurnoService;
 import com.pos.modulos.trabajador.dialogos.AperturaDialogo;
 import com.pos.modulos.trabajador.dialogos.AutorizacionDialogo;
 import com.pos.modulos.trabajador.dialogos.BusquedaDialogo;

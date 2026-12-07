@@ -6,26 +6,23 @@ package com.pos.modulos.administrador;
  */
 public enum Seccion {
 
-    INICIO("Inicio", "Resumen y stock por acabarse", null),
-    PRODUCTOS("Productos", "Alta, precios y estado", null),
-    INVENTARIO("Inventario", "Entradas y ajustes", null),
-    CATEGORIAS("Categorías", "Agrupa tus productos", null),
-    PROVEEDORES("Proveedores", "Directorio de proveedores", null),
-    CLIENTES("Clientes", "Directorio de clientes", null),
-    USUARIOS("Usuarios", "Cajeros y jefes", null),
-    REPORTES("Reportes", "Día, semana, mes y más vendidos", null),
-    CORTES("Cortes de caja", "Historial con diferencias", null),
-    CONFIGURACION("Configuración", "Tienda y horario de alcohol", null);
+    INICIO("Inicio", "Resumen y stock por acabarse"),
+    PRODUCTOS("Productos", "Alta, precios y estado"),
+    INVENTARIO("Inventario", "Entradas y ajustes"),
+    CATEGORIAS("Categorías", "Agrupa tus productos"),
+    PROVEEDORES("Proveedores", "Directorio de proveedores"),
+    CLIENTES("Clientes", "Directorio de clientes"),
+    USUARIOS("Usuarios", "Cajeros y jefes"),
+    REPORTES("Reportes", "Día, semana, mes y más vendidos"),
+    CORTES("Cortes de caja", "Historial con diferencias"),
+    CONFIGURACION("Configuración", "Tienda y horario de alcohol");
 
     private final String titulo;
     private final String descripcion;
-    /** null si ya está disponible; si no, en qué etapa llega. */
-    private final String llegaEn;
 
-    Seccion(String titulo, String descripcion, String llegaEn) {
+    Seccion(String titulo, String descripcion) {
         this.titulo = titulo;
         this.descripcion = descripcion;
-        this.llegaEn = llegaEn;
     }
 
     public String titulo() {
@@ -34,14 +31,6 @@ public enum Seccion {
 
     public String descripcion() {
         return descripcion;
-    }
-
-    public boolean disponible() {
-        return llegaEn == null;
-    }
-
-    public String llegaEn() {
-        return llegaEn;
     }
 
     /**

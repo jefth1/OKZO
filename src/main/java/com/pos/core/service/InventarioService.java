@@ -199,7 +199,7 @@ public class InventarioService {
         });
     }
 
-    /** Productos activos que hay que resurtir (negativos o en su mínimo), primero los más urgentes. */
+    /** Productos activos que hay que resurtir (negativos, agotados o en su mínimo), primero los más urgentes. */
     public List<Producto> stockBajo() {
         return bd.enLectura(c -> {
             Usuario u = permisos.exigir(Permiso.VER_INVENTARIO);

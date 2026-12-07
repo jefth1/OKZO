@@ -1,6 +1,6 @@
 # Alcance · 1.0.1 · G4a: resurtir y diseño
 
-Revisa el commit «G4a: resurtir y diseño» (el que sigue a `0446c87`; búscalo con `git log --oneline`). El detalle está
+Revisa el commit `312587f` («G4a: resurtir y diseño»), con `git show 312587f`. El detalle está
 en `contexto/05-modulos.md`, en la nota «Hecho (G4a)» de la sección G4.
 
 ## Qué entra

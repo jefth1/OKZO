@@ -56,6 +56,12 @@ class VistasTest {
     private static Usuario ana;
     private static Usuario jefe;
 
+    /** Las demás clases de prueba vuelven al reloj del sistema. */
+    @org.junit.jupiter.api.AfterAll
+    static void relojDelSistema() {
+        Contenedor.usarRelojDePrueba(null);
+    }
+
     @BeforeAll
     static void preparar() throws Exception {
         boolean hayPantalla = System.getenv("DISPLAY") != null || System.getenv("WAYLAND_DISPLAY") != null;
@@ -71,6 +77,12 @@ class VistasTest {
         // Si una prueba abre y cierra una ventana real, JavaFX no debe terminar al cerrarla
         Platform.setImplicitExit(false);
 
+        // Fecha fija (martes 1 de diciembre de 2026, 11:00) que sigue avanzando: las capturas no dependen del día en que
+        // corren, y lo que necesita que pase el tiempo (bloqueos, respaldos) sigue funcionando
+        java.time.ZoneId zona = java.time.ZoneId.systemDefault();
+        java.time.Instant fija = java.time.LocalDateTime.of(2026, 12, 1, 11, 0).atZone(zona).toInstant();
+        Contenedor.usarRelojDePrueba(java.time.Clock.offset(java.time.Clock.system(zona),
+                java.time.Duration.between(java.time.Instant.now(), fija)));
         bdConfigurada = new ConexionBD(carpeta.resolve("vistas.db"));
         Contenedor.inicializar(bdConfigurada);
         Contenedor.configuracion().completar(com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto",
@@ -1723,7 +1735,7 @@ class VistasTest {
             campoConAyuda((Parent) raiz, "Motivo").fireEvent(new javafx.event.ActionEvent());
             assertEquals("31/04/2027", fecha.getEditor().getText(), "La fecha imposible no se pierde");
             assertTrue(Contenedor.tienda().diasLeySeca().isEmpty());
-            fecha.getEditor().setText(java.time.LocalDate.now().plusDays(3)
+            fecha.getEditor().setText(java.time.LocalDate.now(Contenedor.reloj()).plusDays(3)
                     .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
             TextField motivo = campoConAyuda((Parent) raiz, "Motivo");
             motivo.setText("Elecciones");
@@ -1771,7 +1783,7 @@ class VistasTest {
         capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "11-jefe-inicio", raiz -> {
             assertTrue(raiz.lookupAll(".indicador-valor").stream().map(n -> ((Label) n).getText())
                     .anyMatch(v -> !v.equals("$0.00") && !v.equals("—")), "Hay ventas de hoy");
-            assertEquals(java.time.LocalDate.now().getDayOfWeek().getValue(),
+            assertEquals(java.time.LocalDate.now(Contenedor.reloj()).getDayOfWeek().getValue(),
                     raiz.lookupAll(".barra-dia").size(), "Un renglón por día, de lunes a hoy");
         });
         // 2) Reportes de hoy: el café aparece en Más vendidos con lo que se vendió
@@ -1802,8 +1814,8 @@ class VistasTest {
             assertTrue(raiz.lookupAll(".mensaje-error").stream().map(n -> ((Label) n).getText())
                     .anyMatch(x -> x.contains("no existe")), "Aviso junto a las fechas");
             java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
-            fechas.get(0).getEditor().setText(java.time.LocalDate.now().minusDays(6).format(f));
-            fechas.get(1).getEditor().setText(java.time.LocalDate.now().format(f));
+            fechas.get(0).getEditor().setText(java.time.LocalDate.now(Contenedor.reloj()).minusDays(6).format(f));
+            fechas.get(1).getEditor().setText(java.time.LocalDate.now(Contenedor.reloj()).format(f));
             // Enter en el último día aplica el rango (sin pulsar «Ver»)
             fechas.get(1).getEditor().fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
                     javafx.scene.input.KeyCode.ENTER, false, false, false, false));
