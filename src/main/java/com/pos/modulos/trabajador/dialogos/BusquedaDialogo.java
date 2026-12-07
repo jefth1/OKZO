@@ -39,6 +39,17 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         resultados.setPlaceholder(new Label("Escribe para buscar"));
         resultados.getStyleClass().add("lista-corta");
         resultados.setCellFactory(l -> new ListCell<>() {
+            {
+                // Doble clic solo sobre una fila con producto (no en el espacio vacío bajo la lista)
+                setOnMouseClicked(e -> {
+                    if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY && e.getClickCount() == 2
+                            && !isEmpty() && getItem() != null) {
+                        resultados.getSelectionModel().select(getItem());
+                        elegirDeLaLista();
+                    }
+                });
+            }
+
             @Override
             protected void updateItem(Producto p, boolean vacio) {
                 super.updateItem(p, vacio);
@@ -77,11 +88,7 @@ public class BusquedaDialogo extends Dialogo<Producto> {
                 elegirDeLaLista();
             }
         });
-        resultados.setOnMouseClicked(e -> {
-            if (e.getClickCount() == 2) {
-                elegirDeLaLista();
-            }
-        });
+
         cuerpo.getChildren().addAll(texto, resultados);
         botonCancelar();
         boton("Agregar  Enter", true, this::elegirDeLaLista);
@@ -108,6 +115,10 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         espera.stop();
         String consulta = texto.getText() == null ? "" : texto.getText();
         if (consulta.equals(buscado)) {
+            // Se escribió y se borró algo antes de la pausa: la lista sigue valiendo; vuelve a quedar elegida la primera
+            if (resultados.getSelectionModel().isEmpty() && !resultados.getItems().isEmpty()) {
+                resultados.getSelectionModel().selectFirst();
+            }
             return false;
         }
         resultados.getItems().clear(); // lo de antes ya no vale, aunque la búsqueda falle

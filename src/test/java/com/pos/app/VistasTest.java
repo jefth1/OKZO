@@ -359,7 +359,7 @@ class VistasTest {
                 desde.setText("25");
                 botonTerminar(raiz).fire();
                 Label aviso = (Label) raiz.lookup("#mensajeAlcohol");
-                assertTrue(aviso.isVisible() && aviso.getText().contains("«de»"), aviso.getText());
+                assertTrue(aviso.isVisible() && aviso.getText().contains("hora de inicio"), aviso.getText());
                 assertTrue(Contenedor.configuracion().requiereConfiguracionInicial(), "Nada se guardó");
             });
             // Corregido, termina (pasa al login) y el horario queda guardado y confirmado
@@ -419,7 +419,13 @@ class VistasTest {
                 visto.set(raiz.lookupAll(".label").stream().map(n -> ((Label) n).getText())
                         .filter(t -> t != null && t.startsWith("Horario confirmado")).findFirst().orElse("(no está)"));
             });
-            assertTrue(visto.get().startsWith("Horario confirmado: Caja ya vende alcohol de "), visto.get());
+            assertEquals("Horario confirmado.", visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "16g2-configuracion-alcohol-ya-confirmado", raiz -> {
+                navegar(raiz, "Configuración");
+                visto.set(String.valueOf(raiz.lookupAll(".label").stream().filter(javafx.scene.Node::isVisible)
+                        .map(n -> ((Label) n).getText()).anyMatch(t -> t != null && t.startsWith("Revisa el horario"))));
+            });
+            assertEquals("false", visto.get(), "Confirmado, ya no pide revisar el reglamento");
             assertTrue(Contenedor.tienda().horarioAlcoholConfirmado());
         } finally {
             bdConfigurada.usar(c -> c.createStatement().executeUpdate("UPDATE regla_alcohol SET confirmada = 1"));
@@ -464,9 +470,22 @@ class VistasTest {
                 String trasEnterEnLista = lista.getItems().stream().map(com.pos.core.model.Producto::nombre).toList()
                         + " elegido " + lista.getSelectionModel().getSelectedItem().nombre() + " "
                         + ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().size();
+                // Escribir y borrar una letra antes de la pausa: la lista sigue valiendo y «Agregar» toma la primera
                 texto.setText("cafe de oll");
                 texto.setText("cafe de olla");
-                texto.fireEvent(new javafx.event.ActionEvent()); // Enter antes de los 150 ms
+                boton(dialogo, "Agregar").fire();
+                // Otra búsqueda: Enter en el campo antes de los 150 ms agrega del texto actual, no de la lista vieja
+                boton(raiz, "Buscar").fire();
+                raiz.applyCss();
+                raiz.layout();
+                Parent tercero = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                TextField t3 = (TextField) tercero.lookup(".text-field");
+                t3.setText("cafe");
+                t3.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                        javafx.scene.input.KeyCode.DOWN, false, false, false, false));
+                t3.requestFocus();
+                t3.setText("yogur griego");
+                t3.fireEvent(new javafx.event.ActionEvent());
                 String ticket = ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().stream()
                         .map(r -> ((com.pos.core.model.Caja.Renglon) r).nombre()).toList().toString();
                 visto.set(antes + "|" + mientras + "|" + ticket + "|" + trasEnterEnLista);
@@ -483,7 +502,8 @@ class VistasTest {
             String[] partes = visto.get().split("\\|");
             assertEquals("[Yogur griego 500 g, Yogur natural 1 kg]", partes[0]);
             assertEquals("2 visibles, esperando", partes[1], "La lista vieja sigue a la vista mientras pasa la pausa");
-            assertEquals("[Café de olla 250 g]", partes[2], "Enter agregó del texto actual, no el yogur de antes");
+            assertEquals("[Café de olla 250 g, Yogur griego 500 g]", partes[2],
+                    "Agregar tomó el café (escribir y borrar no quitó la selección); Enter agregó del texto actual");
             assertEquals("[Café de olla 250 g] elegido Café de olla 250 g 0", partes[3],
                     "Enter en la lista vieja no agregó: renovó la lista con el primero elegido");
         } finally {
@@ -554,8 +574,8 @@ class VistasTest {
             });
             assertTrue(visto.get().startsWith("Se quitó del ticket lo que ya no se vende: Refresco de cola 600 ml. "
                     + "Cambió el precio en el catálogo: Leche entera 1 L de $29.50 a $31.00."), visto.get());
-            assertTrue(visto.get().contains("agrégalo otra vez con la misma cantidad (F3) y después quita el renglón "
-                    + "anterior"), visto.get());
+            assertTrue(visto.get().contains("deja con F3 en el renglón del precio nuevo todas las piezas (también las "
+                    + "del renglón anterior) y después quita el renglón anterior"), visto.get());
             assertTrue(visto.get().endsWith("|1"), visto.get());
             // Por otro camino: «Corregir», luego F12 y «Quitar del ticket» desde ahí; el aviso de precio también queda
             capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "16a3-reanudar-corregir-y-cobrar", raiz -> {
@@ -1329,21 +1349,24 @@ class VistasTest {
             nombreTienda.fireEvent(new javafx.event.ActionEvent());
             assertEquals("Abarrotes OKZO Centro", ((javafx.scene.control.Label) raiz.lookup("#nombreTienda")).getText());
             Contenedor.tienda().cambiarNombre(nombreAntes);
-            TextField desde = campoConAyuda((Parent) raiz, "Desde");
-            TextField hasta = campoConAyuda((Parent) raiz, "Hasta");
+            TextField desde = campoConAyuda((Parent) raiz, "Inicio");
+            TextField hasta = campoConAyuda((Parent) raiz, "Fin");
             desde.setText("11");
+            desde.fireEvent(new javafx.event.ActionEvent()); // Enter en el inicio solo avanza: no guarda a medias
+            assertEquals(java.time.LocalTime.of(10, 0), Contenedor.tienda().horarioAlcohol().inicio(), "Enter no guardó");
             hasta.setText("21:30");
-            hasta.fireEvent(new javafx.event.ActionEvent());
+            Button guardarHorario = boton(raiz, "Guardar horario");
+            guardarHorario.fire();
             assertEquals(java.time.LocalTime.of(21, 30), Contenedor.tienda().horarioAlcohol().fin());
             // Otro jefe adelanta el cierre; aquí solo se cambia la apertura: el cierre no tocado toma el nuevo valor
             Contenedor.tienda().guardarHorarioAlcohol(Contenedor.tienda().horarioAlcohol(),
                     java.time.LocalTime.of(11, 0), java.time.LocalTime.of(20, 0));
             desde.setText("12");
-            hasta.fireEvent(new javafx.event.ActionEvent());
+            guardarHorario.fire();
             assertEquals("20:00", hasta.getText(), "El cierre que no se tocó toma el del otro jefe");
             assertEquals("12", desde.getText(), "La apertura capturada se conserva");
             assertEquals(java.time.LocalTime.of(11, 0), Contenedor.tienda().horarioAlcohol().inicio(), "No se guardó aún");
-            hasta.fireEvent(new javafx.event.ActionEvent());
+            guardarHorario.fire();
             assertEquals(new com.pos.core.dao.ReglaAlcoholDAO.Horario(java.time.LocalTime.of(12, 0), java.time.LocalTime.of(20, 0)),
                     Contenedor.tienda().horarioAlcohol());
             javafx.scene.control.DatePicker fecha = (javafx.scene.control.DatePicker) raiz.lookup(".date-picker");

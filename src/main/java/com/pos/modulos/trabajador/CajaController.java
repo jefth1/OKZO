@@ -371,10 +371,11 @@ public class CajaController {
         if (cambios.size() > mostrados) {
             texto.append(" y ").append(cambios.size() - mostrados).append(" más");
         }
-        // Agregar primero: el último renglón de una reanudada no se puede quitar, y con otro precio el producto va en
-        // un renglón aparte
-        return texto.append(". El ticket conserva el precio con que se agregó; para cobrar el nuevo, agrégalo otra vez "
-                + "con la misma cantidad (F3) y después quita el renglón anterior.").toString();
+        // Agregar primero: el último renglón de una reanudada no se puede quitar. Con otro precio el producto va en un
+        // renglón aparte, que puede existir ya (el escaneo suma ahí): por eso F3 deja en él TODAS las piezas
+        return texto.append(". El ticket conserva el precio con que se agregó. Para cobrar el nuevo: agrégalo otra vez, "
+                + "deja con F3 en el renglón del precio nuevo todas las piezas (también las del renglón anterior) y "
+                + "después quita el renglón anterior.").toString();
     }
 
     /**

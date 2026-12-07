@@ -57,6 +57,7 @@ public class ConfiguracionInicialController {
         // Horario sugerido: el jefe lo confirma (o lo corrige) antes de terminar
         alcoholDesde.setText(ReglaAlcoholService.SUGERIDO.inicio().toString());
         alcoholHasta.setText(ReglaAlcoholService.SUGERIDO.fin().toString());
+        alcoholDesde.setOnAction(e -> alcoholHasta.requestFocus()); // Enter avanza, no termina la configuración
         // Un respaldo elegido aquí que no se pudo instalar al arrancar: se dice junto a «Restaurar un respaldo…»
         com.pos.app.PuestaEnMarcha.tomarRestauracionInstalada().ifPresent(r -> {
             avisoRestauracion.setText(com.pos.app.PuestaEnMarcha.avisoDeRestauracion(r));
@@ -177,11 +178,16 @@ public class ConfiguracionInicialController {
     private Horario horarioEscrito() {
         LocalTime desde = Horas.leer(alcoholDesde.getText());
         if (desde == null) {
-            throw new ValidacionException("Revisa la hora «de»: escríbela como 10:00 o 22:30.");
+            throw new ValidacionException("Revisa la hora de inicio: escríbela como 10:00 o 22:30.");
         }
         LocalTime hasta = Horas.leer(alcoholHasta.getText());
         if (hasta == null) {
-            throw new ValidacionException("Revisa la hora «a»: escríbela como 10:00 o 22:30.");
+            throw new ValidacionException("Revisa la hora de fin: escríbela como 10:00 o 22:30.");
+        }
+        if (desde.equals(hasta)) {
+            // Aquí todavía no hay panel del jefe: el mensaje general habla de ley seca, que se agrega después
+            throw new ValidacionException("La hora de inicio y la de fin deben ser distintas. Los días sin venta de "
+                    + "alcohol (ley seca) se agregan después, en Configuración.");
         }
         return ReglaAlcoholService.validarHorario(desde, hasta);
     }

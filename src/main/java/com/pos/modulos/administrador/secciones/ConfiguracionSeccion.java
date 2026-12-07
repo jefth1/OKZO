@@ -55,6 +55,9 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private Horario horarioVisto;
     /** ¿El jefe ya confirmó el horario de alcohol? (Una tienda que actualizó desde la 1.0.0 empieza sin confirmar.) */
     private boolean confirmado = true;
+    /** Solo mientras falta confirmar: confirmado, ya no hay nada que revisar. */
+    private final Label ayudaReglamento = new Label("Revisa el horario con el reglamento de tu municipio y presiona "
+            + "«Guardar horario» para confirmarlo.");
     private final CampoFecha fecha = new CampoFecha();
     private final TextField motivo = new TextField();
     private final Label mensajeLeySeca = mensaje();
@@ -84,21 +87,26 @@ public class ConfiguracionSeccion extends VistaSeccion {
                 fila(nombre, guardarNombre), mensajeTienda);
 
         // --- Alcohol ---
-        inicio.setPromptText("Desde, p. ej. 10:00");
-        fin.setPromptText("Hasta, p. ej. 22:00");
+        inicio.setPromptText("Inicio, p. ej. 10:00");
+        fin.setPromptText("Fin, p. ej. 22:00");
         inicio.setPrefColumnCount(8);
         fin.setPrefColumnCount(8);
         Button guardarHorario = new Button("Guardar horario");
         guardarHorario.setOnAction(e -> guardarHorario());
-        inicio.setOnAction(e -> guardarHorario());
-        fin.setOnAction(e -> guardarHorario());
+        // Enter avanza (inicio → fin → botón) y no guarda: guardar confirma el horario, y un Enter a medio editar
+        // confirmaría un horario incompleto
+        inicio.setOnAction(e -> fin.requestFocus());
+        fin.setOnAction(e -> guardarHorario.requestFocus());
         horarioActual.getStyleClass().add("texto-suave");
         horarioActual.setWrapText(true);
         horarioActual.setMinHeight(Region.USE_PREF_SIZE); // el aviso «Sin confirmar» ocupa dos líneas
-        VBox alcohol = tarjeta("Venta de alcohol", horarioActual, fila(inicio, new Label("a"), fin, guardarHorario),
-                mensajeHorario,
-                texto("Si «hasta» es antes que «desde», el horario cruza la medianoche (p. ej. 18:00 a 02:00). "
-                        + "Confirma el horario con el reglamento de tu municipio.", true));
+        ayudaReglamento.getStyleClass().add("texto-suave");
+        ayudaReglamento.setWrapText(true);
+        ayudaReglamento.setMinHeight(Region.USE_PREF_SIZE);
+        VBox alcohol = tarjeta("Venta de alcohol", horarioActual,
+                fila(new Label("Inicio"), inicio, new Label("Fin"), fin, guardarHorario), mensajeHorario,
+                texto("Si la hora de fin es anterior a la de inicio, la venta termina al día siguiente "
+                        + "(p. ej. 18:00 a 02:00).", true), ayudaReglamento);
 
         // --- Ley seca ---
         fecha.alRechazar(() -> decir(mensajeLeySeca, FECHA_INVALIDA, true));
@@ -316,20 +324,21 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private void guardarHorario() {
         try {
             Controles.mostrarMensaje(mensajeHorario, null);
-            Horario h = Contenedor.tienda().guardarHorarioAlcohol(horarioVisto, leerHora(inicio, "desde"), leerHora(fin, "hasta"));
+            Horario h = Contenedor.tienda().guardarHorarioAlcohol(horarioVisto, leerHora(inicio, "de inicio"),
+                    leerHora(fin, "de fin"));
             boolean eraSinConfirmar = !confirmado;
             confirmado = true; // guardar lo confirma
             mostrarHorario(h);
-            decir(mensajeHorario, (eraSinConfirmar ? "Horario confirmado: Caja ya vende alcohol " : "Horario guardado: la venta de alcohol es ")
-                    + ReglaAlcoholService.descripcion(h) + ".", false);
+            // El horario ya se lee arriba («Ahora se permite…»): aquí solo el resultado, sin repetirlo
+            decir(mensajeHorario, eraSinConfirmar ? "Horario confirmado." : "Horario guardado.", false);
         } catch (HorarioDesactualizadoException e) {
             // El límite que el jefe no tocó toma el valor nuevo (no se devuelve uno que el otro corrigió); el que
             // sí tocó se conserva para que lo revise. El siguiente Guardar compara contra el horario avisado.
             Horario anterior = horarioVisto;
             Horario vigente = e.vigente();
             java.util.List<String> revisar = new java.util.ArrayList<>();
-            sincronizarHora(inicio, anterior.inicio(), vigente.inicio(), "«desde»", revisar);
-            sincronizarHora(fin, anterior.fin(), vigente.fin(), "«hasta»", revisar);
+            sincronizarHora(inicio, anterior.inicio(), vigente.inicio(), "la hora de inicio", revisar);
+            sincronizarHora(fin, anterior.fin(), vigente.fin(), "la de fin", revisar);
             horarioVisto = vigente;
             textoHorario(vigente);
             decir(mensajeHorario, e.getMessage() + (revisar.isEmpty()
@@ -362,7 +371,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
         if (hora == null) {
             campo.requestFocus();
             campo.selectAll();
-            throw new ValidacionException("Revisa la hora «" + cual + "»: escríbela como 10:00 o 22:30.");
+            throw new ValidacionException("Revisa la hora " + cual + ": escríbela como 10:00 o 22:30.");
         }
         return hora;
     }
@@ -377,9 +386,11 @@ public class ConfiguracionSeccion extends VistaSeccion {
      */
     private void textoHorario(Horario h) {
         horarioActual.getStyleClass().removeAll("texto-suave", "mensaje-error");
+        ayudaReglamento.setVisible(!confirmado);
+        ayudaReglamento.setManaged(!confirmado);
         if (confirmado) {
             horarioActual.getStyleClass().add("texto-suave");
-            horarioActual.setText("Ahora se permite " + ReglaAlcoholService.descripcion(h) + ".");
+            horarioActual.setText("Ahora se permite " + ReglaAlcoholService.descripcion(h) + ", salvo los días de ley seca.");
         } else {
             horarioActual.getStyleClass().add("mensaje-error");
             horarioActual.setText("Sin confirmar: Caja no vende alcohol hasta que revises el horario ("
