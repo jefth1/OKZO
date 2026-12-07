@@ -1,6 +1,6 @@
 # Alcance · 1.0.1 · G3c: altas y edición del cajero, aprobación del jefe
 
-Revisa el último commit de la rama («G3c: el cajero da de alta y edita; el jefe aprueba») con `git show HEAD`. El
+Revisa los commits `18eb8ec` («G3c: el cajero da de alta y edita; el jefe aprueba») y `0446c87` (notas de Sonnet), con `git show 18eb8ec 0446c87`. El
 detalle está en `contexto/05-modulos.md`, en la nota «Hecho (G3c)» de la sección G3.
 
 ## Qué entra

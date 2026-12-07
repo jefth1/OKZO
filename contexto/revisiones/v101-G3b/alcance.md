@@ -1,6 +1,6 @@
 # Alcance · 1.0.1 · G3b: el cajero ve, registra entradas, ajusta y agrega proveedores
 
-Revisa el último commit de la rama («G3b: el cajero cuida los productos»), con `git show HEAD`. El detalle está en
+Revisa los commits `f0e9901` («G3b: el cajero cuida los productos») y `f74e979` (notas de Sonnet), con `git show f0e9901 f74e979`. El detalle está en
 `contexto/05-modulos.md`, en la nota «Hecho (G3b)» de la sección G3, y la regla nueva en `contexto/04-ux-seguridad.md`
 (reglas 3 y 4).
 

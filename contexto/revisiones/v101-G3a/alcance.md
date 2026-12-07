@@ -1,6 +1,6 @@
 # Alcance · 1.0.1 · G3a: permisos del cajero (datos, servicio y casillas del jefe)
 
-Revisa el último commit de la rama («G3a: permisos del cajero»), con `git show HEAD`. Es la primera parte de G3
+Revisa el commit `15c8418` («G3a: permisos del cajero»), con `git show 15c8418`. Es la primera parte de G3
 (`contexto/05-modulos.md`, sección «G3 · El cajero cuida los productos cuando el jefe no está», con su nota «Hecho
 (G3a)»).
 
