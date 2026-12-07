@@ -24,7 +24,11 @@ import com.pos.modulos.trabajador.dialogos.CorteDialogo;
 import com.pos.modulos.trabajador.dialogos.DevolucionDialogo;
 import com.pos.modulos.trabajador.dialogos.NotaDialogo;
 import com.pos.modulos.trabajador.dialogos.PausadasDialogo;
+import com.pos.modulos.trabajador.dialogos.VentaSinProductosDialogo;
 import com.pos.modulos.trabajador.dialogos.VentasDelDiaDialogo;
+import com.pos.modulos.comun.ConfirmacionDialogo;
+import com.pos.core.service.VentaService;
+import java.util.List;
 import com.pos.modulos.comun.SegundoPlano;
 import java.util.function.Function;
 import javafx.application.Platform;
@@ -329,16 +333,105 @@ public class CajaController {
                 Contenedor.ventas().pausar(ticket, ticket.nota().isBlank() ? "En espera" : ticket.nota());
                 pausoLaActual = true;
             }
+            VentaService.Reanudacion revision;
             try {
-                Contenedor.ventas().reanudar(ticket, id);
+                revision = Contenedor.ventas().reanudar(ticket, id);
             } catch (ValidacionException e) {
                 if (pausoLaActual) {
                     aviso.setText("Tu venta anterior quedó en pausa (F7).");
                 }
                 throw e;
             }
-            aviso.setText(ticket.nota().isBlank() ? "Venta reanudada." : "Venta reanudada: " + ticket.nota());
+            String reanudada = ticket.nota().isBlank() ? "Venta reanudada." : "Venta reanudada: " + ticket.nota();
+            String precios = textoPreciosCambiados(revision.preciosCambiados());
+            aviso.setText(precios.isEmpty() || reanudada.endsWith(".") ? reanudada + precios : reanudada + "." + precios);
+            if (!revision.noDisponibles().isEmpty()) {
+                // Antes de cobrar: se pide quitar lo que ya no se vende (el cobro lo rechazaría)
+                // Se recuerda qué producto había en cada posición: si el ticket cambia antes de que se pregunte,
+                // no se quita otro producto por error
+                List<Long> productos = revision.noDisponibles().stream()
+                        .map(i -> ticket.renglones().get(i).productoId()).toList();
+                Long venta = ticket.ventaReanudadaId();
+                Platform.runLater(() -> ofrecerQuitar(venta, revision.noDisponibles(), productos));
+            }
         }));
+    }
+
+    /**
+     * El precio queda congelado al agregar: se avisa qué cambió en el catálogo desde la pausa, por si el cajero
+     * prefiere quitar el producto y volver a agregarlo con el precio nuevo.
+     */
+    private static String textoPreciosCambiados(List<VentaService.CambioPrecio> cambios) {
+        if (cambios.isEmpty()) {
+            return "";
+        }
+        StringBuilder texto = new StringBuilder(cambios.size() == 1
+                ? " Cambió el precio desde la pausa: " : " Cambiaron precios desde la pausa: ");
+        int mostrados = Math.min(cambios.size(), 3);
+        for (int i = 0; i < mostrados; i++) {
+            VentaService.CambioPrecio c = cambios.get(i);
+            texto.append(i == 0 ? "" : "; ").append(c.nombre()).append(" de ").append(Dinero.formato(c.antesCentavos()))
+                    .append(" a ").append(Dinero.formato(c.ahoraCentavos()));
+        }
+        if (cambios.size() > mostrados) {
+            texto.append(" y ").append(cambios.size() - mostrados).append(" más");
+        }
+        return texto.append(". El ticket conserva el precio con que se agregó; para cobrar el nuevo, quítalo y vuelve "
+                + "a agregarlo.").toString();
+    }
+
+    /** ¿El ticket sigue siendo la misma venta reanudada, con esos productos en esas posiciones? */
+    private boolean mismosRenglones(Long venta, List<Integer> posiciones, List<Long> productos) {
+        if (ticket.vacio() || !java.util.Objects.equals(venta, ticket.ventaReanudadaId())) {
+            return false;
+        }
+        for (int k = 0; k < posiciones.size(); k++) {
+            int i = posiciones.get(k);
+            if (i >= ticket.renglones().size() || ticket.renglones().get(i).productoId() != productos.get(k)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Renglones que ya no se pueden cobrar: se confirma quitarlos; si son todos, se elige pausar o cancelar. */
+    private void ofrecerQuitar(Long venta, List<Integer> posiciones, List<Long> productos) {
+        if (!mismosRenglones(venta, posiciones, productos)) {
+            return; // la venta se resolvió o cambió por otro camino: el cobro rechazará lo que no se vende
+        }
+        List<String> nombres = posiciones.stream().map(i -> ticket.renglones().get(i).nombre()).toList();
+        String lista = String.join(", ", nombres);
+        if (posiciones.size() >= ticket.renglones().size()) {
+            mostrar(new VentaSinProductosDialogo(lista).alVolver(() -> error(
+                    "Esta venta no se puede cobrar: páusala (F6) o cancélala (F8).")), pausar -> {
+                if (pausar) {
+                    intentar(() -> {
+                        Contenedor.ventas().pausar(ticket, ticket.nota().isBlank() ? "Revisar con el jefe" : ticket.nota());
+                        aviso.setText("La venta volvió a la pausa (F7).");
+                    });
+                } else {
+                    cancelarConAutorizacion();
+                }
+            });
+            return;
+        }
+        String explicacion = (nombres.size() == 1 ? lista + " ya no está a la venta"
+                : lista + " ya no están a la venta") + " (el jefe lo desactivó o le cambió la unidad). Para cobrar hay que "
+                + "quitar" + (nombres.size() == 1 ? "lo" : "los") + " del ticket; lo demás se queda.";
+        mostrar(new ConfirmacionDialogo(nombres.size() == 1 ? "Un producto ya no se vende" : "Productos que ya no se venden",
+                explicacion, "Quitar del ticket").alCorregir(() -> error(
+                        "Antes de cobrar, quita del ticket lo que ya no se vende: " + lista + ".")),
+                ok -> intentar(() -> {
+                    if (!mismosRenglones(venta, posiciones, productos)) {
+                        throw new ValidacionException("El ticket cambió: quita a mano lo que ya no se vende (" + lista
+                                + ").");
+                    }
+                    // De la última posición a la primera: quitar una no mueve las que faltan
+                    for (int i = posiciones.size() - 1; i >= 0; i--) {
+                        Contenedor.ventas().quitar(ticket, posiciones.get(i));
+                    }
+                    aviso.setText("Se quitó del ticket lo que ya no se vende: " + lista + ".");
+                }));
     }
 
     @FXML
@@ -347,6 +440,10 @@ public class CajaController {
             error("No hay venta que cancelar.");
             return;
         }
+        cancelarConAutorizacion();
+    }
+
+    private void cancelarConAutorizacion() {
         mostrar(new AutorizacionDialogo(Operacion.CANCELAR_VENTA,
                         "Cancelar la venta en curso de " + Dinero.formato(ticket.totalCentavos())),
                 autorizacion -> intentar(() -> {

@@ -23,6 +23,7 @@ import com.pos.core.util.Dinero;
 import com.pos.core.util.Fechas;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -173,15 +174,32 @@ public class VentaService {
         return ventas.pausadas(turnos.exigirAbierto().id());
     }
 
+    /** Un producto del ticket reanudado cuyo precio del catálogo cambió desde que se agregó. */
+    public record CambioPrecio(String nombre, long antesCentavos, long ahoraCentavos) {
+    }
+
+    /**
+     * Lo que cambió en el catálogo mientras la venta estuvo en pausa. El precio sigue congelado al agregar (el ticket
+     * conserva el de entonces); esto solo lo avisa. Los renglones no disponibles (producto borrado, desactivado o con
+     * otra unidad) no se pueden cobrar.
+     *
+     * @param preciosCambiados productos activos cuyo precio de catálogo ya es otro
+     * @param noDisponibles    posiciones en el ticket de los renglones que ya no se pueden cobrar (de menor a mayor)
+     */
+    public record Reanudacion(List<CambioPrecio> preciosCambiados, List<Integer> noDisponibles) {
+    }
+
     /**
      * Reanuda una venta pausada (F7). La venta no se borra: pasa a REANUDADA y se resuelve al
      * cobrarla, pausarla otra vez o cancelarla; si la app se cierra antes, no se pierde.
+     *
+     * @return qué cambió en el catálogo desde la pausa (leído en la misma transacción)
      */
-    public void reanudar(Ticket ticket, long ventaId) {
+    public Reanudacion reanudar(Ticket ticket, long ventaId) {
         if (!ticket.vacio()) {
             throw new ValidacionException("Pausa la venta actual antes de reanudar otra.");
         }
-        record Tomada(VentaPausada venta, long turnoId) {
+        record Tomada(VentaPausada venta, long turnoId, Reanudacion revision) {
         }
         String toma = UUID.randomUUID().toString();
         Tomada tomada = bd.enTransaccion(c -> {
@@ -192,9 +210,26 @@ public class VentaService {
             if (!ventas.marcarReanudada(ventaId, toma)) {
                 throw new ValidacionException("Esa venta ya no está en pausa.");
             }
-            return new Tomada(v, turno.id());
+            return new Tomada(v, turno.id(), revisarCatalogo(v.renglones()));
         });
         ticket.cargar(tomada.venta().renglones(), tomada.turnoId(), ventaId, toma, tomada.venta().nota());
+        return tomada.revision();
+    }
+
+    /** Compara cada renglón con el producto vigente (las mismas condiciones que exige {@link #cobrar}). */
+    private Reanudacion revisarCatalogo(List<Renglon> renglones) {
+        List<CambioPrecio> cambios = new ArrayList<>();
+        List<Integer> noDisponibles = new ArrayList<>();
+        for (int i = 0; i < renglones.size(); i++) {
+            Renglon r = renglones.get(i);
+            Producto vigente = productos.buscarPorId(r.productoId()).orElse(null);
+            if (vigente == null || !vigente.activo() || vigente.unidad() != r.unidad()) {
+                noDisponibles.add(i);
+            } else if (vigente.precioCentavos() != r.precioUnitarioCentavos()) {
+                cambios.add(new CambioPrecio(r.nombre(), r.precioUnitarioCentavos(), vigente.precioCentavos()));
+            }
+        }
+        return new Reanudacion(List.copyOf(cambios), List.copyOf(noDisponibles));
     }
 
     /**

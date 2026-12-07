@@ -343,6 +343,97 @@ class VistasTest {
         }
     }
 
+    /** Al reanudar: aviso de precios cambiados, confirmar quitar lo que ya no se vende, o pausar/cancelar si es todo. */
+    @Test
+    void alReanudarSeAvisaDePreciosYSeOfreceQuitarLoQueYaNoSeVende() throws Exception {
+        bdConfigurada.usar(c -> c.createStatement().executeUpdate("INSERT OR IGNORE INTO productos (codigo_barras,"
+                + " nombre, unidad, precio_centavos) VALUES ('7501', 'Leche entera 1 L', 'PIEZA', 2950),"
+                + " ('7502', 'Refresco de cola 600 ml', 'PIEZA', 2100)"));
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        com.pos.core.service.Ticket t = new com.pos.core.service.Ticket();
+        Contenedor.ventas().agregar(t, Contenedor.catalogo().porCodigo("7501"), 1000);
+        Contenedor.ventas().agregar(t, Contenedor.catalogo().porCodigo("7502"), 1000);
+        Contenedor.ventas().pausar(t, "Prueba precios");
+        Contenedor.ventas().agregar(t, Contenedor.catalogo().porCodigo("7502"), 1000);
+        Contenedor.ventas().pausar(t, "Prueba sin productos");
+        bdConfigurada.usar(c -> {
+            var st = c.createStatement();
+            st.executeUpdate("UPDATE productos SET precio_centavos = 3100 WHERE codigo_barras = '7501'");
+            st.executeUpdate("UPDATE productos SET activo = 0 WHERE codigo_barras = '7502'");
+            return null;
+        });
+        java.util.concurrent.atomic.AtomicReference<String> visto = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.function.BiConsumer<Parent, String> reanudar = (raiz, nota) -> {
+            ((Button) raiz.lookup("#botonReanudar")).fire();
+            raiz.applyCss();
+            raiz.layout();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            Parent dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+            @SuppressWarnings("unchecked")
+            javafx.scene.control.ListView<com.pos.core.model.Caja.VentaPausada> lista =
+                    (javafx.scene.control.ListView<com.pos.core.model.Caja.VentaPausada>) dialogo.lookup(".list-view");
+            lista.getSelectionModel().select(lista.getItems().stream().filter(v -> nota.equals(v.nota()))
+                    .findFirst().orElseThrow());
+            boton(dialogo, "Reanudar").fire();
+        };
+        try {
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "16a-reanudar-precios-y-quitar", raiz -> {
+                reanudar.accept(raiz, "Prueba precios");
+                Platform.runLater(() -> { // después de que se ofrece quitar
+                    javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                    Parent arriba = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                    visto.set(((javafx.scene.control.Label) raiz.lookup("#aviso")).getText() + "|"
+                            + arriba.lookupAll(".button").stream().map(n -> ((Button) n).getText()).toList());
+                });
+            });
+            assertTrue(visto.get().startsWith("Venta reanudada: Prueba precios. Cambió el precio desde la pausa: "
+                    + "Leche entera 1 L de $29.50 a $31.00."), visto.get());
+            assertTrue(visto.get().contains("Quitar del ticket  Enter"), visto.get());
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "16b-reanudar-sin-productos", raiz -> {
+                reanudar.accept(raiz, "Prueba sin productos");
+                Platform.runLater(() -> {
+                    javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                    Parent arriba = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                    visto.set(arriba.lookupAll(".button").stream().map(n -> ((Button) n).getText()).toList().toString());
+                    sinRecortes(arriba);
+                });
+            });
+            assertEquals("[Volver  Esc, Cancelar la venta, Dejar en pausa  Enter]", visto.get());
+            // Volver deja un aviso; luego «Dejar en pausa» la regresa a la lista de pausadas
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "16c-reanudar-sin-productos-volver", raiz -> {
+                Contenedor.ventas().recuperarReanudadas(new com.pos.core.service.Ticket());
+                reanudar.accept(raiz, "Prueba sin productos");
+                Platform.runLater(() -> {
+                    javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                    Parent arriba = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                    boton(arriba, "Volver").fire();
+                    String tras = ((javafx.scene.control.Label) raiz.lookup("#mensaje")).getText();
+                    visto.set(tras);
+                });
+            });
+            assertEquals("Esta venta no se puede cobrar: páusala (F6) o cancélala (F8).", visto.get());
+        } finally {
+            bdConfigurada.usar(c -> {
+                var st = c.createStatement();
+                st.executeUpdate("UPDATE productos SET precio_centavos = 2950 WHERE codigo_barras = '7501'");
+                st.executeUpdate("UPDATE productos SET activo = 1 WHERE codigo_barras = '7502'");
+                return null;
+            });
+            // Las dos ventas quedaron reanudadas en pantallas descartadas: vuelven a la pausa y se cancelan
+            Contenedor.ventas().recuperarReanudadas(new com.pos.core.service.Ticket());
+            for (var v : Contenedor.ventas().pausadas()) {
+                if (v.nota().startsWith("Prueba ")) {
+                    Contenedor.ventas().cancelarPausada(v.id(), Contenedor.auth().autorizarJefe("tortillas2026",
+                            com.pos.core.service.AuthService.Autorizacion.Operacion.CANCELAR_PAUSADA));
+                }
+            }
+            Sesion.cerrar();
+        }
+    }
+
     /** Comportamientos de teclado de Caja: selección tras escanear, Enter único, peso inválido, ticket largo. */
     @Test
     void cajaFlujosDeTeclado() throws Exception {

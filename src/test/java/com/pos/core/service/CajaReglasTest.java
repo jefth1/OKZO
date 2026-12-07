@@ -22,6 +22,7 @@ import com.pos.core.session.Sesion;
 import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.time.LocalDateTime;
+import com.pos.core.model.Caja.Renglon;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -395,6 +396,52 @@ class CajaReglasTest {
         assertThrows(VentaService.TomaPerdidaException.class, () -> caja.ventas.cambiarCantidad(ticket, 0, 1500));
         assertTrue(ticket.vacio());
         assertEquals(1, caja.ventas.pausadas().size(), "La venta sigue guardada en pausa");
+    }
+
+    @Test
+    void alReanudarSeAvisaQuePreciosCambiaronYQueProductosYaNoSeVenden() {
+        caja.ventas.agregar(ticket, caja.leche, PIEZA);
+        caja.ventas.agregar(ticket, caja.queso, 500);
+        caja.ventas.agregar(ticket, caja.cerveza, PIEZA);
+        long id = caja.ventas.pausar(ticket, "Señora del 4");
+        long precioLeche = caja.leche.precioCentavos();
+        sql("UPDATE productos SET precio_centavos = " + (precioLeche + 150) + " WHERE id = " + caja.leche.id());
+        sql("UPDATE productos SET activo = 0 WHERE id = " + caja.queso.id());
+        sql("UPDATE productos SET unidad = 'PIEZA' WHERE id = " + caja.cerveza.id()); // ya era PIEZA: no cambia
+        VentaService.Reanudacion r = caja.ventas.reanudar(ticket, id);
+        assertEquals(List.of(new VentaService.CambioPrecio(caja.leche.nombre(), precioLeche, precioLeche + 150)),
+                r.preciosCambiados());
+        assertEquals(List.of(1), r.noDisponibles(), "El queso (posición 1) ya no se vende");
+        // El precio sigue congelado: el ticket conserva el de cuando se agregó
+        assertEquals(precioLeche, ticket.renglones().get(0).precioUnitarioCentavos());
+        // Quitar lo que no se vende deja cobrar el resto
+        caja.ventas.quitar(ticket, 1);
+        caja.ventas.cobrar(ticket, List.of(efectivo(100_000)));
+    }
+
+    @Test
+    void lasPosicionesNoContiguasSeQuitanDeLaUltimaALaPrimeraSinTocarLasDemas() {
+        caja.ventas.agregar(ticket, caja.leche, PIEZA);
+        caja.ventas.agregar(ticket, caja.queso, 500);
+        caja.ventas.agregar(ticket, caja.cerveza, PIEZA);
+        long id = caja.ventas.pausar(ticket, "");
+        sql("UPDATE productos SET activo = 0 WHERE id IN (" + caja.leche.id() + ", " + caja.cerveza.id() + ")");
+        VentaService.Reanudacion r = caja.ventas.reanudar(ticket, id);
+        assertEquals(List.of(0, 2), r.noDisponibles());
+        for (int i = r.noDisponibles().size() - 1; i >= 0; i--) {
+            caja.ventas.quitar(ticket, r.noDisponibles().get(i));
+        }
+        assertEquals(List.of(caja.queso.id()), ticket.renglones().stream().map(Renglon::productoId).toList());
+    }
+
+    @Test
+    void unProductoConOtraUnidadTampocoSePuedeCobrarAlReanudar() {
+        caja.ventas.agregar(ticket, caja.leche, PIEZA);
+        long id = caja.ventas.pausar(ticket, "");
+        sql("UPDATE productos SET unidad = 'KG' WHERE id = " + caja.leche.id());
+        VentaService.Reanudacion r = caja.ventas.reanudar(ticket, id);
+        assertEquals(List.of(0), r.noDisponibles());
+        assertEquals(List.of(), r.preciosCambiados());
     }
 
     @Test

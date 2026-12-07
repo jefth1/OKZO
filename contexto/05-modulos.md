@@ -513,6 +513,18 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
    del catálogo cambiaron desde la pausa (de $a a $b), por si el cajero quiere quitar y volver a agregar. Un producto
    desactivado mientras tanto se avisa antes de cobrar y se pide confirmar quitarlo; si era el único renglón, la venta
    puede volver a la pausa o cancelarse (con autorización).
+   *Hecho (G2c):*
+   - **Servicio:** `VentaService.reanudar` devuelve `Reanudacion`, leída en la misma transacción:
+     - `preciosCambiados`: productos activos con otro precio de catálogo (`CambioPrecio`: de $a a $b);
+     - `noDisponibles`: posiciones de los renglones que el cobro rechazaría (producto borrado, desactivado o con otra
+       unidad).
+   - **Precios:** la caja agrega al aviso los precios que cambiaron (hasta 3, y «N más») y aclara que el ticket
+     conserva el precio con que se agregó.
+   - **Productos que ya no se venden:**
+     - si son algunos, `ConfirmacionDialogo` ofrece «Quitar del ticket»; «Corregir» deja el aviso de quitarlos antes
+       de cobrar;
+     - si son todos, `VentaSinProductosDialogo` ofrece «Dejar en pausa» (foco y Enter), «Cancelar la venta» (con
+       autorización) o «Volver».
 6. **Búsqueda F2 rápida:** busca por nombre o código; el filtro corre en SQLite sobre un nombre normalizado (sin
    acentos, minúsculas; columna nueva en V10 mantenida por el DAO) y devuelve 30. La lista se actualiza 150 ms después de
    la última tecla; al cambiar el texto los resultados anteriores dejan de valer, y Enter resuelve la consulta vigente
