@@ -63,6 +63,9 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         });
         texto.setOnAction(e -> {
             asegurarVigente();
+            if (!texto.getText().equals(buscado)) {
+                return; // la búsqueda falló: su error ya está a la vista, no se tapa con «Elige un producto»
+            }
             elegir(resultados.getItems().isEmpty() ? null : resultados.getItems().get(0));
         });
         resultados.setOnKeyPressed(e -> {
@@ -79,6 +82,9 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         botonCancelar();
         boton("Agregar  Enter", true, () -> {
             boolean cambio = asegurarVigente();
+            if (!texto.getText().equals(buscado)) {
+                return; // la búsqueda falló: su error ya está a la vista
+            }
             // Si la lista se acaba de renovar, lo que estaba elegido ya no está: se toma el primero del texto actual
             elegir(cambio && !resultados.getItems().isEmpty() ? resultados.getItems().get(0)
                     : resultados.getSelectionModel().getSelectedItem());
@@ -96,14 +102,19 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         if (consulta.equals(buscado)) {
             return false;
         }
-        buscado = consulta;
         resultados.getItems().clear(); // lo de antes ya no vale, aunque la búsqueda falle
         intentar(() -> {
             resultados.getItems().setAll(Contenedor.catalogo().buscar(consulta));
             resultados.setPlaceholder(new Label(consulta.trim().length() < 2
                     ? "Escribe para buscar" : "Sin resultados para «" + consulta.trim() + "»"));
+            buscado = consulta; // solo si funcionó: tras un fallo, Enter vuelve a intentar
         });
         return true;
+    }
+
+    @Override
+    protected void alCerrarPropio() {
+        espera.stop(); // una búsqueda pendiente no corre con el diálogo ya cerrado
     }
 
     /** Para las pruebas: ¿hay una búsqueda esperando a que pase la pausa? */
