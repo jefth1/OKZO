@@ -62,6 +62,8 @@ public final class Contenedor {
     private static VentaService ventas;
     private static DevolucionService devoluciones;
     private static ReglaAlcoholService alcohol;
+    /** Al arrancar se encontró otra base con datos de una versión anterior (aviso al jefe en Inicio). */
+    private static boolean otraBaseAnterior;
 
     private Contenedor() {
     }
@@ -103,6 +105,15 @@ public final class Contenedor {
         excel = new ExcelService(bd, productoDAO, categoriaDAO, proveedorDAO, reportes, permisos, bitacoraDAO);
         importacion = new ImportacionService(bd, productoDAO, categoriaDAO, productos, inventario, categorias,
                 permisos, bitacoraDAO);
+    }
+
+    /** Lo anota el arranque: en la ruta de la 1.0.0 hay otra base con datos que OKZO no tocó. */
+    public static void anotarOtraBaseAnterior(boolean hay) {
+        otraBaseAnterior = hay;
+    }
+
+    public static boolean otraBaseAnterior() {
+        return otraBaseAnterior;
     }
 
     public static ExcelService excel() {

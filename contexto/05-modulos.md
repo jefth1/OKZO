@@ -355,7 +355,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
    al terminar el primer traslado o la instalación nueva—, respaldos automáticos o `restauraciones.log`):
    1. **Hay «en curso»** (un traslado empezó):
       - vieja sin marca: la vieja es la verdad; si hay vigente o temporal con el **mismo identificador** se aparta
-        (`okzo-traslado-incompleto-<fecha>.db`) y el traslado se repite desde el paso 1;
+        (carpeta `okzo-traslado-incompleto-<fecha>/`) y el traslado se repite desde el paso 1;
       - vieja marcada y vigente con el mismo identificador: el traslado terminó; se completa el paso 5;
       - vieja marcada, sin vigente y con tablas `_trasladada` con datos: en una transacción se deshace el renombrado y
         se repite;
@@ -500,3 +500,49 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   construir y publicar; si algo falla, no se publica. Versión 1.0.1, README y notas actualizados (impresión pendiente,
   cómo respaldar fuera de la computadora, cómo volver a una versión anterior), auditoría final de Codex con pruebas, y
   la etiqueta `v1.0.1` solo cuando el dueño lo pida.
+
+### Decisiones técnicas (G1a · arranque seguro)
+- Paquete `core/datos`: `CarpetaDatos` (rutas, permisos 700/600, sincronizar archivo y carpeta), `CandadoInstancia`
+  (`FileChannel.tryLock` sobre `okzo.lock`), `InspectorBase` (revisión de solo lectura: `quick_check`, versión,
+  marcas), `Traslado` (pasos 1–5, marcas, deshacer, apartar) y `Arranque` (las cinco reglas). `app/PuestaEnMarcha`
+  los ordena antes de `Contenedor.inicializar`; `MainApp` solo arma la ventana.
+- El bloqueo exclusivo del traslado: `journal_mode=DELETE` (falla si otra conexión WAL está abierta) +
+  `locking_mode=EXCLUSIVE` + una escritura real (`PRAGMA user_version` con su mismo valor). Probado: una conexión como
+  la de la 1.0.0 recibe error mientras dura.
+- Antes de cualquier regla, si una base está bloqueada (OCUPADA), sin permiso de lectura (SIN_ACCESO) o es de una
+  versión más nueva, no se mueve, marca ni borra nada. `InspectorBase` distingue esos estados de una base dañada y
+  dice si la base tiene las tablas de su versión (`completa`); la versión se compara primero.
+- Una base vigente **vacía** solo se acepta con la marca `datos/base-nueva` (instalación nueva o empezar de cero); se
+  borra al abrirla por la ruta normal (`Arranque.baseAbierta`). Truncada o sin sus tablas: recuperación (DANADA).
+- Nada se borra por duda: un temporal de un intento anterior se aparta (carpeta `okzo-traslado-incompleto-<fecha>/`) **antes** de
+  escribir el identificador nuevo; si es una copia completa de **otro** traslado, recuperación sin tocar nada.
+- **Apartar = copiar a una carpeta propia, sincronizar y después borrar.** La carpeta `<prefijo>-<fecha>/` se crea en
+  exclusiva para el intento (nada dentro es ajeno); base y WAL se copian ahí y se sincronizan; solo entonces se borra
+  el original (SHM, WAL, base). El registro `apartado-en-curso` (escrito de forma atómica) guarda fase, origen, carpeta
+  y tamaños de base y WAL. Interrumpido *copiando*: el original sigue intacto; se quitan las copias y la carpeta (si
+  tiene algo más, se detiene). Interrumpido *borrando*: solo si la copia tiene base y WAL con los tamaños anotados se
+  termina de borrar; si no, se detiene sin borrar. Nunca se separa una base de su WAL, así que resolverlo al arrancar
+  es seguro antes de revisar versiones. Registro ilegible: aviso, sin tocar nada. Antes de tocar un archivo se valida
+  todo el registro: el destino debe tener la forma `okzo-<prefijo>-<fecha>[-n]` y ser una carpeta real (no un enlace
+  ni una unión de NTFS: su ruta real debe ser exactamente `datos/<nombre>`; ni la carpeta de datos, ni el original), el tamaño de la base ≥ 0 y el del WAL ≥ −1 (−1 = no había), y las copias
+  deben ser archivos regulares.
+- El temporal del traslado pasa las mismas revisiones (bloqueo, acceso, versión) antes de apartarlo.
+- `completa` = tiene todas las tablas que crean las migraciones hasta su versión (`Migraciones.tablasEsperadas`, leído
+  de los propios scripts; una prueba lo compara con una base recién migrada). La marca `traslado` no exime: una base
+  vieja ya trasladada colocada como vigente no se abre. Se exige a la vigente, a la vieja sin marca que se traslada y
+  a la copia antes de publicarla. Con una
+  versión más nueva, el inspector no consulta tablas: solo informa la versión.
+- Una vieja bloqueada o sin acceso solo detiene el arranque si hace falta para decidir (sin vigente sana o con
+  traslado en curso).
+- Sincronizar una carpeta falla de verdad fuera de Windows: si no se confirmó, el paso siguiente (la marca) no se da.
+- La copia del traslado se verifica con `integrity_check`; al arrancar basta `quick_check`.
+- Marcar una base sin jefe vuelve a comprobar, ya con el bloqueo exclusivo, que siga sin jefe y sea de la 1.0.0; si no
+  tiene `version_esquema`, se le pone 8 en la misma transacción.
+- Ocupada, sin acceso, versión más nueva, ya abierta o carpeta que falla: **pantalla de aviso** con el tema de la
+  tienda (`login/aviso-arranque.fxml`, única acción «Salir de OKZO»), sin rutas en el texto. Base dañada, faltante con
+  rastro o traslado inconsistente: pantalla **Recuperación** (`login/recuperacion.fxml`). En G1a ofrece empezar de cero
+  (escribiendo «EMPEZAR DE CERO»: la base actual se aparta en la carpeta `okzo-apartada-<fecha>/`) o salir; G1b agrega
+  restaurar un respaldo.
+- `-Dokzo.db` (pruebas) usa esa ruta sin traslado, con su candado en `<ruta>.lock`.
+- Otra base con datos de una versión anterior: aviso en Inicio del jefe (`Contenedor.otraBaseAnterior`) y una sola
+  línea en `restauraciones.log`.

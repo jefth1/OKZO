@@ -11,12 +11,13 @@
 ## Estructura
 ```
 src/main/java/com/pos/
-├── app/            MainApp, Lanzador, Contenedor (arma DAO + servicios), Navegador, Vista
+├── app/            MainApp, Lanzador, PuestaEnMarcha (orden de arranque), Contenedor, Navegador, Vista
 ├── core/
 │   ├── model/      Entidades inmutables (records) y enums
 │   ├── dao/        Interfaz + implementación SQLite por entidad
 │   ├── service/    Reglas de negocio; lanzan ValidacionException con mensajes para el usuario
 │   ├── db/         ConexionBD (transacción por hilo, IMMEDIATE, espera 5 s) y Migraciones versionadas
+│   ├── datos/      Archivos de la computadora (1.0.1): candado de instancia, traslado, decisión de arranque
 │   ├── session/    Sesion: usuario actual y su apariencia
 │   ├── tema/       Estacion (paletas), Apariencia, GestorTema, EscenaOcaso
 │   └── util/       Fechas, Controles, Dinero…

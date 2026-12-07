@@ -91,6 +91,43 @@ class VistasTest {
     }
 
     @Test
+    void recuperacionAlArrancar() throws Exception {
+        Sesion.cerrar();
+        // Falta la base y la computadora ya usaba OKZO (motivo por omisión)
+        capturar(Vista.RECUPERACION, Apariencia.PREDETERMINADA, "0-recuperacion");
+        // Texto distinto de «EMPEZAR DE CERO»: no hace nada y lo explica
+        capturar(Vista.RECUPERACION, Apariencia.PREDETERMINADA, "0b-recuperacion-confirmacion-1000x640", raiz -> {
+            ((TextField) raiz.lookup(".text-field")).setText("empezar");
+            ((Button) raiz.lookupAll(".button").stream()
+                    .filter(n -> "Empezar de cero".equals(((Button) n).getText()))
+                    .findFirst().orElseThrow()).fire();
+            assertTrue(raiz.lookupAll(".mensaje-error").stream().anyMatch(Node::isVisible));
+        }, 1000, 640);
+    }
+
+    @Test
+    void avisoDeArranque() throws Exception {
+        Sesion.cerrar();
+        PuestaEnMarcha.anotarAviso("Estos datos son de una versión más nueva de OKZO",
+                "Los datos de la tienda los guardó una versión más nueva de OKZO. Instala esa versión (o una "
+                        + "más reciente) para seguir. Esta versión no tocó nada.");
+        capturar(Vista.AVISO_ARRANQUE, Apariencia.PREDETERMINADA, "0c-aviso-arranque-version-nueva");
+    }
+
+    @Test
+    void inicioAvisaSiHayOtraBaseAnterior() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        Contenedor.anotarOtraBaseAnterior(true);
+        try {
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "5b-jefe-inicio-otra-base",
+                    raiz -> assertTrue(raiz.lookupAll(".mensaje-aviso").stream()
+                            .anyMatch(n -> ((Label) n).getText().startsWith("Hay otra base"))));
+        } finally {
+            Contenedor.anotarOtraBaseAnterior(false);
+        }
+    }
+
+    @Test
     void login() throws Exception {
         Sesion.cerrar();
         capturar(Vista.LOGIN, Apariencia.PREDETERMINADA, "2-login");

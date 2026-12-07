@@ -37,17 +37,6 @@ public class ConexionBD {
         this.url = "jdbc:sqlite:" + archivo.toAbsolutePath();
     }
 
-    /**
-     * Ubicación del archivo de datos: {@code ~/.okzo/okzo.db}.
-     * Se puede cambiar con {@code -Dokzo.db=/otra/ruta.db} (útil para pruebas).
-     */
-    public static Path rutaPredeterminada() {
-        String personalizada = System.getProperty("okzo.db");
-        return personalizada != null
-                ? Path.of(personalizada)
-                : Path.of(System.getProperty("user.home"), ".okzo", "okzo.db");
-    }
-
     /** Ejecuta una operación con la transacción actual o, si no hay, con una conexión nueva. */
     public <T> T usar(OperacionSQL<T> operacion) {
         Connection actual = transaccion.get();

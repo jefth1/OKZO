@@ -1,6 +1,5 @@
 package com.pos.app;
 
-import com.pos.core.db.ConexionBD;
 import com.pos.core.service.ValidacionException;
 import javafx.application.Application;
 import javafx.scene.control.Alert;
@@ -9,8 +8,8 @@ import javafx.stage.Stage;
 /**
  * Punto de entrada de OKZO.
  *
- * <p>Orden de arranque: base de datos → servicios → ventana → primera pantalla.
- * Si todavía no hay un jefe registrado se abre la configuración inicial; si no, el login.
+ * <p>Orden de arranque ({@link PuestaEnMarcha}): una sola instancia → qué base usar (traslado, versión, recuperación)
+ * → servicios → primera pantalla. Si todavía no hay un jefe registrado se abre la configuración inicial; si no, el login.
  */
 public class MainApp extends Application {
 
@@ -32,14 +31,8 @@ public class MainApp extends Application {
             alerta.show();
         });
 
-        Contenedor.inicializar(new ConexionBD(ConexionBD.rutaPredeterminada()));
         Navegador.iniciar(stage);
-
-        boolean primeraVez = Contenedor.configuracion().requiereConfiguracionInicial();
-        Navegador.mostrar(primeraVez ? Vista.CONFIGURACION_INICIAL : Vista.LOGIN);
-
-        stage.setMaximized(true);
-        stage.show();
+        PuestaEnMarcha.iniciar(stage);
     }
 
     public static void main(String[] args) {

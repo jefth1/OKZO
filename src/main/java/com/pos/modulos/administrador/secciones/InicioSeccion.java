@@ -55,6 +55,21 @@ public class InicioSeccion extends VistaSeccion {
 
         VBox contenido = new VBox(new VBox(saludo, fecha));
         contenido.getStyleClass().add("grupo");
+        if (Contenedor.otraBaseAnterior()) {
+            // Una copia de una versión anterior de OKZO creó otra base en esta computadora (ver contexto/05-modulos.md)
+            Label titulo = new Label("Hay otra base de una versión anterior en esta computadora");
+            titulo.getStyleClass().add("mensaje-aviso");
+            titulo.setWrapText(true);
+            Label detalle = new Label("Alguien siguió usando una versión anterior de OKZO y registró datos aparte: "
+                    + "esas ventas no aparecen aquí. Cierra la versión anterior y deja de usarla; las próximas ventas "
+                    + "van solo en esta. No borres sus datos: OKZO los conservó tal cual. Pide ayuda a quien instaló "
+                    + "OKZO si necesitas revisarlos.");
+            detalle.getStyleClass().add("texto-suave");
+            detalle.setWrapText(true);
+            VBox aviso = new VBox(titulo, detalle);
+            aviso.getStyleClass().add("tarjeta");
+            contenido.getChildren().add(aviso);
+        }
         if (panel.conTarjetas()) {
             tarjetas.getStyleClass().add("rejilla-tarjetas");
             for (Seccion s : Seccion.values()) {

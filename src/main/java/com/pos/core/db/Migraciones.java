@@ -34,6 +34,42 @@ public final class Migraciones {
     private Migraciones() {
     }
 
+    /** Última versión de esquema que conoce esta versión de OKZO. */
+    public static int versionMasReciente() {
+        return SCRIPTS.size();
+    }
+
+    private static final java.util.regex.Pattern CREA = java.util.regex.Pattern.compile(
+            "CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?\"?(\\w+)", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern BORRA = java.util.regex.Pattern.compile(
+            "DROP\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?\"?(\\w+)", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final java.util.regex.Pattern RENOMBRA = java.util.regex.Pattern.compile(
+            "ALTER\\s+TABLE\\s+\"?(\\w+)\"?\\s+RENAME\\s+TO\\s+\"?(\\w+)", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Tablas que existen después de aplicar las migraciones hasta {@code version} (sin {@code version_esquema}): se
+     * obtienen de los propios scripts, en orden (crear, borrar, renombrar). Sirve para reconocer una base incompleta.
+     */
+    public static java.util.Set<String> tablasEsperadas(int version) {
+        java.util.Set<String> tablas = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < Math.min(version, SCRIPTS.size()); i++) {
+            String sql = leerRecurso("/db/migraciones/" + SCRIPTS.get(i));
+            for (String sentencia : sql.split(";")) {
+                java.util.regex.Matcher m;
+                if ((m = CREA.matcher(sentencia)).find()) {
+                    tablas.add(m.group(1).toLowerCase());
+                } else if ((m = BORRA.matcher(sentencia)).find()) {
+                    tablas.remove(m.group(1).toLowerCase());
+                } else if ((m = RENOMBRA.matcher(sentencia)).find()) {
+                    if (tablas.remove(m.group(1).toLowerCase())) {
+                        tablas.add(m.group(2).toLowerCase());
+                    }
+                }
+            }
+        }
+        return tablas;
+    }
+
     /** Aplica, en una sola transacción, los scripts que la base de datos aún no tiene. */
     public static void aplicar(ConexionBD bd) {
         aplicarHasta(bd, SCRIPTS.size());
