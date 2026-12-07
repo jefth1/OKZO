@@ -549,6 +549,13 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
      ↓ y «Agregar» primero buscan en el acto (`asegurarVigente`).
    - **Medido:** con 20,000 productos, el p95 de 198 consultas queda muy por debajo de 100 ms
      (`BusquedaProductosTest`).
+   - **Nunca agrega lo que el cajero no vio:**
+     - Enter en la lista, el doble clic (solo sobre una fila con producto) y «Agregar» pasan por `elegirDeLaLista`;
+     - si la lista era de otro texto, solo la renuevan, con la primera fila resaltada, y esperan otra confirmación;
+     - si el cajero escribe y borra antes de la pausa, se le devuelve la fila que tenía elegida al empezar a editar;
+       ese recuerdo se usa una sola vez;
+     - un fallo técnico se explica dentro de F2, y Enter reintenta.
+   - ✅ Aprobado por Astra, Sol y Sonnet (`contexto/revisiones/v101-G2d/`).
 7. **Horario de alcohol confirmado:** la configuración inicial incluye el horario de alcohol (sugiere 10:00–22:00 y pide
    confirmarlo con el reglamento del municipio). En una tienda que actualiza desde la 1.0.0, Caja vende todo lo demás
    pero no alcohol hasta que el jefe confirme el horario en Configuración.
