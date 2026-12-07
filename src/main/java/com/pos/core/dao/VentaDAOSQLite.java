@@ -161,7 +161,10 @@ public class VentaDAOSQLite implements VentaDAO {
     public long siguienteFolio() {
         return bd.usar(c -> {
             try (Statement s = c.createStatement();
-                 ResultSet rs = s.executeQuery("SELECT COALESCE(MAX(folio), 0) + 1 FROM ventas")) {
+                 // El mayor entre el último folio + 1 y el mínimo de la tienda (V9: tras restaurar una copia, los
+                 // folios ya entregados después de ella no se repiten)
+                 ResultSet rs = s.executeQuery("SELECT MAX(COALESCE((SELECT MAX(folio) FROM ventas), 0) + 1, "
+                         + "COALESCE((SELECT folio_minimo FROM tienda WHERE id = 1), 1))")) {
                 rs.next();
                 return rs.getLong(1);
             }

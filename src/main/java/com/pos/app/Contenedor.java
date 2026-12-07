@@ -34,6 +34,7 @@ import com.pos.core.service.VentaService;
 import com.pos.core.service.Permisos;
 import com.pos.core.service.UsuarioService;
 import com.pos.core.service.RespaldoService;
+import com.pos.core.service.RestauracionService;
 import java.nio.file.Path;
 import java.time.Clock;
 
@@ -65,6 +66,7 @@ public final class Contenedor {
     private static DevolucionService devoluciones;
     private static ReglaAlcoholService alcohol;
     private static RespaldoService respaldos;
+    private static RestauracionService restauracion;
     /** Al arrancar se encontró otra base con datos de una versión anterior (aviso al jefe en Inicio). */
     private static boolean otraBaseAnterior;
 
@@ -114,6 +116,7 @@ public final class Contenedor {
         proveedores = new DirectorioService(bd, DirectorioDAOSQLite.proveedores(bd), permisos, "proveedor");
         clientes = new DirectorioService(bd, DirectorioDAOSQLite.clientes(bd), permisos, "cliente");
         respaldos = new RespaldoService(bd, carpetaRespaldos, permisos, bitacoraDAO, reloj);
+        restauracion = new RestauracionService(bd, permisos, auth, new TurnoDAOSQLite(bd), respaldos, bitacoraDAO);
         tienda = new TiendaService(bd, new TiendaDAOSQLite(bd), new ReglaAlcoholDAOSQLite(bd), permisos, bitacoraDAO, reloj);
         reportes = new ReporteService(bd, new ReporteDAOSQLite(bd), permisos, reloj);
         excel = new ExcelService(bd, productoDAO, categoriaDAO, proveedorDAO, reportes, permisos, bitacoraDAO);
@@ -132,6 +135,10 @@ public final class Contenedor {
 
     public static RespaldoService respaldos() {
         return requerir(respaldos);
+    }
+
+    public static RestauracionService restauracion() {
+        return requerir(restauracion);
     }
 
     public static ExcelService excel() {

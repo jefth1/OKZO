@@ -29,5 +29,7 @@ public enum Evento {
     // Datos seguros (1.0.1)
     RESPALDO,
     /** Respaldo manual iniciado, fallido o cancelado (el correcto es RESPALDO). */
-    RESPALDO_INTENTO
+    RESPALDO_INTENTO,
+    /** Restauración de un respaldo: preparada (en la base que se reemplaza) e instalada (en la restaurada). */
+    RESTAURACION
 }

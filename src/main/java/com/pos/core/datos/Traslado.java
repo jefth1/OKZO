@@ -491,7 +491,7 @@ public final class Traslado {
     }
 
     /** Crea un archivo vacío ya privado (600) antes de que SQLite escriba en él. */
-    static void crearArchivoPrivado(Path archivo) throws IOException {
+    public static void crearArchivoPrivado(Path archivo) throws IOException {
         if (Files.exists(archivo)) {
             return;
         }

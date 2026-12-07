@@ -66,7 +66,9 @@ public class RespaldoService {
     public enum Tipo {
         ANTES_DE_ACTUALIZAR("antes-de-actualizar", true),
         CORTE("corte", true),
-        MANUAL("manual", false);
+        MANUAL("manual", false),
+        /** La base que se iba a reemplazar al restaurar otra: no rota (es la única copia de esos datos). */
+        ANTES_DE_RESTAURAR("antes-de-restaurar", false);
 
         private final String sufijo;
         private final boolean automatico;
@@ -143,6 +145,7 @@ public class RespaldoService {
     private static final String PREFIJO_MANUAL = "Respaldo manual en ";
     private static final String PREFIJO_CORTE = "Automático tras el corte: ";
     private static final String PREFIJO_ANTES = "Automático antes de actualizar: ";
+    private static final String PREFIJO_RESTAURAR = "Antes de restaurar otro respaldo: ";
     /** Al final del detalle de bitácora de un respaldo confirmado: el archivo y hasta qué registro llega la copia. */
     private static final Pattern HASTA = Pattern.compile(": ([^:]+) \\(incluye hasta el registro (\\d+)\\)$");
 
@@ -260,6 +263,26 @@ public class RespaldoService {
     public void anotarAntesDeActualizar(Respaldo r) {
         anotar(null, Evento.RESPALDO, PREFIJO_ANTES + r.archivo().getFileName() + incluye(r));
         rotar();
+    }
+
+    /**
+     * Copia de la base actual antes de reemplazarla por un respaldo (solo jefe; lo pide la restauración). No rota.
+     *
+     * @throws RespaldoFallidoException si no se pudo: la restauración no sigue
+     */
+    public Respaldo antesDeRestaurar() {
+        Respaldo r = respaldarDesdeLaBase(carpeta, true, true, Tipo.ANTES_DE_RESTAURAR, paso -> {
+            permisos.exigirJefe();
+            paso.hacer();
+            return true;
+        });
+        anotar(null, Evento.RESPALDO, PREFIJO_RESTAURAR + r.archivo().getFileName() + incluye(r));
+        return r;
+    }
+
+    /** Respaldos publicados en esa carpeta, del más nuevo al más viejo (para elegir cuál restaurar). */
+    public static List<Respaldo> disponibles(Path carpeta) {
+        return listar(carpeta);
     }
 
     private static String incluye(Respaldo r) {
@@ -396,6 +419,9 @@ public class RespaldoService {
         }
         if (detalle.startsWith(PREFIJO_ANTES)) {
             return "automático antes de actualizar, " + EN_OKZO;
+        }
+        if (detalle.startsWith(PREFIJO_RESTAURAR)) {
+            return "antes de restaurar otro respaldo, " + EN_OKZO;
         }
         return EN_OKZO;
     }

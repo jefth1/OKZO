@@ -28,7 +28,8 @@ public final class Migraciones {
             "V5__directorio.sql",
             "V6__reportes.sql",
             "V7__ley_seca_revision.sql",
-            "V8__ley_seca_disparadores.sql"
+            "V8__ley_seca_disparadores.sql",
+            "V9__tienda_identificador_folios.sql"
     );
 
     private Migraciones() {

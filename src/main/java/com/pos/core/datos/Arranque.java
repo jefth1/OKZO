@@ -9,6 +9,7 @@ import java.nio.file.StandardOpenOption;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * Decide, antes de abrir la base por la ruta normal, qué base usa OKZO y si puede usarla. Se llama con el candado de
@@ -108,6 +109,7 @@ public final class Arranque {
             // Un apartado interrumpido se resuelve primero: nunca separa una base de su WAL (copia completa antes de
             // borrar el original), así que es seguro antes de revisar versiones
             Traslado.completarApartado(carpeta.datos());
+            instalarRestauracion();
         }
         try {
             Resultado r = decidir();
@@ -299,6 +301,33 @@ public final class Arranque {
         traslado.marcarInstalada();
         asegurarPrivacidad(carpeta.vigente());
         return Resultado.lista(carpeta.vigente(), otraBase);
+    }
+
+    /** Lo que instaló el último {@link #preparar} (si había una restauración pendiente). */
+    private Restauracion.Instalada restauracionInstalada;
+
+    public Optional<Restauracion.Instalada> restauracionInstalada() {
+        return Optional.ofNullable(restauracionInstalada);
+    }
+
+    /**
+     * Restauración pendiente (G1c): se instala antes de decidir. La copia restaurada pasa a ser la vigente; un traslado
+     * que hubiera quedado a medias deja de importar (su marca se aparta, como al empezar de cero) y queda el rastro de
+     * la 1.0.1.
+     */
+    private void instalarRestauracion() throws IOException {
+        Optional<Restauracion.Instalada> hecha = Restauracion.instalarSiHay(carpeta.vigente(), traslado,
+                carpeta.registroRestauraciones(), versionConocida);
+        if (hecha.isEmpty()) {
+            return;
+        }
+        restauracionInstalada = hecha.get();
+        if (Files.exists(carpeta.enCurso())) {
+            Files.move(carpeta.enCurso(), carpeta.datos().resolve("traslado-en-curso.apartado"),
+                    StandardCopyOption.REPLACE_EXISTING);
+            CarpetaDatos.sincronizarCarpeta(carpeta.datos());
+        }
+        traslado.marcarInstalada();
     }
 
     /** La base ya se abrió y tiene su esquema: deja de ser «nueva» (desde aquí, vacía significaría dañada). */

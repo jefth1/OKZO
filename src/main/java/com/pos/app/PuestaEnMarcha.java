@@ -3,6 +3,7 @@ package com.pos.app;
 import com.pos.core.datos.Arranque;
 import com.pos.core.datos.CandadoInstancia;
 import com.pos.core.datos.CarpetaDatos;
+import com.pos.core.datos.Restauracion;
 import com.pos.core.datos.Traslado;
 import com.pos.core.db.ConexionBD;
 import com.pos.core.db.Migraciones;
@@ -27,6 +28,8 @@ public final class PuestaEnMarcha {
     private static Arranque.Motivo motivoRecuperacion = Arranque.Motivo.NINGUNO;
     private static String avisoTitulo = "";
     private static String avisoTexto = "";
+    /** Detalle de la restauración que se instaló al arrancar (el login lo muestra), o null. */
+    private static String restauracionInstalada;
 
     private PuestaEnMarcha() {
     }
@@ -46,10 +49,13 @@ public final class PuestaEnMarcha {
             } else {
                 int version = Migraciones.versionMasReciente();
                 if (personalizada != null) {
-                    resultado = Arranque.paraRuta(Path.of(personalizada), version);
+                    Path base = Path.of(personalizada).toAbsolutePath();
+                    instalarRestauracionJuntoA(base, version);
+                    resultado = Arranque.paraRuta(base, version);
                 } else {
                     arranque = new Arranque(carpeta, version, Clock.systemDefaultZone());
                     resultado = arranque.preparar();
+                    arranque.restauracionInstalada().ifPresent(r -> restauracionInstalada = r.detalle());
                 }
             }
         } catch (IOException | SQLException e) {
@@ -80,6 +86,28 @@ public final class PuestaEnMarcha {
         stage.show();
     }
 
+    /** Ruta de {@code -Dokzo.db} (pruebas): la restauración pendiente y su registro van junto a la base. */
+    private static void instalarRestauracionJuntoA(Path base, int version) throws IOException {
+        Path carpetaBase = base.getParent();
+        if (!Files.isDirectory(carpetaBase)) {
+            return;
+        }
+        Traslado.completarApartado(carpetaBase);
+        Restauracion.instalarSiHay(base, new Traslado(new CarpetaDatos(carpetaBase), Clock.systemDefaultZone()),
+                carpetaBase.resolve("restauraciones.log"), version).ifPresent(r -> restauracionInstalada = r.detalle());
+    }
+
+    /** Detalle de la restauración instalada en este arranque (para avisarlo en el login), si hubo. */
+    public static java.util.Optional<String> restauracionInstalada() {
+        return java.util.Optional.ofNullable(restauracionInstalada);
+    }
+
+    /** Ruta de la base vigente (la restauración se prepara junto a ella y ahí se instala). */
+    public static Path rutaBase() {
+        String personalizada = System.getProperty("okzo.db");
+        return personalizada != null ? Path.of(personalizada).toAbsolutePath() : CarpetaDatos.predeterminada().vigente();
+    }
+
     /** Por qué se mostró la recuperación. */
     public static Arranque.Motivo motivoRecuperacion() {
         return motivoRecuperacion;
@@ -94,7 +122,7 @@ public final class PuestaEnMarcha {
     }
 
     /** Carpeta de respaldos: {@code ~/.okzo/respaldos}, o junto a la base con {@code -Dokzo.db}. */
-    static Path carpetaRespaldos() {
+    public static Path carpetaRespaldos() {
         String personalizada = System.getProperty("okzo.db");
         return personalizada != null ? Path.of(personalizada).toAbsolutePath().getParent().resolve("respaldos")
                 : CarpetaDatos.predeterminada().respaldos();
