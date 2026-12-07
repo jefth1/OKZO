@@ -27,6 +27,8 @@ public final class BaseDatosPrueba {
     public BaseDatosPrueba(Path carpeta) {
         bd = new ConexionBD(carpeta.resolve("prueba.db"));
         Migraciones.aplicar(bd);
+        // Como una tienda que ya pasó la configuración inicial: el horario de alcohol está confirmado
+        bd.usar(c -> c.createStatement().executeUpdate("UPDATE regla_alcohol SET confirmada = 1"));
         usuarios = new UsuarioDAOSQLite(bd);
         tienda = new TiendaDAOSQLite(bd);
         apariencias = new AparienciaDAOSQLite(bd);

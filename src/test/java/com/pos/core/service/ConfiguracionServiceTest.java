@@ -29,7 +29,8 @@ class ConfiguracionServiceTest {
     @BeforeEach
     void preparar() {
         datos = new BaseDatosPrueba(carpeta);
-        config = new ConfiguracionService(datos.bd, datos.tienda, datos.usuarios, datos.usuarioService, datos.bitacora);
+        config = new ConfiguracionService(datos.bd, datos.tienda, datos.usuarios, datos.usuarioService, datos.bitacora,
+                new com.pos.core.dao.ReglaAlcoholDAOSQLite(datos.bd));
     }
 
     @Test
@@ -49,13 +50,28 @@ class ConfiguracionServiceTest {
         assertEquals(List.of("Ana López", "Luis", "Don Beto"), activos.stream().map(Usuario::nombre).toList());
         assertEquals(Rol.ADMINISTRADOR, activos.get(2).rol());
 
-        // Bitácora: configuración + jefe + 2 cajeros, sin credenciales
+        // Bitácora: configuración + horario de alcohol + jefe + 2 cajeros, sin credenciales
         List<BitacoraDAO.Registro> registros = datos.bitacora.ultimos(10);
-        assertEquals(4, registros.size());
+        assertEquals(5, registros.size());
         assertTrue(registros.stream().anyMatch(r -> r.evento() == Evento.CONFIGURACION_INICIAL));
         assertTrue(registros.stream().noneMatch(r -> r.detalle().contains("4821") || r.detalle().contains("tortillas")));
         // Ocurrieron sin sesión: el actor se lee como nulo (no como el usuario 0)
         assertTrue(registros.stream().allMatch(r -> r.usuarioId() == null));
+    }
+
+    @Test
+    void laConfiguracionInicialGuardaYConfirmaElHorarioDeAlcohol() {
+        datos.bd.usar(c -> c.createStatement().executeUpdate("UPDATE regla_alcohol SET confirmada = 0")); // tienda nueva
+        var alcohol = new com.pos.core.dao.ReglaAlcoholDAOSQLite(datos.bd);
+        assertThrows(ValidacionException.class, () -> config.completar(new DatosConfiguracionInicial("OKZO", "Don Beto",
+                "tortillas2026", "tortillas2026", List.of(),
+                new com.pos.core.dao.ReglaAlcoholDAO.Horario(java.time.LocalTime.of(9, 0), java.time.LocalTime.of(9, 0)))));
+        assertTrue(config.requiereConfiguracionInicial(), "Con el horario inválido no se guardó nada");
+        assertFalse(alcohol.horarioConfirmado());
+        config.completar(new DatosConfiguracionInicial("OKZO", "Don Beto", "tortillas2026", "tortillas2026", List.of(),
+                new com.pos.core.dao.ReglaAlcoholDAO.Horario(java.time.LocalTime.of(11, 0), java.time.LocalTime.of(21, 0))));
+        assertTrue(alcohol.horarioConfirmado());
+        assertEquals(java.time.LocalTime.of(21, 0), alcohol.horario().fin());
     }
 
     @Test

@@ -232,6 +232,32 @@ class JefeAdministracionTest {
     }
 
     @Test
+    void sinConfirmarElHorarioCajaVendeTodoMenosAlcoholHastaQueElJefeLoGuarda() {
+        // Como una tienda que actualizó desde la 1.0.0
+        caja.datos.bd.usar(c -> c.createStatement().executeUpdate("UPDATE regla_alcohol SET confirmada = 0"));
+        assertFalse(caja.tienda.horarioAlcoholConfirmado());
+        Sesion.iniciar(caja.ana, null);
+        com.pos.core.service.Ticket ticket = new com.pos.core.service.Ticket();
+        caja.turnos.abrir(50_000);
+        caja.ventas.agregar(ticket, caja.leche, com.pos.core.model.Unidad.MIL); // a mediodía, dentro del horario
+        ValidacionException e = assertThrows(ValidacionException.class,
+                () -> caja.ventas.agregar(ticket, caja.cerveza, com.pos.core.model.Unidad.MIL));
+        assertTrue(e.getMessage().contains("falta que el jefe confirme el horario de alcohol"), e.getMessage());
+        Sesion.cerrar();
+        // El jefe guarda el mismo horario: eso lo confirma, y queda en la bitácora
+        Sesion.iniciar(caja.jefe, null);
+        Horario visto = caja.tienda.horarioAlcohol();
+        caja.tienda.guardarHorarioAlcohol(visto, visto.inicio(), visto.fin());
+        assertTrue(caja.tienda.horarioAlcoholConfirmado());
+        assertTrue(caja.datos.bitacora.ultimos(5).stream()
+                .anyMatch(r -> r.detalle().startsWith("Horario de alcohol confirmado")));
+        Sesion.cerrar();
+        Sesion.iniciar(caja.ana, null);
+        caja.ventas.agregar(ticket, caja.cerveza, com.pos.core.model.Unidad.MIL);
+        assertEquals(2, ticket.renglones().size());
+    }
+
+    @Test
     void guardarElHorarioDesdeUnaPantallaViejaNoPisaElCambioDeOtroJefe() {
         Horario visto = caja.tienda.horarioAlcohol(); // 10:00–22:00
         caja.tienda.guardarHorarioAlcohol(visto, LocalTime.of(10, 0), LocalTime.of(20, 0)); // otro jefe adelanta el cierre

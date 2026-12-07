@@ -41,6 +41,10 @@ public class ReglaAlcoholService {
         if (!esAlcohol) {
             return;
         }
+        if (!reglas.horarioConfirmado()) {
+            throw new ValidacionException("Todavía no se puede vender " + nombre + ": falta que el jefe confirme el "
+                    + "horario de alcohol en Configuración.");
+        }
         Horario horario = reglas.horario();
         // Ley seca del día de calendario y, si el horario cruza la medianoche y aún no termina,
         // también la del día en que empezó la jornada (lo más restrictivo de los dos)
@@ -56,6 +60,28 @@ public class ReglaAlcoholService {
             throw new ValidacionException("Ahora no se puede vender " + nombre + ": la venta de alcohol es "
                     + descripcion(horario) + ".");
         }
+    }
+
+    /** Horario que sugiere la configuración inicial; el jefe lo confirma con el reglamento de su municipio. */
+    public static final Horario SUGERIDO = new Horario(LocalTime.of(10, 0), LocalTime.of(22, 0));
+
+    /**
+     * Valida un horario escrito por el jefe y lo deja con la precisión con que se guarda (minutos).
+     *
+     * @throws ValidacionException si falta una hora o inicio y fin son iguales (Caja lo leería como «sin venta»)
+     */
+    public static Horario validarHorario(LocalTime inicio, LocalTime fin) {
+        if (inicio == null || fin == null) {
+            throw new ValidacionException("Escribe la hora de inicio y la de fin, por ejemplo 10:00 y 22:00.");
+        }
+        Horario nuevo = new Horario(inicio.truncatedTo(java.time.temporal.ChronoUnit.MINUTES),
+                fin.truncatedTo(java.time.temporal.ChronoUnit.MINUTES));
+        if (nuevo.inicio().equals(nuevo.fin())) {
+            // Para Caja, inicio igual a fin significa "sin venta": se evita por error; un día sin venta es ley seca
+            throw new ValidacionException("La hora de inicio y la de fin son iguales: así no se vendería alcohol "
+                    + "en todo el día. Para un día sin venta, agrega un día de ley seca.");
+        }
+        return nuevo;
     }
 
     /** "de 10:00 a 22:00". */

@@ -343,6 +343,91 @@ class VistasTest {
         }
     }
 
+    /** Horario de alcohol: la configuración inicial lo confirma; una tienda que actualizó lo confirma en Configuración. */
+    @Test
+    void elHorarioDeAlcoholSeConfirmaAlConfigurarYEnConfiguracion() throws Exception {
+        Sesion.cerrar();
+        ConexionBD nueva = new ConexionBD(carpeta.resolve("tienda-alcohol.db"));
+        Contenedor.inicializar(nueva);
+        try {
+            capturar(Vista.CONFIGURACION_INICIAL, Apariencia.PREDETERMINADA, "16e-configuracion-inicial-alcohol", raiz -> {
+                ((TextField) raiz.lookup("#nombreJefe")).setText("Don Beto");
+                ((TextField) raiz.lookup("#contrasena")).setText("tortillas2026");
+                ((TextField) raiz.lookup("#confirmacion")).setText("tortillas2026");
+                TextField desde = (TextField) raiz.lookup("#alcoholDesde");
+                TextField hasta = (TextField) raiz.lookup("#alcoholHasta");
+                assertEquals("10:00|22:00", desde.getText() + "|" + hasta.getText(), "Sugiere 10:00 a 22:00");
+                desde.setText("25");
+                botonTerminar(raiz).fire();
+                Label aviso = (Label) raiz.lookup("#mensajeAlcohol");
+                assertTrue(aviso.isVisible() && aviso.getText().contains("«de»"), aviso.getText());
+                assertTrue(Contenedor.configuracion().requiereConfiguracionInicial(), "Nada se guardó");
+            });
+            // Corregido, termina (pasa al login) y el horario queda guardado y confirmado
+            CompletableFuture<Boolean> terminada = new CompletableFuture<>();
+            Platform.runLater(() -> {
+                try {
+                    Stage ventana = new Stage();
+                    Navegador.iniciar(ventana);
+                    Navegador.mostrar(Vista.CONFIGURACION_INICIAL);
+                    Parent raiz = ventana.getScene().getRoot();
+                    raiz.applyCss();
+                    raiz.layout();
+                    ((TextField) raiz.lookup("#nombreJefe")).setText("Don Beto");
+                    ((TextField) raiz.lookup("#contrasena")).setText("tortillas2026");
+                    ((TextField) raiz.lookup("#confirmacion")).setText("tortillas2026");
+                    ((TextField) raiz.lookup("#alcoholDesde")).setText("9");
+                    ((TextField) raiz.lookup("#alcoholHasta")).setText("21:30");
+                    botonTerminar(raiz).fire();
+                    terminada.complete(ventana.getScene().getRoot() != raiz);
+                    ventana.hide();
+                } catch (Throwable t) {
+                    terminada.completeExceptionally(t);
+                }
+            });
+            assertTrue(terminada.get(15, TimeUnit.SECONDS), "Pasó al login");
+            var regla = new com.pos.core.dao.ReglaAlcoholDAOSQLite(nueva);
+            assertTrue(regla.horarioConfirmado());
+            assertEquals("09:00-21:30", regla.horario().inicio() + "-" + regla.horario().fin());
+        } finally {
+            Contenedor.inicializar(bdConfigurada);
+        }
+        // Tienda que actualizó desde la 1.0.0: Configuración lo marca sin confirmar; guardar lo confirma
+        bdConfigurada.usar(c -> c.createStatement().executeUpdate("UPDATE regla_alcohol SET confirmada = 0"));
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        java.util.concurrent.atomic.AtomicReference<String> visto = new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "16f0-inicio-alcohol-sin-confirmar", raiz -> {
+                raiz.applyCss();
+                raiz.layout();
+                visto.set(raiz.lookupAll(".label").stream().filter(javafx.scene.Node::isVisible)
+                        .map(n -> ((Label) n).getText())
+                        .filter(t -> t != null && t.startsWith("Caja no vende alcohol")).findFirst().orElse("(no está)"));
+            });
+            assertEquals("Caja no vende alcohol: falta confirmar el horario", visto.get(), "Inicio lo avisa al jefe");
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "16f-configuracion-alcohol-sin-confirmar", raiz -> {
+                navegar(raiz, "Configuración");
+                String antes = raiz.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                        .filter(t -> t != null && t.startsWith("Sin confirmar")).findFirst().orElse("(no está)");
+                visto.set(antes);
+                sinRecortes(raiz);
+            });
+            assertTrue(visto.get().startsWith("Sin confirmar: Caja no vende alcohol hasta que revises el horario"),
+                    visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "16g-configuracion-alcohol-confirmado", raiz -> {
+                navegar(raiz, "Configuración");
+                boton(raiz, "Guardar horario").fire();
+                visto.set(raiz.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                        .filter(t -> t != null && t.startsWith("Horario confirmado")).findFirst().orElse("(no está)"));
+            });
+            assertTrue(visto.get().startsWith("Horario confirmado: Caja ya vende alcohol de "), visto.get());
+            assertTrue(Contenedor.tienda().horarioAlcoholConfirmado());
+        } finally {
+            bdConfigurada.usar(c -> c.createStatement().executeUpdate("UPDATE regla_alcohol SET confirmada = 1"));
+            Sesion.cerrar();
+        }
+    }
+
     /** F2: la lista espera 150 ms tras la última tecla, pero Enter siempre agrega del texto actual, nunca de uno viejo. */
     @Test
     void laBusquedaF2EsperaLaUltimaTeclaYEnterUsaElTextoActual() throws Exception {

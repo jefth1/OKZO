@@ -46,6 +46,8 @@ public class InicioSeccion extends VistaSeccion {
     private final Indicador semana = new Indicador("Esta semana");
     private final VBox dias = new VBox();
     private final Button verReportes = new Button("Ver reportes");
+    /** Aviso de horario de alcohol sin confirmar (tienda que actualizó desde la 1.0.0); se oculta al confirmarlo. */
+    private final VBox avisoAlcohol = new VBox();
 
     public InicioSeccion(PanelJefe panel) {
         super(panel, Seccion.INICIO);
@@ -70,6 +72,20 @@ public class InicioSeccion extends VistaSeccion {
             aviso.getStyleClass().add("tarjeta");
             contenido.getChildren().add(aviso);
         }
+        Label tituloAlcohol = new Label("Caja no vende alcohol: falta confirmar el horario");
+        tituloAlcohol.getStyleClass().add("mensaje-aviso");
+        tituloAlcohol.setWrapText(true);
+        Label detalleAlcohol = new Label("Esta versión de OKZO pide que revises el horario de venta de alcohol con el "
+                + "reglamento de tu municipio. Mientras no lo confirmes, Caja vende todo lo demás, pero no alcohol.");
+        detalleAlcohol.getStyleClass().add("texto-suave");
+        detalleAlcohol.setWrapText(true);
+        detalleAlcohol.setMinHeight(Region.USE_PREF_SIZE);
+        Button revisarHorario = new Button("Revisar horario");
+        revisarHorario.setOnAction(e -> panel.irA(Seccion.CONFIGURACION));
+        avisoAlcohol.getChildren().addAll(tituloAlcohol, detalleAlcohol, revisarHorario);
+        avisoAlcohol.getStyleClass().add("tarjeta");
+        mostrarAvisoAlcohol(false);
+        contenido.getChildren().add(avisoAlcohol);
         if (panel.conTarjetas()) {
             tarjetas.getStyleClass().add("rejilla-tarjetas");
             for (Seccion s : Seccion.values()) {
@@ -129,8 +145,18 @@ public class InicioSeccion extends VistaSeccion {
         return b;
     }
 
+    private void mostrarAvisoAlcohol(boolean visible) {
+        avisoAlcohol.setVisible(visible);
+        avisoAlcohol.setManaged(visible);
+    }
+
     @Override
     public void alMostrar() {
+        try {
+            mostrarAvisoAlcohol(!Contenedor.tienda().horarioAlcoholConfirmado());
+        } catch (RuntimeException e) {
+            mostrarAvisoAlcohol(false); // si no se pudo leer, no se inventa un aviso; Configuración lo dirá
+        }
         // Ventas y stock por separado: si una lectura falla, la otra se sigue viendo y su aviso queda en su lugar
         fecha.setText(Fechas.fechaLarga(Contenedor.reportes().hoy().desde()));
         try {

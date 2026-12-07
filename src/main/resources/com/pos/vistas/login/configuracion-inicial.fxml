@@ -81,6 +81,22 @@
                     <Button text="Quitar seleccionado" onAction="#quitarCajero"/>
                 </VBox>
 
+                <VBox styleClass="tarjeta">
+                    <Label text="Venta de alcohol" styleClass="subtitulo"/>
+                    <Label text="Caja solo vende bebidas alcohólicas en este horario. Confírmalo con el reglamento de tu municipio; puedes cambiarlo después en Configuración."
+                           styleClass="texto-suave" wrapText="true"/>
+                    <HBox styleClass="fila" alignment="CENTER_LEFT">
+                        <Label text="De"/>
+                        <TextField fx:id="alcoholDesde" promptText="10:00" prefColumnCount="6"/>
+                        <Label text="a"/>
+                        <TextField fx:id="alcoholHasta" promptText="22:00" prefColumnCount="6"/>
+                    </HBox>
+                    <Label text="Si «a» es antes que «de», el horario cruza la medianoche (p. ej. 18:00 a 02:00)."
+                           styleClass="texto-suave" wrapText="true"/>
+                    <Label fx:id="mensajeAlcohol" styleClass="mensaje-error" wrapText="true"
+                           managed="false" visible="false"/>
+                </VBox>
+
                 <Label fx:id="mensaje" styleClass="mensaje-error" wrapText="true"/>
                 <!-- Solo aparece si otra ventana ya configuró la tienda: no hay nada que corregir aquí -->
                 <Button fx:id="botonIrALogin" text="Ir al inicio de sesión" styleClass="primario"

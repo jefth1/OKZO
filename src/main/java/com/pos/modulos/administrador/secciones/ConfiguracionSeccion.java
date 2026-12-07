@@ -53,6 +53,8 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private final Label mensajeHorario = mensaje();
     /** El horario que el jefe tiene en pantalla (el servicio lo compara con el vigente al guardar). */
     private Horario horarioVisto;
+    /** ¿El jefe ya confirmó el horario de alcohol? (Una tienda que actualizó desde la 1.0.0 empieza sin confirmar.) */
+    private boolean confirmado = true;
     private final CampoFecha fecha = new CampoFecha();
     private final TextField motivo = new TextField();
     private final Label mensajeLeySeca = mensaje();
@@ -91,6 +93,8 @@ public class ConfiguracionSeccion extends VistaSeccion {
         inicio.setOnAction(e -> guardarHorario());
         fin.setOnAction(e -> guardarHorario());
         horarioActual.getStyleClass().add("texto-suave");
+        horarioActual.setWrapText(true);
+        horarioActual.setMinHeight(Region.USE_PREF_SIZE); // el aviso «Sin confirmar» ocupa dos líneas
         VBox alcohol = tarjeta("Venta de alcohol", horarioActual, fila(inicio, new Label("a"), fin, guardarHorario),
                 mensajeHorario,
                 texto("Si «hasta» es antes que «desde», el horario cruza la medianoche (p. ej. 18:00 a 02:00). "
@@ -207,6 +211,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
         mostrarUltimoRespaldo();
         intentar(() -> {
             nombre.setText(Contenedor.tienda().nombre());
+            confirmado = Contenedor.tienda().horarioAlcoholConfirmado();
             mostrarHorario(Contenedor.tienda().horarioAlcohol());
             dias.getItems().setAll(Contenedor.tienda().diasLeySeca());
         });
@@ -291,7 +296,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
 
     private void mostrarHorario(Horario h) {
         horarioVisto = h;
-        horarioActual.setText("Ahora se permite " + ReglaAlcoholService.descripcion(h) + ".");
+        textoHorario(h);
         inicio.setText(h.inicio().toString());
         fin.setText(h.fin().toString());
     }
@@ -312,8 +317,11 @@ public class ConfiguracionSeccion extends VistaSeccion {
         try {
             Controles.mostrarMensaje(mensajeHorario, null);
             Horario h = Contenedor.tienda().guardarHorarioAlcohol(horarioVisto, leerHora(inicio, "desde"), leerHora(fin, "hasta"));
+            boolean eraSinConfirmar = !confirmado;
+            confirmado = true; // guardar lo confirma
             mostrarHorario(h);
-            decir(mensajeHorario, "Horario guardado: la venta de alcohol es " + ReglaAlcoholService.descripcion(h) + ".", false);
+            decir(mensajeHorario, (eraSinConfirmar ? "Horario confirmado: Caja ya vende alcohol " : "Horario guardado: la venta de alcohol es ")
+                    + ReglaAlcoholService.descripcion(h) + ".", false);
         } catch (HorarioDesactualizadoException e) {
             // El límite que el jefe no tocó toma el valor nuevo (no se devuelve uno que el otro corrigió); el que
             // sí tocó se conserva para que lo revise. El siguiente Guardar compara contra el horario avisado.
@@ -323,7 +331,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
             sincronizarHora(inicio, anterior.inicio(), vigente.inicio(), "«desde»", revisar);
             sincronizarHora(fin, anterior.fin(), vigente.fin(), "«hasta»", revisar);
             horarioVisto = vigente;
-            horarioActual.setText("Ahora se permite " + ReglaAlcoholService.descripcion(vigente) + ".");
+            textoHorario(vigente);
             decir(mensajeHorario, e.getMessage() + (revisar.isEmpty()
                     ? " Los campos ya muestran ese cambio; revisa y guarda otra vez."
                     : " Tú también cambiaste " + String.join(" y ", revisar) + ": revisa y guarda otra vez."), true);
@@ -361,13 +369,22 @@ public class ConfiguracionSeccion extends VistaSeccion {
 
     /** La hora escrita, o null si no tiene la forma H, HH, H:mm o HH:mm (o no existe, como 25:00). */
     private static LocalTime horaOpcional(String texto) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2})(?::(\\d{2}))?").matcher(texto.trim());
-        if (!m.matches()) {
-            return null;
+        return com.pos.core.util.Horas.leer(texto);
+    }
+
+    /**
+     * Sin confirmar (tienda que actualizó desde la 1.0.0), Caja no vende alcohol: se dice en rojo y qué hacer.
+     */
+    private void textoHorario(Horario h) {
+        horarioActual.getStyleClass().removeAll("texto-suave", "mensaje-error");
+        if (confirmado) {
+            horarioActual.getStyleClass().add("texto-suave");
+            horarioActual.setText("Ahora se permite " + ReglaAlcoholService.descripcion(h) + ".");
+        } else {
+            horarioActual.getStyleClass().add("mensaje-error");
+            horarioActual.setText("Sin confirmar: Caja no vende alcohol hasta que revises el horario ("
+                    + ReglaAlcoholService.descripcion(h) + ") y presiones «Guardar horario».");
         }
-        int h = Integer.parseInt(m.group(1));
-        int min = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
-        return h < 24 && min < 60 ? LocalTime.of(h, min) : null;
     }
 
     private static final String FECHA_INVALIDA =

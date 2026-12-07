@@ -545,7 +545,21 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 7. **Horario de alcohol confirmado:** la configuración inicial incluye el horario de alcohol (sugiere 10:00–22:00 y pide
    confirmarlo con el reglamento del municipio). En una tienda que actualiza desde la 1.0.0, Caja vende todo lo demás
    pero no alcohol hasta que el jefe confirme el horario en Configuración.
-   *(G2e.)* La columna `regla_alcohol.confirmada` ya está en V10.
+   *Hecho (G2e):*
+   - **V10:** `regla_alcohol.confirmada`, en 0 por omisión. Una tienda que actualiza o restaura un respaldo de la
+     1.0.0 queda sin confirmar.
+   - **Guardar confirma:** `ReglaAlcoholDAO.guardarHorario` también confirma el horario.
+     - En Configuración, guardar el mismo horario basta, y la bitácora dice «Horario de alcohol confirmado».
+     - La configuración inicial trae la tarjeta «Venta de alcohol» con 10:00–22:00 sugerido y el aviso de
+       confirmarlo con el reglamento. El horario se guarda confirmado en la misma transacción
+       (`DatosConfiguracionInicial.horarioAlcohol`).
+   - **Sin confirmar:**
+     - `ReglaAlcoholService.validar` rechaza solo el alcohol, con «falta que el jefe confirme el horario de alcohol
+       en Configuración»; todo lo demás se vende;
+     - Configuración muestra en rojo «Sin confirmar…»;
+     - Inicio del jefe muestra un aviso con «Revisar horario».
+   - **Compartido:** `ReglaAlcoholService.validarHorario` (Configuración y configuración inicial) y
+     `util/Horas.leer`.
 
 ### G3 · El cajero cuida los productos cuando el jefe no está
 **Decisión del dueño:** el jefe elige con casillas, por cajero, qué puede hacer. Permisos (`Permiso`, tabla

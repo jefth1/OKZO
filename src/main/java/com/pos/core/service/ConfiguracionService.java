@@ -1,6 +1,8 @@
 package com.pos.core.service;
 
 import com.pos.core.dao.BitacoraDAO;
+import com.pos.core.dao.ReglaAlcoholDAO;
+import com.pos.core.dao.ReglaAlcoholDAO.Horario;
 import com.pos.core.dao.TiendaDAO;
 import com.pos.core.dao.UsuarioDAO;
 import com.pos.core.db.ConexionBD;
@@ -20,14 +22,16 @@ public class ConfiguracionService {
     private final UsuarioDAO usuarios;
     private final UsuarioService usuarioService;
     private final BitacoraDAO bitacora;
+    private final ReglaAlcoholDAO alcohol;
 
     public ConfiguracionService(ConexionBD bd, TiendaDAO tienda, UsuarioDAO usuarios,
-                                UsuarioService usuarioService, BitacoraDAO bitacora) {
+                                UsuarioService usuarioService, BitacoraDAO bitacora, ReglaAlcoholDAO alcohol) {
         this.bd = bd;
         this.tienda = tienda;
         this.usuarios = usuarios;
         this.usuarioService = usuarioService;
         this.bitacora = bitacora;
+        this.alcohol = alcohol;
     }
 
     /**
@@ -52,6 +56,8 @@ public class ConfiguracionService {
     public void completar(DatosConfiguracionInicial datos) {
         String nombreTienda = UsuarioService.validarNombre(datos.nombreTienda());
         validarNombresDistintos(datos);
+        Horario horario = ReglaAlcoholService.validarHorario(datos.horarioAlcohol().inicio(),
+                datos.horarioAlcohol().fin());
 
         bd.enTransaccion(c -> {
             if (!requiereConfiguracionInicial()) {
@@ -60,6 +66,9 @@ public class ConfiguracionService {
             tienda.guardarNombre(nombreTienda);
             usuarioService.registrarJefe(datos.nombreJefe(), datos.contrasena(), datos.confirmacion());
             bitacora.registrar(null, Evento.CONFIGURACION_INICIAL, "Tienda: " + nombreTienda);
+            alcohol.guardarHorario(horario); // queda confirmado: el jefe lo revisó en esta pantalla
+            bitacora.registrar(null, Evento.CAMBIO_CONFIGURACION,
+                    "Horario de alcohol confirmado: " + ReglaAlcoholService.descripcion(horario) + " (configuración inicial)");
             bitacora.registrar(null, Evento.ALTA_USUARIO,
                     "Jefe: " + UsuarioService.validarNombre(datos.nombreJefe()) + " (configuración inicial)");
             for (CajeroNuevo cajero : datos.cajeros()) {
@@ -92,10 +101,20 @@ public class ConfiguracionService {
             String nombreJefe,
             String contrasena,
             String confirmacion,
-            List<CajeroNuevo> cajeros) {
+            List<CajeroNuevo> cajeros,
+            Horario horarioAlcohol) {
 
         public DatosConfiguracionInicial {
             cajeros = List.copyOf(cajeros);
+            if (horarioAlcohol == null) {
+                throw new ValidacionException("Escribe el horario de venta de alcohol.");
+            }
+        }
+
+        /** Con el horario sugerido (10:00 a 22:00), como lo deja la pantalla si el jefe no lo cambia. */
+        public DatosConfiguracionInicial(String nombreTienda, String nombreJefe, String contrasena,
+                                         String confirmacion, List<CajeroNuevo> cajeros) {
+            this(nombreTienda, nombreJefe, contrasena, confirmacion, cajeros, ReglaAlcoholService.SUGERIDO);
         }
     }
 

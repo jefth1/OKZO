@@ -94,7 +94,8 @@ public final class Contenedor {
         usuarios = new UsuarioService(bd, usuarioDAO, permisos, bitacoraDAO);
         auth = new AuthService(bd, usuarioDAO, bitacoraDAO, reloj);
         apariencia = new AparienciaService(new AparienciaDAOSQLite(bd));
-        configuracion = new ConfiguracionService(bd, new TiendaDAOSQLite(bd), usuarioDAO, usuarios, bitacoraDAO);
+        configuracion = new ConfiguracionService(bd, new TiendaDAOSQLite(bd), usuarioDAO, usuarios, bitacoraDAO,
+                new ReglaAlcoholDAOSQLite(bd));
 
         // Caja (Módulo 2)
         ProductoDAOSQLite productoDAO = new ProductoDAOSQLite(bd);

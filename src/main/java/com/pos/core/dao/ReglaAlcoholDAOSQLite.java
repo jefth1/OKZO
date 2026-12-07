@@ -31,6 +31,16 @@ public class ReglaAlcoholDAOSQLite implements ReglaAlcoholDAO {
     }
 
     @Override
+    public boolean horarioConfirmado() {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT confirmada FROM regla_alcohol WHERE id = 1");
+                 ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) == 1; // sin fila, lo seguro es no permitir
+            }
+        });
+    }
+
+    @Override
     public Optional<String> leySeca(LocalDate fecha) {
         return bd.usar(c -> {
             try (PreparedStatement ps = c.prepareStatement("SELECT motivo FROM dias_ley_seca WHERE fecha = ?")) {
@@ -46,8 +56,9 @@ public class ReglaAlcoholDAOSQLite implements ReglaAlcoholDAO {
     public void guardarHorario(Horario horario) {
         bd.usar(c -> {
             try (PreparedStatement ps = c.prepareStatement(
-                    "INSERT INTO regla_alcohol (id, hora_inicio, hora_fin) VALUES (1, ?, ?) "
-                            + "ON CONFLICT (id) DO UPDATE SET hora_inicio = excluded.hora_inicio, hora_fin = excluded.hora_fin")) {
+                    "INSERT INTO regla_alcohol (id, hora_inicio, hora_fin, confirmada) VALUES (1, ?, ?, 1) "
+                            + "ON CONFLICT (id) DO UPDATE SET hora_inicio = excluded.hora_inicio, "
+                            + "hora_fin = excluded.hora_fin, confirmada = 1")) {
                 ps.setString(1, horario.inicio().toString());
                 ps.setString(2, horario.fin().toString());
                 return ps.executeUpdate();
