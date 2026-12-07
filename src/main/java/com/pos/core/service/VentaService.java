@@ -265,7 +265,7 @@ public class VentaService {
         for (int i = 0; i < renglones.size(); i++) {
             Renglon r = renglones.get(i);
             Producto vigente = productos.buscarPorId(r.productoId()).orElse(null);
-            if (vigente == null || !vigente.activo() || vigente.unidad() != r.unidad()) {
+            if (vigente == null || !vigente.aLaVenta() || vigente.unidad() != r.unidad()) {
                 noDisponibles.add(i);
             } else if (vigente.precioCentavos() != r.precioUnitarioCentavos()) {
                 cambios.add(new CambioPrecio(r.nombre(), r.precioUnitarioCentavos(), vigente.precioCentavos(),
@@ -375,7 +375,7 @@ public class VentaService {
             for (Renglon r : renglones) {
                 Producto vigente = productos.buscarPorId(r.productoId())
                         .orElseThrow(() -> new ValidacionException(r.nombre() + " ya no existe: quítalo del ticket."));
-                if (!vigente.activo()) {
+                if (!vigente.aLaVenta()) {
                     throw new ValidacionException(r.nombre() + " ya no está a la venta: quítalo del ticket.");
                 }
                 // Si el jefe le cambió la unidad, la cantidad del renglón se descontaría en otra unidad
@@ -499,9 +499,18 @@ public class VentaService {
 
     /** Producto vigente y activo del catálogo. */
     private Producto productoALaVenta(long productoId, String nombre) {
-        return productos.buscarPorId(productoId)
+        Producto p = productos.buscarPorId(productoId)
                 .filter(Producto::activo)
                 .orElseThrow(() -> new ValidacionException(nombre + " ya no está a la venta."));
+        if (p.porAprobar()) {
+            throw new ValidacionException(pendienteDeAprobacion(p.nombre()));
+        }
+        return p;
+    }
+
+    /** El aviso de Caja para un producto que dio de alta un cajero y el jefe aún no aprueba (G3c). */
+    static String pendienteDeAprobacion(String nombre) {
+        return "«" + nombre + "» está pendiente de aprobación del jefe: todavía no se puede vender.";
     }
 
     /** Liga un ticket nuevo al turno abierto; un ticket de otro turno ya no es válido. */

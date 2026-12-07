@@ -6,6 +6,7 @@ package com.pos.core.model;
  * @param codigoBarras  puede ser null (p. ej. productos a granel sin etiqueta)
  * @param existencia    en milésimas de la unidad; puede quedar negativa (la venta no se bloquea por stock)
  * @param stockMinimo   en milésimas; por debajo se avisa para resurtir
+ * @param porAprobar    lo dio de alta un cajero y el jefe aún no lo aprueba: Caja no lo vende (G3c)
  */
 public record Producto(
         long id,
@@ -19,7 +20,21 @@ public record Producto(
         long existencia,
         long stockMinimo,
         boolean esAlcohol,
-        boolean activo) {
+        boolean activo,
+        boolean porAprobar) {
+
+    /** Un producto aprobado (como el que da de alta el jefe): todos los datos sin la marca de por aprobar. */
+    public Producto(long id, String codigoBarras, String nombre, Long categoriaId, Long proveedorId, Unidad unidad,
+                    long precioCentavos, long costoCentavos, long existencia, long stockMinimo, boolean esAlcohol,
+                    boolean activo) {
+        this(id, codigoBarras, nombre, categoriaId, proveedorId, unidad, precioCentavos, costoCentavos, existencia,
+                stockMinimo, esAlcohol, activo, false);
+    }
+
+    /** ¿Caja lo puede vender? Activo y ya aprobado por el jefe. */
+    public boolean aLaVenta() {
+        return activo && !porAprobar;
+    }
 
     public boolean esGranel() {
         return unidad == Unidad.KG;

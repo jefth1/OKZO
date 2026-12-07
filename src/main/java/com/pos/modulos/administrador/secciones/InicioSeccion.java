@@ -50,6 +50,9 @@ public class InicioSeccion extends VistaSeccion {
     private final VBox avisoAlcohol = new VBox();
     /** Aviso de que los cajeros recibieron los permisos por omisión al actualizar; se quita al revisarlo. */
     private final VBox avisoPermisos = new VBox();
+    /** Productos que dieron de alta los cajeros y esperan la aprobación del jefe (G3c). */
+    private final VBox avisoPorAprobar = new VBox();
+    private final Label tituloPorAprobar = new Label();
 
     public InicioSeccion(PanelJefe panel) {
         super(panel, Seccion.INICIO);
@@ -112,6 +115,24 @@ public class InicioSeccion extends VistaSeccion {
         avisoPermisos.getStyleClass().add("tarjeta");
         mostrarSi(avisoPermisos, false);
         contenido.getChildren().add(avisoPermisos);
+        tituloPorAprobar.getStyleClass().add("mensaje-aviso");
+        tituloPorAprobar.setWrapText(true);
+        Label detallePorAprobar = new Label("Los dio de alta un cajero. Caja no los vende hasta que revises su precio, "
+                + "su unidad y si son bebidas alcohólicas.");
+        detallePorAprobar.getStyleClass().add("texto-suave");
+        detallePorAprobar.setWrapText(true);
+        detallePorAprobar.setMinHeight(Region.USE_PREF_SIZE);
+        Button revisarPorAprobar = new Button("Revisar productos");
+        revisarPorAprobar.getStyleClass().add("primario");
+        revisarPorAprobar.setOnAction(e -> panel.irA(Seccion.PRODUCTOS, v -> {
+            if (v instanceof ProductosSeccion productos) {
+                productos.mostrarPorAprobar();
+            }
+        }));
+        avisoPorAprobar.getChildren().addAll(tituloPorAprobar, detallePorAprobar, revisarPorAprobar);
+        avisoPorAprobar.getStyleClass().add("tarjeta");
+        mostrarSi(avisoPorAprobar, false);
+        contenido.getChildren().add(avisoPorAprobar);
         if (panel.conTarjetas()) {
             tarjetas.getStyleClass().add("rejilla-tarjetas");
             for (Seccion s : Seccion.values()) {
@@ -202,6 +223,13 @@ public class InicioSeccion extends VistaSeccion {
             mostrarSi(avisoPermisos, Contenedor.tienda().hayQueRevisarPermisos());
         } catch (RuntimeException e) {
             mostrarSi(avisoPermisos, false); // sin inventar un aviso: los permisos se ven en Usuarios
+        }
+        try {
+            int n = Contenedor.productos().porAprobar();
+            tituloPorAprobar.setText(n == 1 ? "1 producto por aprobar" : n + " productos por aprobar");
+            mostrarSi(avisoPorAprobar, n > 0);
+        } catch (RuntimeException e) {
+            mostrarSi(avisoPorAprobar, false); // Productos los marca «Por aprobar» de todos modos
         }
         // Ventas y stock por separado: si una lectura falla, la otra se sigue viendo y su aviso queda en su lugar
         fecha.setText(Fechas.fechaLarga(Contenedor.reportes().hoy().desde()));

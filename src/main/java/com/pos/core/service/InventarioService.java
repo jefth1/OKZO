@@ -80,6 +80,7 @@ public class InventarioService {
             if (!p.activo()) {
                 throw new ValidacionException("«" + p.nombre() + "» está desactivado: reactívalo antes de registrar mercancía.");
             }
+            exigirAprobado(p);
             ProductoService.validarCantidad(cantidad, p.unidad(), "La cantidad que llegó", false);
             String referencia = "Entrada";
             if (proveedorId != null) {
@@ -131,6 +132,7 @@ public class InventarioService {
             boolean veCostos = permisos.veCostos(jefe);
             // Se lee dentro de la transacción: el conteo se compara con la existencia de este momento
             Producto p = exigir(productoId);
+            exigirAprobado(p);
             exigirUnidad(p, unidadCapturada, veCostos);
             long delta;
             if (motivo == MotivoAjuste.MERMA) {
@@ -265,5 +267,16 @@ public class InventarioService {
             throw new ValidacionException("La nota puede tener hasta " + MAX_NOTA + " letras.");
         }
         return limpia;
+    }
+
+    /**
+     * Un producto por aprobar no recibe entradas ni ajustes: lo que llegó con el alta entra cuando el jefe lo aprueba,
+     * ya con la unidad confirmada (G3c).
+     */
+    private static void exigirAprobado(Producto p) {
+        if (p.porAprobar()) {
+            throw new ValidacionException("«" + p.nombre() + "» está por aprobar: su mercancía entra al inventario "
+                    + "cuando el jefe lo aprueba en Productos.");
+        }
     }
 }

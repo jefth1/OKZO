@@ -661,7 +661,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
     dice en lugar de quedar vacío.
 - **Pantallas:**
   - Productos: el cajero no ve la columna «Costo», «Nuevo», «Editar», «Desactivar» ni «Exportar» (alta y edición
-    llegan en G3c);
+    llegan en G3c, ver abajo);
   - Inventario: «Registrar entrada» y «Ajustar existencia» según sus permisos; importar y exportar, solo el jefe;
   - la entrada de un cajero sin costos no muestra el último costo; ofrece «Usar el proveedor de siempre» y explica
     que el costo de la factura queda en la entrada;
@@ -671,6 +671,50 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   - Inicio muestra «Tus cajeros ya pueden cuidar los productos cuando no estás», con «Revisar permisos» (lleva a
     Usuarios) y «Entendido»; los dos lo quitan para siempre.
 - Seguridad: la regla 3 de `04-ux-seguridad.md` ahora incluye el ajuste delegado.
+
+*Hecho (G3c · altas y edición del cajero, aprobación del jefe):*
+- **V12 `altas_por_aprobar`:**
+  - `productos.por_aprobar`;
+  - tabla `altas_pendientes`: quién lo propuso, cuándo, y lo que llegó con su unidad, costo y proveedor. La fila se
+    borra al aprobar.
+- **Alta del cajero** (`ProductoService.crear`, con «Alta y edición de productos»):
+  - queda por aprobar; la bitácora (`ALTA_PRODUCTO`) dice «por aprobar» y lo que llegó;
+  - poner costo exige «Cambiar precios y costos»; capturar lo que llegó exige «Registrar entradas». Eso queda
+    pendiente, sin movimiento;
+  - puede marcarlo como alcohol.
+- **Edición del cajero** (`editar`, con «Alta y edición» o «Cambiar precios y costos»). El servicio exige el
+  permiso de cada campo que cambia:
+  - nombre, código, categoría, **proveedor habitual** (decisión: es dato del producto) y mínimo piden «Alta y
+    edición»;
+  - precio y unidad piden «Cambiar precios y costos», salvo en un producto por aprobar: es una propuesta y basta
+    «Alta y edición»;
+  - el costo siempre pide «Cambiar precios y costos»;
+  - la marca de alcohol se puede poner y nunca quitar.
+- **Costo oculto:** sin costos, la comparación con la otra ventana y el aviso de cambio van sin costo, y se guarda
+  el costo que ya tenía.
+- **Bitácora:** `PRODUCTO_EDITADO` registra los cambios del cajero que no son precio ni costo; esos van en
+  `CAMBIO_PRECIO` y `CAMBIO_COSTO`, con su nombre.
+- **Aprobación** (`aprobar`, jefe), en una transacción:
+  - compara con lo que vio, igual que editar;
+  - guarda los datos revisados y registra como ENTRADA lo que llegó, con la cantidad que el jefe confirmó en la
+    unidad que se guarda. El movimiento lleva al cajero que lo recibió («Alta del producto (la registró Ana
+    López)») y su costo (el del catálogo o el de la factura);
+  - quita la marca y escribe `PRODUCTO_APROBADO`. Si otra ventana ya lo aprobó, lo dice.
+- **Desactivar** una propuesta es rechazarla: el aviso de Inicio no la cuenta.
+- **Mientras está por aprobar:**
+  - Caja no lo vende: el código dice «pendiente de aprobación del jefe», F2 no lo ofrece y `agregar` y `cobrar` lo
+    exigen;
+  - no admite entradas, ajustes ni importación desde Excel.
+- **Pantalla:**
+  - Productos marca «Por aprobar» y tiene el filtro «Solo por aprobar»;
+  - el cajero ve «Nuevo producto» y «Editar» según sus permisos;
+  - con un producto por aprobar elegido, el botón del jefe dice «Revisar y aprobar» y abre el formulario en ese modo:
+    quién lo propuso y cuándo, y «Lo que llegó con el alta», que pide confirmarse si cambia la unidad (la misma regla
+    que el precio);
+  - en el formulario del cajero, lo que no le toca queda en gris, con «Lo que está en gris lo cambia el jefe»; no ve
+    el costo; la marca de alcohol, una vez puesta, queda fija con «Solo el jefe puede quitar esta marca»;
+  - Inventario desactiva entrada y ajuste con un producto por aprobar elegido, y el atajo lo explica;
+  - Inicio del jefe dice «N productos por aprobar», con «Revisar productos» (abre Productos con el filtro puesto).
 
 ### G4 · Pulido, limpieza y lanzamiento
 - «Requiere resurtir» incluye los productos activos con existencia 0 o menos aunque no tengan mínimo.

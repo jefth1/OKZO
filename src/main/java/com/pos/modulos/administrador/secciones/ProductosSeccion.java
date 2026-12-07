@@ -3,6 +3,7 @@ package com.pos.modulos.administrador.secciones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Inventario.Categoria;
 import com.pos.core.model.Inventario.FiltroProductos;
+import com.pos.core.model.Permiso;
 import com.pos.core.model.Producto;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.administrador.PanelJefe;
@@ -32,6 +33,9 @@ import javafx.scene.layout.VBox;
 /**
  * Productos: buscar, filtrar, dar de alta (Ctrl+N), editar (Enter o doble clic) y desactivar o
  * reactivar. La existencia se ve aquí pero se cambia desde Inventario.
+ *
+ * <p>Un cajero da de alta y edita según sus permisos (G3c); sus altas quedan por aprobar y el jefe las revisa aquí
+ * («Revisar y aprobar»). Desactivar y exportar siguen siendo del jefe.
  */
 public class ProductosSeccion extends VistaSeccion {
 
@@ -39,6 +43,11 @@ public class ProductosSeccion extends VistaSeccion {
     private final ComboBox<Elegible> categoria = new ComboBox<>();
     private final CheckBox desactivados = new CheckBox("Ver desactivados");
     private final CheckBox soloBajo = new CheckBox("Solo por resurtir");
+    private final CheckBox soloPorAprobar = new CheckBox("Solo por aprobar");
+    /** Puede dar de alta (el jefe, o un cajero con «Alta y edición de productos»). */
+    private final boolean puedeDarDeAlta = puede(Permiso.ALTA_PRODUCTOS);
+    /** Puede abrir un producto para cambiarlo: sus datos o su precio. */
+    private final boolean puedeEditar = puede(Permiso.ALTA_PRODUCTOS) || puede(Permiso.PRECIOS_Y_COSTOS);
     private final TableView<Producto> tabla = Tablas.nueva("Aún no hay productos. Da de alta el primero con «Nuevo producto».");
     private final Button editar = new Button("Editar  Enter");
     private final Button estado = new Button("Desactivar");
@@ -66,6 +75,7 @@ public class ProductosSeccion extends VistaSeccion {
         });
         desactivados.setOnAction(e -> recargar());
         soloBajo.setOnAction(e -> recargar());
+        soloPorAprobar.setOnAction(e -> recargar());
 
         Button nuevo = new Button("Nuevo producto  Ctrl+N");
         nuevo.getStyleClass().add("primario");
@@ -76,7 +86,7 @@ public class ProductosSeccion extends VistaSeccion {
         HBox busqueda = new HBox(buscar, nuevo);
         busqueda.getStyleClass().add("fila");
         busqueda.setAlignment(Pos.CENTER_LEFT);
-        FlowPane filtros = new FlowPane(categoria, soloBajo, desactivados);
+        FlowPane filtros = new FlowPane(categoria, soloBajo, soloPorAprobar, desactivados);
         filtros.getStyleClass().add("opciones");
         filtros.setAlignment(Pos.CENTER_LEFT);
 
@@ -96,7 +106,7 @@ public class ProductosSeccion extends VistaSeccion {
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Mínimo",
                 p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 7));
         VBox.setVgrow(tabla, Priority.ALWAYS);
-        if (jefe) { // dar de alta, editar, desactivar y exportar siguen siendo del jefe
+        if (puedeEditar) { // desactivar y exportar siguen siendo del jefe
             tabla.setOnKeyPressed(e -> {
                 if (e.getCode() == KeyCode.ENTER) {
                     editar();
@@ -116,8 +126,11 @@ public class ProductosSeccion extends VistaSeccion {
                 n -> n == 1 ? "Se exportó 1 producto." : "Se exportaron " + n + " productos."));
         HBox acciones = new HBox(editar, estado, excel);
         acciones.getStyleClass().add("fila");
-        mostrarSi(nuevo, jefe);
-        mostrarSi(acciones, jefe);
+        mostrarSi(nuevo, puedeDarDeAlta);
+        mostrarSi(editar, puedeEditar);
+        mostrarSi(estado, jefe);
+        mostrarSi(excel, jefe);
+        mostrarSi(acciones, puedeEditar || jefe);
         if (!jefe) {
             Tablas.mensajeVacio(tabla, "Aún no hay productos.");
         }
@@ -159,7 +172,7 @@ public class ProductosSeccion extends VistaSeccion {
 
     @Override
     public boolean atajo(KeyEvent e) {
-        if (jefe && e.isShortcutDown() && e.getCode() == KeyCode.N) {
+        if (puedeDarDeAlta && e.isShortcutDown() && e.getCode() == KeyCode.N) {
             nuevo();
             return true;
         }
@@ -173,10 +186,19 @@ public class ProductosSeccion extends VistaSeccion {
             FiltroProductos filtro = new FiltroProductos(buscar.getText(),
                     categoria.getValue() == null ? null : categoria.getValue().id(),
                     desactivados.isSelected(), soloBajo.isSelected());
-            tabla.getItems().setAll(Contenedor.productos().listar(filtro));
+            List<Producto> lista = Contenedor.productos().listar(filtro);
+            tabla.getItems().setAll(soloPorAprobar.isSelected()
+                    ? lista.stream().filter(Producto::porAprobar).toList() : lista);
             boolean filtrando = !buscar.getText().isBlank() || filtro.categoriaId() != null || filtro.soloStockBajo();
+            if (soloPorAprobar.isSelected() && !filtrando) {
+                Tablas.mensajeVacio(tabla, "No hay productos por aprobar.");
+                seleccionar(elegido);
+                return;
+            }
             Tablas.mensajeVacio(tabla, filtrando
                     ? "Ningún producto coincide. Prueba con otra búsqueda o quita los filtros."
+                    : !jefe && puedeDarDeAlta
+                            ? "Aún no hay productos. Da de alta uno con «Nuevo producto»: el jefe lo aprueba."
                     : !jefe
                             ? (desactivados.isSelected() ? "Aún no hay productos." : "No hay productos activos.")
                             : desactivados.isSelected()
@@ -211,8 +233,22 @@ public class ProductosSeccion extends VistaSeccion {
         }
     }
 
+    /** Desde el aviso de Inicio: solo lo que espera la aprobación del jefe. */
+    public void mostrarPorAprobar() {
+        buscar.clear();
+        soloBajo.setSelected(false);
+        soloPorAprobar.setSelected(true);
+    }
+
+    /** Qué puede cambiar quien tiene la sesión en el formulario del producto. */
+    private ProductoDialogo.Alcance alcance() {
+        return jefe ? ProductoDialogo.Alcance.JEFE : new ProductoDialogo.Alcance(false, puede(Permiso.ALTA_PRODUCTOS),
+                puede(Permiso.PRECIOS_Y_COSTOS), veCostos(), puede(Permiso.REGISTRAR_ENTRADAS));
+    }
+
     private void actualizarBotones() {
         Producto p = seleccionado();
+        editar.setText(jefe && p != null && p.porAprobar() ? "Revisar y aprobar  Enter" : "Editar  Enter");
         editar.setDisable(p == null);
         estado.setDisable(p == null);
         estado.setText(p != null && !p.activo() ? "Reactivar" : "Desactivar");
@@ -220,10 +256,12 @@ public class ProductosSeccion extends VistaSeccion {
 
     private void nuevo() {
         intentar(() -> panel.mostrar(new ProductoDialogo(null, Contenedor.categorias().listar(false),
-                Contenedor.productos().proveedores(), false), p -> {
+                Contenedor.productos().proveedores(), false, alcance(), null), p -> {
             boolean alDia = recargar();
             seleccionar(p.id());
-            confirmar(alDia, "Se dio de alta «" + p.nombre() + "».");
+            confirmar(alDia, p.porAprobar()
+                    ? "Se dio de alta «" + p.nombre() + "». Queda por aprobar: Caja lo venderá cuando el jefe lo revise."
+                    : "Se dio de alta «" + p.nombre() + "».");
         }));
     }
 
@@ -233,12 +271,19 @@ public class ProductosSeccion extends VistaSeccion {
             error("Elige un producto de la lista.");
             return;
         }
-        intentar(() -> panel.mostrar(new ProductoDialogo(p, Contenedor.categorias().listar(false),
-                Contenedor.productos().proveedores(), Contenedor.productos().unidadFija(p.id())), editado -> {
-            boolean alDia = recargar();
-            seleccionar(editado.id());
-            confirmar(alDia, "Se guardaron los cambios de «" + editado.nombre() + "».");
-        }));
+        intentar(() -> {
+            // El jefe revisa y aprueba lo que propuso un cajero; si ya no está por aprobar, se edita normal
+            var pendiente = jefe && p.porAprobar() ? Contenedor.productos().altaPendiente(p.id()).orElse(null) : null;
+            panel.mostrar(new ProductoDialogo(p, Contenedor.categorias().listar(false),
+                    Contenedor.productos().proveedores(), Contenedor.productos().unidadFija(p.id()), alcance(),
+                    pendiente), editado -> {
+                boolean alDia = recargar();
+                seleccionar(editado.id());
+                confirmar(alDia, pendiente != null
+                        ? "Se aprobó «" + editado.nombre() + "»: Caja ya lo puede vender."
+                        : "Se guardaron los cambios de «" + editado.nombre() + "».");
+            });
+        });
     }
 
     private void cambiarEstado() {

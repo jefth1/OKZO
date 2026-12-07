@@ -20,7 +20,7 @@ import java.util.Optional;
 public class ProductoDAOSQLite implements ProductoDAO {
 
     private static final String COLUMNAS = "id, codigo_barras, nombre, categoria_id, proveedor_id, unidad, "
-            + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo";
+            + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, por_aprobar";
 
     /**
      * Hay que resurtir: existencia negativa, o en su mínimo o por debajo. Misma regla que
@@ -116,8 +116,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
         }
         return bd.usar(c -> {
             String sql = "INSERT INTO productos (codigo_barras, nombre, categoria_id, proveedor_id, unidad, "
-                    + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, nombre_busqueda) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, nombre_busqueda, "
+                    + "por_aprobar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, p.codigoBarras());
                 ps.setString(2, p.nombre());
@@ -131,6 +131,7 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 ps.setInt(10, p.esAlcohol() ? 1 : 0);
                 ps.setInt(11, p.activo() ? 1 : 0);
                 ps.setString(12, Textos.normalizar(p.nombre()));
+                ps.setInt(13, p.porAprobar() ? 1 : 0);
                 ps.executeUpdate();
                 try (ResultSet llaves = ps.getGeneratedKeys()) {
                     llaves.next();
@@ -391,6 +392,73 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 rs.getLong("existencia"),
                 rs.getLong("stock_minimo"),
                 rs.getInt("es_alcohol") == 1,
-                rs.getInt("activo") == 1);
+                rs.getInt("activo") == 1,
+                rs.getInt("por_aprobar") == 1);
+    }
+
+    @Override
+    public void guardarAltaPendiente(com.pos.core.model.Inventario.AltaPendiente alta) {
+        bd.usar(c -> {
+            try (PreparedStatement marca = c.prepareStatement("UPDATE productos SET por_aprobar = 1 WHERE id = ?");
+                 PreparedStatement ps = c.prepareStatement("INSERT INTO altas_pendientes (producto_id, usuario_id, "
+                         + "fecha, unidad, cantidad, costo_unitario_centavos, proveedor_id) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
+                marca.setLong(1, alta.productoId());
+                marca.executeUpdate();
+                ps.setLong(1, alta.productoId());
+                ps.setLong(2, alta.usuarioId());
+                ps.setString(3, alta.fecha());
+                ps.setString(4, alta.unidad().name());
+                ps.setLong(5, alta.cantidad());
+                ponerLargoONulo(ps, 6, alta.costoUnitarioCentavos());
+                ponerLargoONulo(ps, 7, alta.proveedorId());
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public Optional<com.pos.core.model.Inventario.AltaPendiente> altaPendiente(long productoId) {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT a.producto_id, a.usuario_id, u.nombre, a.fecha, "
+                    + "a.unidad, a.cantidad, a.costo_unitario_centavos, a.proveedor_id FROM altas_pendientes a "
+                    + "JOIN usuarios u ON u.id = a.usuario_id JOIN productos p ON p.id = a.producto_id "
+                    + "WHERE a.producto_id = ? AND p.por_aprobar = 1")) {
+                ps.setLong(1, productoId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        return Optional.empty();
+                    }
+                    return Optional.of(new com.pos.core.model.Inventario.AltaPendiente(rs.getLong(1), rs.getInt(2),
+                            rs.getString(3), rs.getString(4), Unidad.valueOf(rs.getString(5)), rs.getLong(6),
+                            largoONulo(rs, "costo_unitario_centavos"), largoONulo(rs, "proveedor_id")));
+                }
+            }
+        });
+    }
+
+    @Override
+    public void aprobar(long productoId) {
+        bd.usar(c -> {
+            try (PreparedStatement borrar = c.prepareStatement("DELETE FROM altas_pendientes WHERE producto_id = ?");
+                 PreparedStatement marca = c.prepareStatement("UPDATE productos SET por_aprobar = 0 WHERE id = ?")) {
+                borrar.setLong(1, productoId);
+                borrar.executeUpdate();
+                marca.setLong(1, productoId);
+                marca.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public int contarPorAprobar() {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT COUNT(*) FROM productos WHERE por_aprobar = 1 AND activo = 1");
+                 ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        });
     }
 }

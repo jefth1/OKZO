@@ -1507,6 +1507,128 @@ class VistasTest {
         }
     }
 
+    /** G3c: el cajero da de alta un producto (queda por aprobar) y edita lo suyo; el jefe lo revisa y lo aprueba. */
+    @Test
+    void elCajeroDaDeAltaYElJefeAprueba() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        long cerveza = productoJefe("9790", "Cerveza oscura 355 ml", null, com.pos.core.model.Unidad.PIEZA, 2600, 1700,
+                0, 0, true);
+        var permisosAna = java.util.EnumSet.of(com.pos.core.model.Permiso.VER_INVENTARIO,
+                com.pos.core.model.Permiso.REGISTRAR_ENTRADAS, com.pos.core.model.Permiso.PROVEEDORES,
+                com.pos.core.model.Permiso.ALTA_PRODUCTOS);
+        Contenedor.usuarios().cambiarPermisos(ana.id(),
+                Contenedor.usuarios().permisosDeCajeros().getOrDefault(ana.id(), java.util.Set.of()), permisosAna);
+        Sesion.cerrar();
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        java.util.concurrent.atomic.AtomicReference<String> visto = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.function.BiPredicate<Parent, String> seVe = (zona, texto) -> zona.lookupAll(".label").stream()
+                .map(n -> (Label) n).anyMatch(l -> l.getText() != null && l.getText().contains(texto) && l.isVisible());
+        // Llena el alta de Ana: código, nombre, precio y lo que llegó (sin costo: no lo ve)
+        java.util.function.Function<Parent, Parent> altaDeAna = raiz -> {
+            boton(raiz, "Nuevo producto").fire();
+            raiz.applyCss();
+            raiz.layout();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            Parent dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+            campoConAyuda(dialogo, "Escanéalo").setText("7620");
+            campoConAyuda(dialogo, "Por ejemplo: Leche").setText("Papas fritas 45 g");
+            campoConAyuda(dialogo, "Por ejemplo 29.50").setText("17");
+            Label llego = dialogo.lookupAll(".label").stream().map(n -> (Label) n)
+                    .filter(l -> "Lo que llegó".equals(l.getText())).findFirst().orElseThrow();
+            ((TextField) llego.getLabelFor()).setText("24");
+            return dialogo;
+        };
+        try {
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "19a-cajero-nuevo-producto", raiz -> {
+                Parent dialogo = altaDeAna.apply(raiz);
+                boolean sinCosto = dialogo.lookupAll(".text-field").stream().map(n -> (TextField) n)
+                        .noneMatch(t -> t.getPromptText() != null && t.getPromptText().startsWith("A cuánto"));
+                sinRecortes(dialogo);
+                visto.set(sinCosto + "|" + seVe.test(dialogo, "El jefe revisará el precio, la unidad y si es bebida "
+                        + "alcohólica antes de que Caja lo venda.") + "|"
+                        + seVe.test(dialogo, "Queda pendiente: entra al inventario cuando el jefe apruebe el producto."));
+            });
+            assertEquals("true|true|true", visto.get(), "Sin costo, con el aviso y lo que llegó queda pendiente");
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "19b-cajero-alta-por-aprobar", raiz -> {
+                Parent dialogo = altaDeAna.apply(raiz);
+                boton(dialogo, "Guardar").fire();
+                raiz.applyCss();
+                raiz.layout();
+                visto.set(seVe.test(raiz, "Se dio de alta «Papas fritas 45 g». Queda por aprobar: Caja lo venderá "
+                        + "cuando el jefe lo revise.") + "|" + seVe.test(raiz, "Por aprobar"));
+            });
+            assertEquals("true|true", visto.get());
+            // Editar un producto aprobado: sin «Cambiar precios y costos», el precio y la unidad en gris; el alcohol
+            // se puede marcar, no quitar
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "19c-cajero-edita", raiz -> {
+                Parent dialogo = editarEnPantalla(raiz, cerveza);
+                javafx.scene.control.CheckBox alcohol = (javafx.scene.control.CheckBox) dialogo.lookup(".check-box");
+                sinRecortes(dialogo);
+                visto.set(campoConAyuda(dialogo, "Por ejemplo 29.50").isDisabled() + "|"
+                        + campoConAyuda(dialogo, "Por ejemplo: Leche").isDisabled() + "|" + alcohol.isDisabled() + "|"
+                        + seVe.test(dialogo, "Solo el jefe puede quitar esta marca.") + "|"
+                        + seVe.test(dialogo, "Lo que está en gris lo cambia el jefe."));
+            });
+            assertEquals("true|false|true|true|true", visto.get());
+            // El jefe: aviso en Inicio, la lista de lo que está por aprobar y la revisión
+            Sesion.cerrar();
+            Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "19d-inicio-por-aprobar", raiz -> {
+                Label titulo = raiz.lookupAll(".label").stream().map(n -> (Label) n)
+                        .filter(l -> "1 producto por aprobar".equals(l.getText())).findFirst().orElseThrow();
+                sinRecortes(titulo.getParent());
+                visto.set(String.valueOf(titulo.isVisible() && titulo.getParent().isVisible()));
+            });
+            assertEquals("true", visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "19e-jefe-revisa-y-aprueba", raiz -> {
+                boton(raiz, "Revisar productos").fire();
+                raiz.applyCss();
+                raiz.layout();
+                @SuppressWarnings("unchecked")
+                javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                        (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+                String lista = tabla.getItems().stream().map(com.pos.core.model.Producto::nombre).toList().toString();
+                tabla.getSelectionModel().select(0);
+                Button revisar = boton(raiz, "Revisar y aprobar");
+                revisar.fire();
+                raiz.applyCss();
+                raiz.layout();
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                Parent dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                Label llego = dialogo.lookupAll(".label").stream().map(n -> (Label) n)
+                        .filter(l -> "Lo que llegó con el alta".equals(l.getText())).findFirst().orElseThrow();
+                sinRecortes(dialogo);
+                visto.set(lista + "|" + ((TextField) llego.getLabelFor()).getText() + "|"
+                        + seVe.test(dialogo, "Lo dio de alta Ana López el ") + "|" + boton(dialogo, "Aprobar").getText());
+            });
+            assertEquals("[Papas fritas 45 g]|24|true|Aprobar  Enter", visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "19f-jefe-aprobo", raiz -> {
+                boton(raiz, "Revisar productos").fire();
+                raiz.applyCss();
+                raiz.layout();
+                ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getSelectionModel().select(0);
+                boton(raiz, "Revisar y aprobar").fire();
+                raiz.applyCss();
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                Parent dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                boton(dialogo, "Aprobar").fire();
+                raiz.applyCss();
+                raiz.layout();
+                visto.set(String.valueOf(seVe.test(raiz, "Se aprobó «Papas fritas 45 g»: Caja ya lo puede vender.")));
+            });
+            assertEquals("true", visto.get());
+            assertEquals(0, Contenedor.productos().porAprobar());
+            assertEquals("Papas fritas 45 g", Contenedor.catalogo().porCodigo("7620").nombre(), "Caja ya lo vende");
+        } finally {
+            Sesion.cerrar();
+            Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+            Contenedor.usuarios().cambiarPermisos(ana.id(),
+                    Contenedor.usuarios().permisosDeCajeros().getOrDefault(ana.id(), java.util.Set.of()),
+                    com.pos.core.model.Permiso.porOmision());
+            Sesion.cerrar();
+        }
+    }
+
     /** Panel del jefe, sección D: usuarios, proveedores, clientes y configuración. */
     @Test
     void jefeUsuariosDirectorioYConfiguracion() throws Exception {

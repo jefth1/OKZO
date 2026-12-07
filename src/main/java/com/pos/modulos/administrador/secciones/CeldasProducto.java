@@ -9,13 +9,13 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.layout.HBox;
 
-/** Columnas de producto con sus marcas: "Alcohol" (acento), "Desactivado" y "Bajo" (aviso). */
+/** Columnas de producto con sus marcas: "Alcohol" (acento), "Por aprobar" y "Bajo" (aviso) y "Desactivado". */
 final class CeldasProducto {
 
     private CeldasProducto() {
     }
 
-    /** Nombre con las marcas "Alcohol" y "Desactivado". */
+    /** Nombre con las marcas "Alcohol", "Por aprobar" y "Desactivado". */
     static TableColumn<Producto, Producto> nombre() {
         TableColumn<Producto, Producto> c = new TableColumn<>("Producto");
         c.setCellValueFactory(d -> new SimpleObjectProperty<>(d.getValue()));
@@ -34,6 +34,9 @@ final class CeldasProducto {
                 caja.setAlignment(Pos.CENTER_LEFT);
                 if (p.esAlcohol()) {
                     caja.getChildren().add(marca("Alcohol", "etiqueta-alcohol"));
+                }
+                if (p.porAprobar()) {
+                    caja.getChildren().add(marca("Por aprobar", "etiqueta-stock-bajo"));
                 }
                 if (!p.activo()) {
                     caja.getChildren().add(marca("Desactivado", "etiqueta-inactivo"));

@@ -116,10 +116,16 @@ public class PanelAdministradorController implements PanelJefe {
 
     @Override
     public void irA(Seccion seccion) {
+        irA(seccion, v -> { });
+    }
+
+    @Override
+    public void irA(Seccion seccion, Consumer<VistaSeccion> preparar) {
         if (!permitidas.contains(seccion)) {
             return; // una sección del jefe (p. ej. «Configuración» desde un aviso) no se abre en el panel del cajero
         }
         VistaSeccion vista = vistas.computeIfAbsent(seccion, this::crear);
+        preparar.accept(vista);
         actual = vista;
         // Desplazable: con letra grande en un monitor chico la sección se desplaza en vez de aplastar sus
         // listas (fitToHeight deja que las tablas crezcan cuando sí hay espacio)

@@ -7,6 +7,8 @@ import com.pos.core.dao.ProductoDAO.TipoMovimiento;
 import com.pos.core.dao.ProveedorDAO;
 import com.pos.core.db.ConexionBD;
 import com.pos.core.model.Evento;
+import com.pos.core.model.Permiso;
+import com.pos.core.model.Inventario.AltaPendiente;
 import com.pos.core.model.Inventario.Categoria;
 import com.pos.core.model.Inventario.DatosProducto;
 import com.pos.core.model.Inventario.FiltroProductos;
@@ -20,10 +22,16 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * Catálogo de productos que administra el jefe: alta, edición, activar y desactivar.
+ * Catálogo de productos: alta, edición, activar y desactivar.
+ *
+ * <p>El jefe lo puede todo. Un cajero, lo que el jefe le permite (G3c): con «Alta y edición de productos» propone
+ * productos nuevos, que quedan por aprobar (Caja no los vende hasta que el jefe los apruebe), y cambia nombre, código,
+ * categoría, proveedor y mínimo; con «Cambiar precios y costos», precio, costo y unidad. El servicio valida cada campo
+ * con el permiso, aunque la pantalla lo oculte. Puede marcar un producto como alcohol, nunca quitar la marca.
  *
  * <p>La existencia nunca se edita aquí: la inicial entra como movimiento ENTRADA y después solo
  * cambia con entradas, ajustes, ventas y devoluciones ({@link InventarioService}). Los cambios de
@@ -63,7 +71,7 @@ public class ProductoService {
     /** Productos para el jefe o para un cajero con «Ver productos e inventario» (sin costos si no le tocan). */
     public List<Producto> listar(FiltroProductos filtro) {
         return bd.enLectura(c -> {
-            Usuario u = permisos.exigir(com.pos.core.model.Permiso.VER_INVENTARIO);
+            Usuario u = permisos.exigir(Permiso.VER_INVENTARIO);
             List<Producto> lista = productos.listar(filtro == null ? FiltroProductos.TODOS : filtro);
             return permisos.veCostos(u) ? lista : lista.stream().map(Permisos::sinCosto).toList();
         });
@@ -72,46 +80,113 @@ public class ProductoService {
     /** El producto tal como está guardado ahora (p. ej. para refrescar un diálogo). */
     public Producto buscar(long id) {
         return bd.enLectura(c -> {
-            Usuario u = permisos.exigir(com.pos.core.model.Permiso.VER_INVENTARIO);
+            Usuario u = permisos.exigir(Permiso.VER_INVENTARIO);
             return permisos.paraVer(exigir(id), u);
         });
     }
 
-    /** Proveedores activos para elegir en el producto (su directorio llega en la sección D). */
+    /** Proveedores activos para elegir en el producto (el jefe o quien puede dar de alta o editar productos). */
     public List<Proveedor> proveedores() {
-        permisos.exigirJefe();
-        return proveedores.listar(false);
+        return bd.enLectura(c -> {
+            permisos.exigirAlguno(Permiso.ALTA_PRODUCTOS, Permiso.PRECIOS_Y_COSTOS);
+            return proveedores.listar(false);
+        });
     }
 
     /** ¿Ya no se le puede cambiar la unidad? (Tiene movimientos o está en una venta pausada o reanudada.) */
     public boolean unidadFija(long id) {
-        permisos.exigirJefe();
-        return productos.tieneMovimientos(id) || productos.enVentasAbiertas(id);
+        return bd.enLectura(c -> {
+            permisos.exigirAlguno(Permiso.ALTA_PRODUCTOS, Permiso.PRECIOS_Y_COSTOS);
+            return productos.tieneMovimientos(id) || productos.enVentasAbiertas(id);
+        });
+    }
+
+    /** Lo que propuso el cajero en un producto por aprobar (para que el jefe lo revise), si sigue por aprobar. */
+    public Optional<AltaPendiente> altaPendiente(long id) {
+        return bd.enLectura(c -> {
+            permisos.exigirJefe();
+            return productos.altaPendiente(id);
+        });
+    }
+
+    /** Cuántos productos activos esperan la aprobación del jefe (para Inicio). */
+    public int porAprobar() {
+        return bd.enLectura(c -> {
+            permisos.exigirJefe();
+            return productos.contarPorAprobar();
+        });
     }
 
     /**
-     * Da de alta un producto activo.
+     * Da de alta un producto activo. Si lo da de alta un cajero (con «Alta y edición de productos»), queda por
+     * aprobar: lo que llegó queda pendiente, sin movimiento, hasta que el jefe lo apruebe ({@link #aprobar}).
      *
-     * @param existenciaInicial en milésimas (0 si aún no hay mercancía); entra como movimiento ENTRADA
+     * @param existenciaInicial en milésimas (0 si aún no hay mercancía). Del jefe, entra como movimiento ENTRADA; de
+     *                          un cajero, exige «Registrar entradas» y queda pendiente
      */
     public Producto crear(DatosProducto datos, long existenciaInicial) {
         DatosProducto d = normalizar(datos);
         validarCantidad(existenciaInicial, d.unidad(), "La existencia inicial", true);
         return bd.enTransaccion(c -> {
-            Usuario jefe = permisos.exigirJefe();
+            Usuario u = permisos.exigir(Permiso.ALTA_PRODUCTOS);
+            if (d.costoCentavos() != 0 && !permisos.veCostos(u)) {
+                permisos.exigir(Permiso.PRECIOS_Y_COSTOS); // el costo del catálogo es de quien cambia costos
+            }
+            if (existenciaInicial > 0 && !u.esJefe()) {
+                permisos.exigir(Permiso.REGISTRAR_ENTRADAS);
+            }
             validarReferencias(d, null);
+            String fecha = Fechas.marca(reloj);
             long id = productos.insertar(new Producto(0, d.codigoBarras(), d.nombre(), d.categoriaId(),
                     d.proveedorId(), d.unidad(), d.precioCentavos(), d.costoCentavos(), 0, d.stockMinimo(),
                     d.esAlcohol(), true));
-            if (existenciaInicial > 0) {
-                // Costo 0 = no se sabe (mismo criterio que las entradas)
-                productos.moverExistencia(id, existenciaInicial, TipoMovimiento.ENTRADA, "Alta del producto",
-                        jefe.id(), Fechas.marca(reloj), d.costoCentavos() > 0 ? d.costoCentavos() : null,
-                        d.proveedorId());
+            Long costo = d.costoCentavos() > 0 ? d.costoCentavos() : null; // 0 = no se sabe (igual que las entradas)
+            String detalle = d.nombre() + " a " + Dinero.formato(d.precioCentavos()) + " por " + d.unidad().abreviatura();
+            if (u.esJefe()) {
+                if (existenciaInicial > 0) {
+                    productos.moverExistencia(id, existenciaInicial, TipoMovimiento.ENTRADA, "Alta del producto",
+                            u.id(), fecha, costo, d.proveedorId());
+                }
+            } else {
+                productos.guardarAltaPendiente(new AltaPendiente(id, u.id(), u.nombre(), fecha, d.unidad(),
+                        existenciaInicial, costo, d.proveedorId()));
+                detalle += ", por aprobar" + (existenciaInicial > 0
+                        ? "; llegaron " + conUnidad(d.unidad(), existenciaInicial) : "");
             }
-            bitacora.registrar(jefe.id(), Evento.ALTA_PRODUCTO,
-                    d.nombre() + " a " + Dinero.formato(d.precioCentavos()) + " por " + d.unidad().abreviatura());
-            return productos.buscarPorId(id).orElseThrow();
+            bitacora.registrar(u.id(), Evento.ALTA_PRODUCTO, detalle);
+            return permisos.paraVer(productos.buscarPorId(id).orElseThrow(), u);
+        });
+    }
+
+    /**
+     * El jefe revisa un producto que propuso un cajero y lo aprueba: guarda los datos revisados, registra como ENTRADA
+     * lo que llegó con el alta y Caja ya lo puede vender. Todo o nada.
+     *
+     * @param original lo que el jefe vio al abrir la revisión; si otra ventana lo cambió, no se aprueba
+     * @param cantidad lo que llegó, en milésimas de la unidad que se guarda (el jefe la revisa si cambió la unidad);
+     *                 0 si no llegó nada
+     */
+    public Producto aprobar(long id, DatosProducto original, DatosProducto datos, long cantidad) {
+        DatosProducto d = normalizar(datos);
+        Objects.requireNonNull(original, "original");
+        validarCantidad(cantidad, d.unidad(), "La cantidad que llegó", true);
+        return bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            Producto actual = exigir(id);
+            AltaPendiente alta = productos.altaPendiente(id).orElseThrow(() -> new ValidacionException(
+                    "«" + actual.nombre() + "» ya no está por aprobar: alguien más lo revisó. Vuelve a abrir la lista."));
+            Producto guardado = guardarCambios(jefe, actual, original, d);
+            if (cantidad > 0) {
+                // Long.valueOf: con un long y un Long, el operador ?: desempacaría el null del costo pendiente
+                Long costo = d.costoCentavos() > 0 ? Long.valueOf(d.costoCentavos()) : alta.costoUnitarioCentavos();
+                productos.moverExistencia(id, cantidad, TipoMovimiento.ENTRADA, "Alta del producto (la registró "
+                        + alta.propuestoPor() + ")", alta.usuarioId(), Fechas.marca(reloj), costo, d.proveedorId());
+            }
+            productos.aprobar(id);
+            bitacora.registrar(jefe.id(), Evento.PRODUCTO_APROBADO, guardado.nombre() + " a "
+                    + Dinero.formato(d.precioCentavos()) + " por " + d.unidad().abreviatura() + " (lo dio de alta "
+                    + alta.propuestoPor() + (cantidad > 0 ? "; entraron " + conUnidad(d.unidad(), cantidad) : "") + ")");
+            return exigir(id);
         });
     }
 
@@ -128,32 +203,89 @@ public class ProductoService {
         DatosProducto d = normalizar(datos);
         Objects.requireNonNull(original, "original");
         return bd.enTransaccion(c -> {
-            Usuario jefe = permisos.exigirJefe();
-            Producto actual = exigir(id);
-            DatosProducto vigente = DatosProducto.de(actual);
-            List<String> cambios = diferencias(original, vigente);
-            if (!cambios.isEmpty()) {
-                // Lleva la MISMA versión que se comparó: el formulario se pone al día con ella
-                throw new ProductoDesactualizadoException(actual.nombre(), cambios, vigente);
-            }
-            if (actual.unidad() != d.unidad() && (productos.tieneMovimientos(id) || productos.enVentasAbiertas(id))) {
-                // Las cantidades guardadas (ventas, entradas, tickets en pausa) se leerían en otra unidad
-                throw new ValidacionException("«" + actual.nombre() + "» ya tiene movimientos o está en una venta en "
-                        + "pausa: no se puede cambiar de " + nombreUnidad(actual.unidad()) + " a "
-                        + nombreUnidad(d.unidad()) + ". Desactívalo y da de alta uno nuevo con otro código.");
-            }
-            validarReferencias(d, actual);
-            productos.actualizar(id, d);
-            if (actual.precioCentavos() != d.precioCentavos()) {
-                bitacora.registrar(jefe.id(), Evento.CAMBIO_PRECIO, d.nombre() + ": "
-                        + Dinero.formato(actual.precioCentavos()) + " → " + Dinero.formato(d.precioCentavos()));
-            }
-            if (actual.costoCentavos() != d.costoCentavos()) {
-                bitacora.registrar(jefe.id(), Evento.CAMBIO_COSTO, d.nombre() + ": "
-                        + Dinero.formato(actual.costoCentavos()) + " → " + Dinero.formato(d.costoCentavos()));
-            }
-            return exigir(id);
+            Usuario u = permisos.exigirAlguno(Permiso.ALTA_PRODUCTOS, Permiso.PRECIOS_Y_COSTOS);
+            Producto guardado = guardarCambios(u, exigir(id), original, d);
+            return permisos.paraVer(guardado, u);
         });
+    }
+
+    /**
+     * Valida y guarda la edición dentro de la transacción de quien llama. Un cajero solo cambia los campos que le
+     * permite el jefe, y sin «Cambiar precios y costos» no ve el costo: se compara y se conserva el guardado.
+     */
+    private Producto guardarCambios(Usuario u, Producto actual, DatosProducto original, DatosProducto capturado) {
+        long id = actual.id();
+        boolean veCostos = permisos.veCostos(u);
+        // Sin costos, el formulario trae 0: se compara contra lo que puede ver y se guarda el costo que ya tenía
+        DatosProducto vigente = DatosProducto.de(veCostos ? actual : Permisos.sinCosto(actual));
+        DatosProducto d = veCostos ? capturado : conCosto(capturado, actual.costoCentavos());
+        List<String> cambios = diferencias(original, vigente);
+        if (!cambios.isEmpty()) {
+            // Lleva la MISMA versión que se comparó: el formulario se pone al día con ella
+            throw new ProductoDesactualizadoException(actual.nombre(), cambios, vigente);
+        }
+        if (!u.esJefe()) {
+            exigirPermisosDeCampos(u, actual, d);
+        }
+        if (actual.unidad() != d.unidad() && (productos.tieneMovimientos(id) || productos.enVentasAbiertas(id))) {
+            // Las cantidades guardadas (ventas, entradas, tickets en pausa) se leerían en otra unidad
+            throw new ValidacionException("«" + actual.nombre() + "» ya tiene movimientos o está en una venta en "
+                    + "pausa: no se puede cambiar de " + nombreUnidad(actual.unidad()) + " a "
+                    + nombreUnidad(d.unidad()) + ". Desactívalo y da de alta uno nuevo con otro código.");
+        }
+        validarReferencias(d, actual);
+        productos.actualizar(id, d);
+        if (actual.precioCentavos() != d.precioCentavos()) {
+            bitacora.registrar(u.id(), Evento.CAMBIO_PRECIO, d.nombre() + ": "
+                    + Dinero.formato(actual.precioCentavos()) + " → " + Dinero.formato(d.precioCentavos()));
+        }
+        if (actual.costoCentavos() != d.costoCentavos()) {
+            bitacora.registrar(u.id(), Evento.CAMBIO_COSTO, d.nombre() + ": "
+                    + Dinero.formato(actual.costoCentavos()) + " → " + Dinero.formato(d.costoCentavos()));
+        }
+        if (!u.esJefe()) {
+            // Lo delegado queda en la bitácora con el cajero (el precio y el costo ya van arriba)
+            List<String> otros = diferencias(DatosProducto.de(actual), conPrecioYCosto(d, actual));
+            if (!otros.isEmpty()) {
+                bitacora.registrar(u.id(), Evento.PRODUCTO_EDITADO, actual.nombre() + ": " + String.join(", ", otros));
+            }
+        }
+        return exigir(id);
+    }
+
+    /**
+     * Cada campo que cambia, con su permiso. Datos (nombre, código, categoría, proveedor, mínimo): «Alta y edición de
+     * productos». Precio y unidad: «Cambiar precios y costos», salvo en un producto por aprobar (es una propuesta que
+     * el jefe revisa). Costo: siempre «Cambiar precios y costos». Alcohol: se puede marcar, no quitar.
+     */
+    private void exigirPermisosDeCampos(Usuario u, Producto actual, DatosProducto d) {
+        if (!Objects.equals(actual.codigoBarras(), d.codigoBarras()) || !Objects.equals(actual.nombre(), d.nombre())
+                || !Objects.equals(actual.categoriaId(), d.categoriaId())
+                || !Objects.equals(actual.proveedorId(), d.proveedorId()) || actual.stockMinimo() != d.stockMinimo()) {
+            permisos.exigir(Permiso.ALTA_PRODUCTOS);
+        }
+        if (actual.precioCentavos() != d.precioCentavos() || actual.unidad() != d.unidad()) {
+            if (!(actual.porAprobar() && permisos.puede(u, Permiso.ALTA_PRODUCTOS))) {
+                permisos.exigir(Permiso.PRECIOS_Y_COSTOS);
+            }
+        }
+        if (actual.costoCentavos() != d.costoCentavos()) {
+            permisos.exigir(Permiso.PRECIOS_Y_COSTOS);
+        }
+        if (actual.esAlcohol() && !d.esAlcohol()) {
+            throw new ValidacionException("Solo el jefe puede quitar la marca de bebida alcohólica.");
+        }
+    }
+
+    private static DatosProducto conCosto(DatosProducto d, long costo) {
+        return new DatosProducto(d.codigoBarras(), d.nombre(), d.categoriaId(), d.proveedorId(), d.unidad(),
+                d.precioCentavos(), costo, d.stockMinimo(), d.esAlcohol());
+    }
+
+    /** Los datos de {@code d} con el precio y el costo de {@code p} (para listar los demás cambios). */
+    private static DatosProducto conPrecioYCosto(DatosProducto d, Producto p) {
+        return new DatosProducto(d.codigoBarras(), d.nombre(), d.categoriaId(), d.proveedorId(), d.unidad(),
+                p.precioCentavos(), p.costoCentavos(), d.stockMinimo(), d.esAlcohol());
     }
 
     /** Desactivado ya no aparece en Caja (ni por código ni en la búsqueda); su historial se conserva. */
@@ -306,6 +438,11 @@ public class ProductoService {
         if (unidad == Unidad.PIEZA && milesimas % Unidad.MIL != 0) {
             throw new ValidacionException(que + " va en piezas completas.");
         }
+    }
+
+    /** "12 pza" o "4.500 kg" (para la bitácora: sin la unidad, "12" no dice de qué). */
+    private static String conUnidad(Unidad unidad, long milesimas) {
+        return unidad.formato(milesimas) + (unidad == Unidad.PIEZA ? " " + unidad.abreviatura() : "");
     }
 
     static String nombreUnidad(Unidad unidad) {

@@ -186,6 +186,23 @@ public class Permisos {
         }
     }
 
+    /** ¿{@code u} puede hacer eso? El jefe siempre; un cajero, si el jefe se lo permitió. */
+    public boolean puede(Usuario u, Permiso permiso) {
+        return u.esJefe() || concedidosA(u).contains(permiso);
+    }
+
+    /**
+     * Como {@link #exigir(Permiso)}, con cualquiera de varios permisos (p. ej. editar un producto: sus datos o su
+     * precio). Si no tiene ninguno, el aviso nombra el primero.
+     */
+    public Usuario exigirAlguno(Permiso primero, Permiso... otros) {
+        Usuario u = exigirUsuario();
+        if (puede(u, primero) || java.util.Arrays.stream(otros).anyMatch(p -> puede(u, p))) {
+            return u;
+        }
+        throw new ValidacionException("No tienes permiso para " + primero.accion() + ". Pídeselo al jefe.");
+    }
+
     /** El jefe y quien puede cambiar precios y costos ven los costos; los demás cajeros, no. */
     public boolean veCostos(Usuario u) {
         return u.esJefe() || concedidosA(u).contains(Permiso.PRECIOS_Y_COSTOS);
@@ -199,7 +216,8 @@ public class Permisos {
     /** Copia del producto con el costo en 0 (lo que ve un cajero sin «Cambiar precios y costos»). */
     public static com.pos.core.model.Producto sinCosto(com.pos.core.model.Producto p) {
         return new com.pos.core.model.Producto(p.id(), p.codigoBarras(), p.nombre(), p.categoriaId(), p.proveedorId(),
-                p.unidad(), p.precioCentavos(), 0, p.existencia(), p.stockMinimo(), p.esAlcohol(), p.activo());
+                p.unidad(), p.precioCentavos(), 0, p.existencia(), p.stockMinimo(), p.esAlcohol(), p.activo(),
+                p.porAprobar());
     }
 
     private java.util.Set<Permiso> concedidosA(Usuario u) {

@@ -264,14 +264,28 @@ public class InventarioSeccion extends VistaSeccion {
     }
 
     private void actualizarBotones() {
-        entrada.setDisable(seleccionado() == null);
-        ajuste.setDisable(seleccionado() == null);
+        // Uno por aprobar no recibe entradas ni ajustes: lo que llegó entra cuando el jefe lo aprueba (G3c)
+        boolean sinMovimientos = seleccionado() == null || seleccionado().porAprobar();
+        entrada.setDisable(sinMovimientos);
+        ajuste.setDisable(sinMovimientos);
+    }
+
+    /** @return true (y lo explica) si el producto está por aprobar: el atajo no abre nada */
+    private boolean porAprobar(Producto p) {
+        if (p.porAprobar()) {
+            error("«" + p.nombre() + "» está por aprobar: su mercancía entra al inventario cuando el jefe lo aprueba "
+                    + "en Productos.");
+        }
+        return p.porAprobar();
     }
 
     private void entrada() {
         Producto p = seleccionado();
         if (p == null) {
             error("Elige en la lista el producto que llegó.");
+            return;
+        }
+        if (porAprobar(p)) {
             return;
         }
         intentar(() -> panel.mostrar(new EntradaDialogo(p, Contenedor.inventario().proveedores(), veCostos()),
@@ -282,6 +296,9 @@ public class InventarioSeccion extends VistaSeccion {
         Producto p = seleccionado();
         if (p == null) {
             error("Elige en la lista el producto que vas a ajustar.");
+            return;
+        }
+        if (porAprobar(p)) {
             return;
         }
         intentar(() -> panel.mostrar(new AjusteDialogo(p), cambio -> terminar("Ajuste guardado", p, cambio)));
