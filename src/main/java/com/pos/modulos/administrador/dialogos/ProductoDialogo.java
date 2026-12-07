@@ -232,7 +232,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
         rejilla.add(conEtiqueta(etiquetaPrecio, precio), 0, 3);
         if (alcance.veCostos()) { // sin costos: ni el campo ni la ganancia (el servicio conserva el costo guardado)
             rejilla.add(conEtiqueta(etiquetaCosto, costo), 1, 3);
-            rejilla.add(margen, 0, 6, 2, 1);
+            rejilla.add(margen, 0, 4, 2, 1); // la ganancia, junto al costo con el que se calcula
         }
         // La marca de alcohol va junto al precio y la unidad: es lo que el jefe revisa al aprobar
         if (pendiente != null) {
@@ -240,9 +240,9 @@ public class ProductoDialogo extends Dialogo<Producto> {
             revisaMarca.getStyleClass().add("texto-suave");
             revisaMarca.setWrapText(true);
             revisaMarca.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
-            rejilla.add(new javafx.scene.layout.VBox(alcohol, revisaMarca), 0, 4, 2, 1);
+            rejilla.add(new javafx.scene.layout.VBox(alcohol, revisaMarca), 0, 5, 2, 1);
         } else {
-            rejilla.add(alcohol, 0, 4, 2, 1);
+            rejilla.add(alcohol, 0, 5, 2, 1);
         }
         rejilla.add(conEtiqueta(etiquetaMinimo, minimo), 0, 7);
         if (pendiente != null) {
@@ -273,7 +273,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
             alcohol.setDisable(true);
             Label soloJefe = new Label("Solo el jefe puede quitar esta marca.");
             soloJefe.getStyleClass().add("texto-suave");
-            rejilla.add(soloJefe, 0, 5, 2, 1);
+            rejilla.add(soloJefe, 0, 6, 2, 1);
         }
         if (!alcance.jefe() && actual != null && (!puedePrecio || alcohol.isDisable())) {
             // Lo bloqueado se lee en texto con el contraste normal (en gris cuesta leer el valor)

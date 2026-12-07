@@ -125,6 +125,7 @@ jobs:
           # Entre comillas: una ruta con espacios no parte la opción
           $env:JAVA_TOOL_OPTIONS = "`"-Duser.home=$prueba\casa`""
           $p = Start-Process -FilePath "$prueba\app\OKZO\OKZO.exe" -ArgumentList "`"--comprobar-arranque=$prueba\resultado.txt`"" -PassThru
+          $null = $p.Handle # guarda el handle: así ExitCode se puede leer al terminar
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "OKZO no terminó la prueba de arranque" }
           $resultado = (Get-Content "$prueba\resultado.txt" -ErrorAction SilentlyContinue | Select-Object -First 1)
           Write-Host "Código de salida: $($p.ExitCode) · Resultado: $resultado"
