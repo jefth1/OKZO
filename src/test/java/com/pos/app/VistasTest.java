@@ -460,6 +460,18 @@ class VistasTest {
                 texto.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
                         javafx.scene.input.KeyCode.DOWN, false, false, false, false));
                 String antes = lista.getItems().stream().map(com.pos.core.model.Producto::nombre).toList().toString();
+                // Eligió el natural y editó (se recuerda); lo vuelve a ver elegido, lo desmarca (Ctrl+clic) y edita otra
+                // vez: lo que cuenta es lo elegido al empezar esta edición (nada), así que «Agregar» solo resalta
+                lista.getSelectionModel().select(1);
+                texto.setText("yogurt");
+                texto.setText("yogur");
+                lista.getSelectionModel().select(1);
+                lista.getSelectionModel().clearSelection();
+                texto.setText("yogurt");
+                texto.setText("yogur");
+                boton(dialogo, "Agregar").fire();
+                String desmarcado = ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().size()
+                        + " " + lista.getSelectionModel().getSelectedItem().nombre();
                 // Eligió la segunda (Yogur natural), escribe y borra una letra antes de la pausa: se le devuelve la suya
                 lista.getSelectionModel().select(1);
                 texto.setText("yogurt");
@@ -502,7 +514,7 @@ class VistasTest {
                 t3.fireEvent(new javafx.event.ActionEvent());
                 String ticket = ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().stream()
                         .map(r -> ((com.pos.core.model.Caja.Renglon) r).nombre()).toList().toString();
-                visto.set(antes + "|" + mientras + "|" + ticket + "|" + trasEnterEnLista);
+                visto.set(antes + "|" + mientras + "|" + ticket + "|" + trasEnterEnLista + "|" + desmarcado);
                 // Para la captura: la búsqueda abierta con la lista ya renovada
                 boton(raiz, "Buscar").fire();
                 raiz.applyCss();
@@ -521,6 +533,8 @@ class VistasTest {
                             + "del texto actual");
             assertEquals("[Café de olla 250 g] elegido Café de olla 250 g 1", partes[3],
                     "Enter en la lista vieja no agregó: renovó la lista con el primero elegido");
+            assertEquals("0 Yogur griego 500 g", partes[4],
+                    "Lo desmarcado no se recupera: «Agregar» solo resaltó el primero y no agregó");
         } finally {
             Sesion.cerrar();
         }

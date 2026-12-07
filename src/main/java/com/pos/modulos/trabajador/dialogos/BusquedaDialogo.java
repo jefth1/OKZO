@@ -63,11 +63,11 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         });
         espera.setOnFinished(e -> asegurarVigente());
         texto.textProperty().addListener((obs, antes, ahora) -> {
-            // Lo elegido era de otro texto: ya no vale (la lista se renueva al pasar la pausa). Se recuerda por si el
-            // cajero vuelve al mismo texto antes de la pausa
-            Producto elegido = resultados.getSelectionModel().getSelectedItem();
-            if (elegido != null) {
-                elegidoAntesDeEditar = elegido;
+            // Lo elegido era de otro texto: ya no vale (la lista se renueva al pasar la pausa). Al empezar a editar la
+            // consulta vigente se recuerda lo que había elegido en ese momento, aunque sea nada, por si el cajero
+            // vuelve al mismo texto antes de la pausa; las ediciones siguientes no lo cambian
+            if (java.util.Objects.equals(antes, buscado)) {
+                elegidoAntesDeEditar = resultados.getSelectionModel().getSelectedItem();
             }
             resultados.getSelectionModel().clearSelection();
             espera.playFromStart();

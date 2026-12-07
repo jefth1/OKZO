@@ -525,6 +525,13 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
        de cobrar;
      - si son todos, `VentaSinProductosDialogo` ofrece «Dejar en pausa» (foco y Enter), «Cancelar la venta» (con
        autorización) o «Volver».
+   - **F12 vuelve a revisar el catálogo** (`revisarCatalogo`, en una sola lectura). Si falla, no abre el cobro. Al
+     ofrecer quitar, conserva el aviso de precios.
+   - **Cobrar el precio nuevo:**
+     - por pieza, el escaneo suma al renglón que ya tiene el precio nuevo, así que F3 deja ahí **todas** las piezas;
+     - a granel, cada escaneo pide el peso y abre su renglón, así que se captura solo el peso del renglón anterior;
+     - después se quita el renglón anterior (`CambioPrecio.granel`).
+   - ✅ Aprobado por Astra, Sol y Sonnet (`contexto/revisiones/v101-G2c/`).
 6. **Búsqueda F2 rápida:** busca por nombre o código; el filtro corre en SQLite sobre un nombre normalizado (sin
    acentos, minúsculas; columna nueva en V10 mantenida por el DAO) y devuelve 30. La lista se actualiza 150 ms después de
    la última tecla; al cambiar el texto los resultados anteriores dejan de valer, y Enter resuelve la consulta vigente
