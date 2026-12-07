@@ -21,6 +21,7 @@ public class ConexionBD {
     /** Conexión de la transacción activa en este hilo (null si no hay transacción). */
     private final ThreadLocal<Connection> transaccion = new ThreadLocal<>();
     private final String url;
+    private final Path archivo;
 
     /**
      * @param archivo ruta del archivo .db; sus carpetas se crean si no existen
@@ -34,7 +35,13 @@ public class ConexionBD {
         } catch (IOException e) {
             throw new DatosException("No se pudo crear la carpeta de datos: " + archivo, e);
         }
-        this.url = "jdbc:sqlite:" + archivo.toAbsolutePath();
+        this.archivo = archivo.toAbsolutePath();
+        this.url = "jdbc:sqlite:" + this.archivo;
+    }
+
+    /** Ruta absoluta del archivo de la base. */
+    public Path archivo() {
+        return archivo;
     }
 
     /** Ejecuta una operación con la transacción actual o, si no hay, con una conexión nueva. */

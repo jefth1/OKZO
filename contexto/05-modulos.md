@@ -541,8 +541,74 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 - Ocupada, sin acceso, versión más nueva, ya abierta o carpeta que falla: **pantalla de aviso** con el tema de la
   tienda (`login/aviso-arranque.fxml`, única acción «Salir de OKZO»), sin rutas en el texto. Base dañada, faltante con
   rastro o traslado inconsistente: pantalla **Recuperación** (`login/recuperacion.fxml`). En G1a ofrece empezar de cero
-  (escribiendo «EMPEZAR DE CERO»: la base actual se aparta en la carpeta `okzo-apartada-<fecha>/`) o salir; G1b agrega
+  (escribiendo «EMPEZAR DE CERO»: la base actual se aparta en la carpeta `okzo-apartada-<fecha>/`) o salir; G1c agrega
   restaurar un respaldo.
 - `-Dokzo.db` (pruebas) usa esa ruta sin traslado, con su candado en `<ruta>.lock`.
 - Otra base con datos de una versión anterior: aviso en Inicio del jefe (`Contenedor.otraBaseAnterior`) y una sola
   línea en `restauraciones.log`.
+
+### Subsecciones de G1 (orden de trabajo)
+G1 se revisa en cuatro partes: **G1a** arranque seguro ✅ · **G1b** respaldos (G1.4) · **G1c** restauración (G1.5, V9
+con id de tienda y folio mínimo, «Restaurar un respaldo» en la recuperación y en la configuración inicial) · **G1d**
+cerrar la ventana pausa la venta (G1.2) y cambiar PIN o contraseña cierra sesiones (G1.7).
+
+### Decisiones técnicas (G1b · respaldos)
+- `RespaldoService` (en `Contenedor.respaldos()`); carpeta `~/.okzo/respaldos/` (con `-Dokzo.db`, `respaldos/` junto a
+  la base). Nombre `okzo-respaldo-<fecha>[-n]-<tipo>.db`, tipo `antes-de-actualizar`, `corte` o `manual`.
+- **Copia:** temporal oculto `.okzo-respaldo-<uuid>.tmp` creado en exclusiva y ya 600 antes de escribir; `VACUUM INTO`;
+  verificación con `integrity_check`, tablas completas de su versión y la versión esperada; sincronizar el archivo.
+- **Publicar sin sobrescribir nunca**, solo con operaciones que el sistema garantiza: un enlace duro (atómico, falla si
+  el nombre existe); en Windows sin enlaces duros (memoria FAT), mover sin reemplazar (`MoveFileEx` sin
+  `REPLACE_EXISTING`: un solo paso, falla si el nombre existe). En otro sistema sin enlaces duros (memoria FAT en Linux)
+  no hay garantía: **no se guarda ahí** (se prueba con un enlace de un temporal vacío antes de copiar y antes de pedir
+  confirmar la privacidad; solo cuenta como «sin enlaces» un fallo genérico del sistema de archivos, no la falta de
+  permiso o de carpeta); se explica y se sugiere «Respaldar ahora» en la carpeta de OKZO y copiar el
+  archivo a la memoria (como la exportación a Excel). Luego se sincroniza la carpeta; si esa sincronización falla, se
+  quita lo publicado y se reporta el fallo. Al crear `respaldos/` se sincroniza su carpeta padre.
+- **Confirmación:** un respaldo cuenta como confirmado solo cuando queda anotado en bitácora (`RESPALDO`) al terminar,
+  con su archivo y el registro de bitácora más reciente que contiene la copia («<archivo> (incluye hasta el registro
+  N)», N leído de la copia ya verificada). El respaldo previo a actualizar se anota en cuanto la base migró. Solo lo
+  confirmado vale: «Último respaldo correcto» es el último anotado; la rotación cuenta (y borra) solo automáticos
+  confirmados, primero se anota y luego se rota. Un archivo sin confirmar (falló su publicación y también quitarlo, o
+  falló su constancia) ni cuenta ni desplaza a uno confirmado, y la rotación no lo borra. Un nombre que ya tuvo
+  constancia no se reutiliza aunque su archivo ya se haya rotado (p. ej. si el reloj vuelve atrás): una copia nueva
+  nunca hereda la constancia de otra.
+- **Limpieza:** la rotación borra los temporales ocultos de más de un día (intentos que se cortaron).
+  El orden de la rotación es la fecha del nombre (si el reloj de la computadora retrocede, puede borrar antes uno
+  reciente: limitación documentada).
+- **Antes de actualizar:** en `PuestaEnMarcha.abrir`, antes de `Contenedor.inicializar` (que migra), si la versión de
+  la base es menor que la última se copia con una conexión de **solo lectura** (no cambia la base). Si no se puede, o
+  si la base no se puede revisar en ese momento (bloqueada, sin acceso, ilegible), no se migra: aviso de arranque «No
+  se pudo respaldar antes de actualizar» (no se cambió nada). Solo se sigue sin copia si la base no existe, está vacía
+  (instalación nueva) o ya está al día.
+- **Tras el corte:** Caja lo lanza en segundo plano al cerrar el turno (sin pedir jefe; queda en bitácora). El estado
+  «corte sin respaldo» sale de la bitácora, no de la pantalla: el último `CORTE_CAJA` está cubierto si **algún**
+  respaldo confirmado después de él contiene su registro (se toma el mayor N; una confirmación tardía de una copia más
+  vieja no reabre el aviso); un respaldo anterior, uno cuya copia empezó antes del corte o un intento fallido no lo
+  cubren. Lo ve también el siguiente cajero o quien abra OKZO después. Mientras corre, una franja fija bajo el escaneo
+  dice «Guardando el respaldo del último corte…» (gris); si falla, «El respaldo del último corte quedó pendiente…»
+  (rojo) con «Reintentar respaldo», que se alcanza con Tab desde el escaneo y se activa con Enter o Espacio; al salir
+  bien, el foco vuelve al escaneo. Si el archivo quedó pero falló anotarlo, la franja lo dice («…se guardó, pero no se
+  pudo anotar en el registro. Pulsa «Reintentar respaldo»; si sigue, avisa al jefe.») y deja reintentar: el fallo de
+  anotar puede ser pasajero y reintentar vuelve a copiar y anotar. Esa distinción vive en memoria; tras reiniciar se
+  ve el aviso general, cuya acción es la misma. El aviso «sin constancia» solo sale si el servicio comprobó que esa
+  copia contiene el último corte. Si al terminar no se puede leer la bitácora, la franja no se oculta ni atribuye la
+  copia a ningún corte: muestra el aviso general con «Reintentar respaldo» (el servicio recuerda en memoria que terminó
+  un intento, así ninguna Caja, tampoco la del siguiente cajero, se queda en «Guardando…»). Copiar, anotar y fijar ese
+  resultado van juntos y en orden: una copia vieja nunca termina después de una nueva.
+- **Rotación:** solo tras confirmar uno correcto; quedan los 30 automáticos confirmados más recientes. Los manuales no rotan.
+- **Manual (solo jefe), Configuración → Respaldos:** «Respaldar ahora» (carpeta de OKZO) y «Respaldar en otra
+  carpeta…». Muestra el último respaldo correcto (el último confirmado en bitácora, con tipo y carpeta) y la
+  advertencia de guardarlo en un lugar seguro y fuera de la computadora. Bitácora: `RESPALDO_INTENTO` «Iniciado»
+  **antes** de copiar (si no se puede anotar, no se copia) y `RESPALDO` al terminar; si el final no se puede anotar, el
+  jefe lo sabe («Ojo: no se pudo anotar el final…»); fallidos y cancelados quedan como `RESPALDO_INTENTO`.
+- **Sesión:** el respaldo manual corre ligado a la sesión que lo pidió y se publica dentro de `Sesion.siSigueVigente`
+  revalidando que sea un jefe activo; si la sesión se cerró durante la copia, se borra el temporal y no se guarda nada
+  (como la exportación a Excel). Si el jefe cambia de sección mientras se guarda, el resultado se conserva y se ve al
+  volver a Configuración.
+- **Destino que no protege el archivo:** se comprueban los permisos **reales** del temporal recién creado: en Linux sus
+  permisos POSIX (una memoria FAT ignora el 600 aunque Java ofrezca la vista); en Windows su ACL (solo es privado si
+  ninguna entrada que permita leer es de alguien distinto al dueño, SYSTEM o Administradores). Si no se puede
+  comprobar, no es privado. Si no es privado, se borra el temporal sin escribir datos y se pide confirmar («Guardar de
+  todos modos»), explicando que el archivo lleva los datos de la tienda y los hashes de PIN y contraseñas.
+

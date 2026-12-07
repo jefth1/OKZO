@@ -8,6 +8,13 @@ public final class BaseAntigua {
     private BaseAntigua() {
     }
 
+    /** Base con el esquema hasta {@code version} (sin datos): para probar lo que pasa antes de migrar. */
+    public static ConexionBD enVersion(Path archivo, int version) {
+        ConexionBD bd = new ConexionBD(archivo);
+        Migraciones.aplicarHasta(bd, version);
+        return bd;
+    }
+
     /**
      * @param conTienda true: con la tienda «Abarrotes Lupita» y un jefe registrados (tienda configurada)
      */

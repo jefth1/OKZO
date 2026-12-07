@@ -21,6 +21,11 @@ public final class Archivos {
 
         /** @return el archivo elegido, o null si se canceló */
         Path abrir(Window ventana, String titulo);
+
+        /** @return la carpeta elegida, o null si se canceló */
+        default Path carpeta(Window ventana, String titulo) {
+            return null;
+        }
     }
 
     private static Elector elector = new DelSistema();
@@ -47,6 +52,11 @@ public final class Archivos {
             return new Destino(p, false);
         }
         return new Destino(p.resolveSibling(p.getFileName() + ".xlsx"), false);
+    }
+
+    /** En qué carpeta guardar (p. ej. un respaldo en una memoria USB). null si se canceló. */
+    public static Path elegirCarpeta(Node desde, String titulo) {
+        return elector.carpeta(ventana(desde), titulo);
     }
 
     /** Qué .xlsx abrir. null si se canceló. */
@@ -94,6 +104,15 @@ public final class Archivos {
         @Override
         public Path abrir(Window ventana, String titulo) {
             return recordar(nuevo(titulo).showOpenDialog(ventana));
+        }
+
+        @Override
+        public Path carpeta(Window ventana, String titulo) {
+            javafx.stage.DirectoryChooser d = new javafx.stage.DirectoryChooser();
+            d.setTitle(titulo);
+            d.setInitialDirectory(carpetaInicial());
+            File elegida = d.showDialog(ventana);
+            return elegida == null ? null : elegida.toPath();
         }
 
         private Path recordar(File elegido) {

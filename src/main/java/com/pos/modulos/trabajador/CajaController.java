@@ -25,6 +25,7 @@ import com.pos.modulos.trabajador.dialogos.DevolucionDialogo;
 import com.pos.modulos.trabajador.dialogos.NotaDialogo;
 import com.pos.modulos.trabajador.dialogos.PausadasDialogo;
 import com.pos.modulos.trabajador.dialogos.VentasDelDiaDialogo;
+import com.pos.modulos.comun.SegundoPlano;
 import java.util.function.Function;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
@@ -58,6 +59,9 @@ public class CajaController {
     @FXML private Label articulos;
     @FXML private Button botonReanudar;
     @FXML private Label aviso;
+    @FXML private HBox avisoRespaldo;
+    @FXML private Label respaldoFallido;
+    @FXML private Button reintentarRespaldo;
 
     private final Ticket ticket = new Ticket();
 
@@ -68,6 +72,9 @@ public class CajaController {
         raiz.addEventFilter(KeyEvent.KEY_PRESSED, this::atajo);
         // Al cerrar sesión, la venta en curso se pausa para el siguiente cajero
         Navegador.alSalir(this::alSalir);
+        // Un corte que se quedó sin respaldo se ve en cualquier Caja (también la del siguiente cajero)
+        Contenedor.respaldos().alTerminarTrasCorte(() -> Platform.runLater(this::actualizarAvisoRespaldo));
+        actualizarAvisoRespaldo();
         intentar(() -> {
             int recuperadas = Contenedor.ventas().recuperarReanudadas(ticket);
             if (recuperadas > 0) {
@@ -339,6 +346,7 @@ public class CajaController {
         }
         mostrar(new CorteDialogo(), (Turno cerrado) -> {
             aviso.setText("Turno cerrado. Diferencia: " + TurnoService.textoDiferencia(cerrado.diferenciaCentavos()) + ".");
+            respaldarTrasCorte();
             abrirCaja(); // el siguiente turno empieza con su fondo
         });
     }
@@ -351,6 +359,139 @@ public class CajaController {
         }
         mostrar(new CobroDialogo(ticket), (VentaCobrada v) -> aviso.setText("Folio " + v.folio() + " · Cambio "
                 + Dinero.formato(v.cambioCentavos())));
+    }
+
+    /**
+     * Respaldo automático después del corte, fuera del hilo de la pantalla (la caja sigue respondiendo). Si falla, el
+     * corte ya quedó cerrado: la franja bajo el escaneo lo dice y ofrece reintentar hasta que salga bien.
+     */
+    private void respaldarTrasCorte() {
+        reintentoFallido = false;
+        mostrarAvisoRespaldo(GUARDANDO, false);
+        SegundoPlano.ejecutar(() -> Contenedor.respaldos().trasCorte(), hecho -> actualizarAvisoRespaldo(), e -> {
+            e.printStackTrace(); // el detalle técnico, solo a la consola
+            actualizarAvisoRespaldo();
+        });
+    }
+
+    /** Ya se reintentó desde esta Caja y volvió a fallar: el texto pide avisar al jefe. */
+    private boolean reintentoFallido;
+
+    @FXML
+    private void reintentarRespaldo() {
+        mostrarAvisoRespaldo(GUARDANDO, false);
+        SegundoPlano.ejecutar(() -> Contenedor.respaldos().trasCorte(), hecho -> {
+            reintentoFallido = false;
+            actualizarAvisoRespaldo();
+            if (hecho.constanciaCompleta()) {
+                aviso.setText("Respaldo guardado.");
+                enfocarEscaneo();
+            } else {
+                reintentarRespaldo.requestFocus();
+            }
+        }, e -> {
+            e.printStackTrace();
+            reintentoFallido = true;
+            actualizarAvisoRespaldo();
+            reintentarRespaldo.requestFocus(); // para volver a intentar con Enter o Espacio
+        });
+    }
+
+    /**
+     * Cómo terminó el último respaldo tras el corte de esta ejecución, lo lanzara esta Caja u otra (por si después no
+     * se puede leer la bitácora). Sale del servicio, en memoria.
+     */
+    enum Intento {
+        NINGUNO, CONFIRMADO, SIN_CONSTANCIA, FALLIDO;
+
+        static Intento de(java.util.Optional<com.pos.core.service.RespaldoService.FinTrasCorte> fin) {
+            return fin.map(f -> switch (f) {
+                case CONFIRMADO -> CONFIRMADO;
+                case SIN_CONSTANCIA -> SIN_CONSTANCIA;
+                case FALLIDO -> FALLIDO;
+            }).orElse(NINGUNO);
+        }
+    }
+
+    /** Lo que muestra la franja: {@code texto} null la oculta. */
+    record Franja(String texto, boolean esFallo, boolean conReintento) {
+        static final Franja OCULTA = new Franja(null, false, false);
+    }
+
+    static final String GUARDANDO = "Guardando el respaldo del último corte…";
+    static final String SIN_CONSTANCIA = "El respaldo del último corte se guardó, pero no se pudo anotar en el registro. "
+            + "Pulsa «Reintentar respaldo»; si sigue, avisa al jefe.";
+    static final String PENDIENTE = "El respaldo del último corte quedó pendiente. Revisa que haya espacio libre en el "
+            + "disco y pulsa «Reintentar respaldo».";
+    static final String SIGUE_PENDIENTE = "El respaldo del último corte sigue pendiente. Avisa al jefe; el corte sí "
+            + "quedó guardado.";
+
+    /**
+     * Decide la franja. El estado sale del servicio (bitácora); si no se pudo leer ({@code pendiente} null) y ya terminó
+     * algún intento, se muestra el aviso general con reintento para no dejar «Guardando…» colgado.
+     *
+     * @return la franja, o null si no hay con qué decidir (se deja como está)
+     */
+    static Franja franja(Boolean pendiente, boolean enCurso, boolean sinConstancia, boolean reintentoFallido,
+                         Intento ultimo) {
+        if (pendiente == null && enCurso) {
+            return new Franja(GUARDANDO, false, false); // otro respaldo se está guardando: no se ofrece otra copia
+        }
+        if (pendiente == null) {
+            // Sin bitácora no se sabe qué corte cubre la copia: nunca se oculta ni se atribuye; se ofrece reintentar
+            // (otra copia no hace daño). Así un intento terminado nunca deja «Guardando…» colgado.
+            if (ultimo == Intento.NINGUNO) {
+                return null;
+            }
+            return new Franja(reintentoFallido ? SIGUE_PENDIENTE : PENDIENTE, true, true);
+        }
+        if (!pendiente) {
+            return Franja.OCULTA;
+        }
+        if (enCurso) {
+            return new Franja(GUARDANDO, false, false);
+        }
+        if (sinConstancia) { // el servicio ya comprobó que esa copia contiene el último corte
+            // El archivo sí quedó; falló anotarlo. Reintentar vuelve a copiar y anotar (el fallo pudo ser pasajero)
+            return new Franja(SIN_CONSTANCIA, true, true);
+        }
+        // Dice a qué corte se refiere: el turno en pantalla puede ser uno nuevo
+        return new Franja(reintentoFallido ? SIGUE_PENDIENTE : PENDIENTE, true, true);
+    }
+
+    /** La franja según el estado del servicio (bitácora) o, si no se puede leer, según cómo terminó el último intento. */
+    private void actualizarAvisoRespaldo() {
+        Intento ultimo = Intento.de(Contenedor.respaldos().ultimoTrasCorte()); // en memoria: no falla por la base
+        Boolean pendiente = null;
+        boolean enCurso = false;
+        boolean sinConstancia = false;
+        try {
+            enCurso = Contenedor.respaldos().respaldandoTrasCorte();
+            pendiente = Contenedor.respaldos().corteSinRespaldo();
+            sinConstancia = pendiente && Contenedor.respaldos().corteGuardadoSinConstancia();
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            pendiente = null;
+        }
+        Franja f = franja(pendiente, enCurso, sinConstancia, reintentoFallido, ultimo);
+        if (f != null) {
+            mostrarAvisoRespaldo(f.texto(), f.esFallo(), f.conReintento());
+        }
+    }
+
+    /** @param texto null oculta la franja; {@code esFallo} la pone en rojo y muestra el botón */
+    private void mostrarAvisoRespaldo(String texto, boolean esFallo) {
+        mostrarAvisoRespaldo(texto, esFallo, esFallo);
+    }
+
+    private void mostrarAvisoRespaldo(String texto, boolean esFallo, boolean conReintento) {
+        boolean ver = texto != null;
+        avisoRespaldo.setVisible(ver);
+        avisoRespaldo.setManaged(ver);
+        respaldoFallido.setText(ver ? texto : "");
+        respaldoFallido.getStyleClass().setAll("label", esFallo ? "mensaje-error" : "texto-suave");
+        reintentarRespaldo.setVisible(conReintento);
+        reintentarRespaldo.setManaged(conReintento);
     }
 
     /** Un diálogo se cerró porque ya no hay turno: al quedar libre la pantalla, se ofrece la apertura. */

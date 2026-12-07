@@ -336,6 +336,7 @@ class VistasTest {
         capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8e-caja-turno-cerrado-fuera", raiz -> {
             var resumen = Contenedor.turnos().resumen();
             Contenedor.turnos().cerrar(resumen.turnoId(), resumen.esperadoCentavos(), resumen.esperadoCentavos());
+            Contenedor.respaldos().trasCorte(); // como hace Caja al cerrar el turno
             escanear(raiz, "7501");
             javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
             assertEquals(2, capas.getChildren().size(), "Se ofreció la apertura");
@@ -377,6 +378,7 @@ class VistasTest {
             capas.applyCss();
             var resumen = Contenedor.turnos().resumen();
             Contenedor.turnos().cerrar(resumen.turnoId(), resumen.esperadoCentavos(), resumen.esperadoCentavos());
+            Contenedor.respaldos().trasCorte(); // como hace Caja al cerrar el turno
             TextField peso = (TextField) capas.getChildren().get(1).lookupAll(".text-field").iterator().next();
             peso.setText("0.500");
             peso.fireEvent(new javafx.event.ActionEvent());
@@ -1023,6 +1025,7 @@ class VistasTest {
         try {
             var resumen = Contenedor.turnos().resumen();
             Contenedor.turnos().cerrar(resumen.turnoId(), resumen.esperadoCentavos() - 500, resumen.esperadoCentavos());
+            Contenedor.respaldos().trasCorte(); // como hace Caja al cerrar el turno
             conFaltante = true;
         } catch (com.pos.core.service.ValidacionException e) {
             conFaltante = false;
@@ -1120,6 +1123,135 @@ class VistasTest {
             libro.guardar(p);
         }
         return p;
+    }
+
+    /** Respaldo tras el corte que falla: el aviso se queda a la vista con «Reintentar respaldo» hasta que sale bien. */
+    @Test
+    void respaldoTrasCorteFallidoYReintento() throws Exception {
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        java.nio.file.Path respaldos = Contenedor.respaldos().carpeta();
+        java.nio.file.Path aparte = respaldos.resolveSibling("respaldos-aparte");
+        if (java.nio.file.Files.exists(respaldos)) {
+            java.nio.file.Files.move(respaldos, aparte);
+        }
+        java.nio.file.Files.writeString(respaldos, "un archivo donde va la carpeta: el respaldo falla");
+        com.pos.modulos.comun.SegundoPlano.usarSincrono(true);
+        try {
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "7d-caja-respaldo-fallido", raiz -> {
+                corteYApertura(raiz);
+                Label fallo = (Label) raiz.lookup("#respaldoFallido");
+                assertTrue(raiz.lookup("#avisoRespaldo").isVisible());
+                assertTrue(fallo.getText().startsWith("El respaldo del último corte quedó pendiente."), fallo.getText());
+                assertTrue(fallo.getStyleClass().contains("mensaje-error"));
+                assertTrue(raiz.lookup("#reintentarRespaldo").isVisible());
+                // Con teclado: desde el escaneo, Tab llega a «Reintentar respaldo»
+                TextField escaneo = (TextField) raiz.lookup("#campoCodigo");
+                escaneo.requestFocus();
+                escaneo.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                        javafx.scene.input.KeyCode.TAB, false, false, false, false));
+                assertEquals(raiz.lookup("#reintentarRespaldo"), raiz.getScene().getFocusOwner(), "Tab llega al botón");
+            });
+            // Otra Caja (el siguiente cajero, o tras reiniciar) ve el mismo aviso: sale del servicio, no de la pantalla.
+            // Peor espacio: 1000 × 640, letra muy grande y táctil
+            Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
+            Sesion.iniciar(ana, grande);
+            capturar(Vista.PANEL_TRABAJADOR, grande, "7f-caja-respaldo-fallido-1000x640", raiz -> {
+                assertTrue(raiz.lookup("#avisoRespaldo").isVisible(), "La Caja nueva también avisa");
+                assertTrue(raiz.lookup("#reintentarRespaldo").isVisible());
+            }, 1000, 640);
+            Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "7e-caja-respaldo-reintentado", raiz -> {
+                corteYApertura(raiz);
+                assertTrue(raiz.lookup("#avisoRespaldo").isVisible());
+                // Se arregla la carpeta y el reintento guarda el respaldo: el aviso se va
+                try {
+                    java.nio.file.Files.delete(respaldos);
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+                // Espacio sobre el botón con foco lo activa
+                Button reintentar = (Button) raiz.lookup("#reintentarRespaldo");
+                reintentar.requestFocus();
+                for (var tipo : new javafx.event.EventType[] {javafx.scene.input.KeyEvent.KEY_PRESSED,
+                        javafx.scene.input.KeyEvent.KEY_RELEASED}) {
+                    @SuppressWarnings("unchecked")
+                    var t = (javafx.event.EventType<javafx.scene.input.KeyEvent>) tipo;
+                    reintentar.fireEvent(new javafx.scene.input.KeyEvent(t, " ", " ", javafx.scene.input.KeyCode.SPACE,
+                            false, false, false, false));
+                }
+                raiz.applyCss();
+                assertFalse(raiz.lookup("#avisoRespaldo").isVisible());
+                assertEquals("Respaldo guardado.", ((Label) raiz.lookup("#aviso")).getText());
+                try {
+                    // Para que la siguiente vuelta (si la hay) vuelva a fallar como la primera
+                    java.nio.file.Files.move(respaldos, respaldos.resolveSibling("respaldos-reintento"));
+                    java.nio.file.Files.writeString(respaldos, "otra vez un archivo");
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            });
+        } finally {
+            com.pos.modulos.comun.SegundoPlano.usarSincrono(false);
+            if (java.nio.file.Files.isRegularFile(respaldos)) {
+                java.nio.file.Files.delete(respaldos);
+            }
+            if (java.nio.file.Files.exists(aparte) && !java.nio.file.Files.exists(respaldos)) {
+                java.nio.file.Files.move(aparte, respaldos);
+            }
+            Contenedor.respaldos().trasCorte(); // el último corte queda respaldado: otras capturas no ven la franja
+        }
+    }
+
+    /** Corte de caja completo desde la pantalla (contar, revisar, confirmar) y apertura del siguiente turno. */
+    private static void corteYApertura(Parent raiz) {
+        boton(raiz, "Corte").fire();
+        javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+        capas.applyCss();
+        Parent corte = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+        campoConAyuda(corte, "Efectivo contado").setText("500");
+        boton(corte, "Revisar y cerrar turno").fire();
+        capas.applyCss();
+        boton((Parent) capas.getChildren().get(capas.getChildren().size() - 1), "Cerrar turno").fire();
+        capas.applyCss();
+        Parent apertura = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+        campoConAyuda(apertura, "Fondo inicial").setText("500");
+        boton(apertura, "Abrir caja").fire();
+        raiz.applyCss();
+    }
+
+    /** El jefe respalda desde Configuración: muestra el último respaldo y dónde quedó. */
+    @Test
+    void jefeRespaldaDesdeConfiguracion() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        com.pos.modulos.comun.SegundoPlano.usarSincrono(true);
+        try {
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "10f-jefe-respaldos", raiz -> {
+                navegar(raiz, "Configuración");
+                Button respaldar = boton(raiz, "Respaldar ahora");
+                respaldar.fire();
+                raiz.applyCss();
+                assertTrue(raiz.lookupAll(".mensaje-aviso").stream().map(n -> ((Label) n).getText())
+                        .anyMatch(t -> t.startsWith("Respaldo guardado en la carpeta de respaldos de OKZO")), "Dice dónde quedó");
+                assertTrue(raiz.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                        .anyMatch(t -> t != null && t.startsWith("Último respaldo correcto:")));
+                // La tarjeta de respaldos queda a la vista para la captura
+                respaldar.requestFocus();
+                Node tarjeta = respaldar;
+                while (tarjeta != null && !tarjeta.getStyleClass().contains("tarjeta")) {
+                    tarjeta = tarjeta.getParent();
+                }
+                for (Node n = tarjeta; n != null; n = n.getParent()) {
+                    if (n instanceof javafx.scene.control.ScrollPane sp) {
+                        sp.setVvalue(sp.getVmax());
+                    }
+                }
+            });
+        } finally {
+            com.pos.modulos.comun.SegundoPlano.usarSincrono(false);
+        }
     }
 
     @Test

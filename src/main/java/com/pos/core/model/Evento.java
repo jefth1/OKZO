@@ -25,5 +25,9 @@ public enum Evento {
     CAMBIO_CONFIGURACION,
     // Jefe · Excel (sección E2)
     EXPORTACION_EXCEL,
-    IMPORTACION_INVENTARIO
+    IMPORTACION_INVENTARIO,
+    // Datos seguros (1.0.1)
+    RESPALDO,
+    /** Respaldo manual iniciado, fallido o cancelado (el correcto es RESPALDO). */
+    RESPALDO_INTENTO
 }

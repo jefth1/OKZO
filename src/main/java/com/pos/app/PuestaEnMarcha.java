@@ -6,6 +6,7 @@ import com.pos.core.datos.CarpetaDatos;
 import com.pos.core.datos.Traslado;
 import com.pos.core.db.ConexionBD;
 import com.pos.core.db.Migraciones;
+import com.pos.core.service.RespaldoService;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -92,6 +93,13 @@ public final class PuestaEnMarcha {
         return avisoTexto;
     }
 
+    /** Carpeta de respaldos: {@code ~/.okzo/respaldos}, o junto a la base con {@code -Dokzo.db}. */
+    static Path carpetaRespaldos() {
+        String personalizada = System.getProperty("okzo.db");
+        return personalizada != null ? Path.of(personalizada).toAbsolutePath().getParent().resolve("respaldos")
+                : CarpetaDatos.predeterminada().respaldos();
+    }
+
     /** Carpeta donde están los archivos (para mostrarla en la recuperación, que es para encontrarlos). */
     public static Path carpetaDatos() {
         String personalizada = System.getProperty("okzo.db");
@@ -118,7 +126,22 @@ public final class PuestaEnMarcha {
     }
 
     private static void abrir(Arranque.Resultado resultado) {
-        Contenedor.inicializar(new ConexionBD(resultado.base()));
+        Path respaldos = carpetaRespaldos();
+        java.util.Optional<RespaldoService.Respaldo> previo;
+        try {
+            // Antes de migrar (la ruta normal activa WAL y aplica migraciones): copia verificada de la base vieja
+            previo = RespaldoService.antesDeActualizar(resultado.base(), respaldos, Clock.systemDefaultZone());
+        } catch (RespaldoService.RespaldoFallidoException e) {
+            e.printStackTrace();
+            avisar("No se pudo respaldar antes de actualizar",
+                    "Antes de actualizar los datos de la tienda, OKZO guarda una copia, y esta vez no pudo. No se cambió "
+                            + "nada. Revisa que haya espacio libre en el disco y vuelve a abrir OKZO. Si sigue pasando, "
+                            + "pide ayuda a quien instaló OKZO.");
+            return;
+        }
+        Contenedor.inicializar(new ConexionBD(resultado.base()), respaldos);
+        // Ya migrada, la base puede anotar la copia previa: cuenta como respaldo confirmado de los cortes que contiene
+        previo.ifPresent(r -> Contenedor.respaldos().anotarAntesDeActualizar(r));
         if (arranque != null) {
             try {
                 arranque.baseAbierta(); // ya tiene su esquema: desde aquí, vacía significaría dañada

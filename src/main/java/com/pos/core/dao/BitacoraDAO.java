@@ -18,6 +18,12 @@ public interface BitacoraDAO {
      */
     void registrar(Integer usuarioId, Integer autorizoId, Evento evento, String detalle);
 
+    /** El registro más reciente de ese evento, si hay. */
+    java.util.Optional<Registro> ultimo(Evento evento);
+
+    /** Registros de ese evento con id mayor a {@code despuesDe}, del más antiguo al más reciente. */
+    List<Registro> desde(Evento evento, long despuesDe);
+
     /** Últimos registros, del más reciente al más antiguo. */
     List<Registro> ultimos(int limite);
 

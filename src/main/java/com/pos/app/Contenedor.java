@@ -33,6 +33,8 @@ import com.pos.core.service.TurnoService;
 import com.pos.core.service.VentaService;
 import com.pos.core.service.Permisos;
 import com.pos.core.service.UsuarioService;
+import com.pos.core.service.RespaldoService;
+import java.nio.file.Path;
 import java.time.Clock;
 
 /**
@@ -62,14 +64,25 @@ public final class Contenedor {
     private static VentaService ventas;
     private static DevolucionService devoluciones;
     private static ReglaAlcoholService alcohol;
+    private static RespaldoService respaldos;
     /** Al arrancar se encontró otra base con datos de una versión anterior (aviso al jefe en Inicio). */
     private static boolean otraBaseAnterior;
 
     private Contenedor() {
     }
 
-    /** Aplica las migraciones pendientes y crea los servicios. Se llama una vez al arrancar. */
+    /** Como {@link #inicializar(ConexionBD, Path)}, con los respaldos junto a la base (pruebas). */
     public static void inicializar(ConexionBD bd) {
+        inicializar(bd, bd.archivo().getParent().resolve("respaldos"));
+    }
+
+    /**
+     * Aplica las migraciones pendientes y crea los servicios. Se llama una vez al arrancar (el respaldo previo a
+     * migrar ya lo hizo el arranque).
+     *
+     * @param carpetaRespaldos dónde van los respaldos automáticos y los manuales sin carpeta elegida
+     */
+    public static void inicializar(ConexionBD bd, Path carpetaRespaldos) {
         Migraciones.aplicar(bd);
 
         Clock reloj = Clock.systemDefaultZone();
@@ -100,6 +113,7 @@ public final class Contenedor {
         inventario = new InventarioService(bd, productoDAO, proveedorDAO, permisos, bitacoraDAO, reloj);
         proveedores = new DirectorioService(bd, DirectorioDAOSQLite.proveedores(bd), permisos, "proveedor");
         clientes = new DirectorioService(bd, DirectorioDAOSQLite.clientes(bd), permisos, "cliente");
+        respaldos = new RespaldoService(bd, carpetaRespaldos, permisos, bitacoraDAO, reloj);
         tienda = new TiendaService(bd, new TiendaDAOSQLite(bd), new ReglaAlcoholDAOSQLite(bd), permisos, bitacoraDAO, reloj);
         reportes = new ReporteService(bd, new ReporteDAOSQLite(bd), permisos, reloj);
         excel = new ExcelService(bd, productoDAO, categoriaDAO, proveedorDAO, reportes, permisos, bitacoraDAO);
@@ -114,6 +128,10 @@ public final class Contenedor {
 
     public static boolean otraBaseAnterior() {
         return otraBaseAnterior;
+    }
+
+    public static RespaldoService respaldos() {
+        return requerir(respaldos);
     }
 
     public static ExcelService excel() {

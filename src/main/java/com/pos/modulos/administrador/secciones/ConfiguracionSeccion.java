@@ -3,7 +3,9 @@ package com.pos.modulos.administrador.secciones;
 import com.pos.app.Contenedor;
 import com.pos.core.dao.ReglaAlcoholDAO.DiaLeySeca;
 import com.pos.core.dao.ReglaAlcoholDAO.Horario;
+import com.pos.core.service.Permisos;
 import com.pos.core.service.ReglaAlcoholService;
+import com.pos.core.service.RespaldoService;
 import com.pos.core.service.TiendaService;
 import com.pos.core.service.TiendaService.HorarioDesactualizadoException;
 import com.pos.core.service.ValidacionException;
@@ -11,9 +13,12 @@ import com.pos.core.util.Controles;
 import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.comun.Archivos;
 import com.pos.modulos.comun.CampoFecha;
 import com.pos.modulos.comun.ConfirmacionDialogo;
+import com.pos.modulos.comun.SegundoPlano;
 import com.pos.modulos.comun.Tablas;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -37,6 +42,8 @@ public class ConfiguracionSeccion extends VistaSeccion {
     /** Estricta: "30/02/2027" no existe (no se convierte en el 28). */
     private static final DateTimeFormatter DIA = CampoFecha.FORMATO;
     private static final DateTimeFormatter DIA_LARGO = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM uuuu", Fechas.ES_MX);
+    private static final DateTimeFormatter FECHA_RESPALDO =
+            DateTimeFormatter.ofPattern("EEEE d 'de' MMMM uuuu, HH:mm", Fechas.ES_MX);
 
     private final TextField nombre = new TextField();
     private final Label mensajeTienda = mensaje();
@@ -51,6 +58,14 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private final Label mensajeLeySeca = mensaje();
     private final TableView<DiaLeySeca> dias = Tablas.nueva("No hay días de ley seca próximos.");
     private final Button quitar = new Button("Quitar día");
+    private final Label ultimoRespaldo = texto("", true);
+    private final Label mensajeRespaldo = mensaje();
+    private final Button respaldarAhora = new Button("Respaldar ahora");
+    private final Button respaldarEnCarpeta = new Button("Respaldar en otra carpeta…");
+    /** Hay un respaldo en curso: el resultado no se borra al volver a la sección. */
+    private boolean respaldando;
+    /** El resultado llegó con la sección fuera de pantalla: se conserva hasta que el jefe vuelva a verla. */
+    private boolean resultadoSinVer;
 
     public ConfiguracionSeccion(PanelJefe panel) {
         super(panel, Seccion.CONFIGURACION);
@@ -96,7 +111,19 @@ public class ConfiguracionSeccion extends VistaSeccion {
         VBox leySeca = tarjeta("Días de ley seca", texto("Ese día Caja no vende alcohol a ninguna hora.", false),
                 fila(fecha, motivo, agregar), mensajeLeySeca, dias, quitar);
 
-        getChildren().addAll(tienda, alcohol, leySeca);
+        // --- Respaldos ---
+        respaldarAhora.setOnAction(e -> respaldar(null, false));
+        respaldarEnCarpeta.setOnAction(e -> elegirCarpetaYRespaldar());
+        VBox respaldos = tarjeta("Respaldos",
+                texto("Una copia de todos los datos de la tienda. OKZO guarda una copia automática después de cada "
+                        + "corte y antes de actualizarse, y conserva las " + RespaldoService.AUTOMATICOS_QUE_SE_CONSERVAN
+                        + " más recientes.", false),
+                ultimoRespaldo, fila(respaldarAhora, respaldarEnCarpeta), mensajeRespaldo,
+                texto("La copia contiene los datos de la tienda (ventas, clientes y cuentas): guárdala en un lugar "
+                        + "seguro y también fuera de esta computadora, por ejemplo en una memoria USB que guardes tú.",
+                        true));
+
+        getChildren().addAll(tienda, alcohol, leySeca, respaldos);
     }
 
     // ---------- Armado ----------
@@ -167,6 +194,11 @@ public class ConfiguracionSeccion extends VistaSeccion {
         for (Label m : new Label[] {mensajeTienda, mensajeHorario, mensajeLeySeca}) {
             Controles.mostrarMensaje(m, null);
         }
+        if (!respaldando && !resultadoSinVer) {
+            Controles.mostrarMensaje(mensajeRespaldo, null);
+        }
+        resultadoSinVer = false;
+        mostrarUltimoRespaldo();
         intentar(() -> {
             nombre.setText(Contenedor.tienda().nombre());
             mostrarHorario(Contenedor.tienda().horarioAlcohol());
@@ -177,6 +209,66 @@ public class ConfiguracionSeccion extends VistaSeccion {
     @Override
     public Node enfoqueInicial() {
         return nombre;
+    }
+
+    private void mostrarUltimoRespaldo() {
+        try {
+            ultimoRespaldo.setText(Contenedor.respaldos().ultimo()
+                    .map(u -> "Último respaldo correcto: " + u.fecha().format(FECHA_RESPALDO) + " (" + u.donde() + ").")
+                    .orElse("Todavía no hay respaldos."));
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            ultimoRespaldo.setText("No se pudo leer cuándo fue el último respaldo.");
+        }
+    }
+
+    private void elegirCarpetaYRespaldar() {
+        Path carpeta = Archivos.elegirCarpeta(this, "Elige dónde guardar el respaldo");
+        if (carpeta != null) {
+            respaldar(carpeta, false);
+        }
+    }
+
+    /**
+     * Respaldo manual fuera del hilo de la pantalla. Si la carpeta elegida no protege el archivo (memoria USB), antes
+     * de escribir nada se explica y se pide confirmar.
+     */
+    private void respaldar(Path carpeta, boolean aceptaSinProteccion) {
+        respaldando = true;
+        respaldarAhora.setDisable(true);
+        respaldarEnCarpeta.setDisable(true);
+        decir(mensajeRespaldo, "Guardando respaldo…", false);
+        String sesion = com.pos.core.session.Sesion.id();
+        SegundoPlano.ejecutar(() -> Permisos.enSesion(sesion,
+                () -> Contenedor.respaldos().respaldarAhora(carpeta, aceptaSinProteccion)), m -> {
+            terminarRespaldo();
+            decir(mensajeRespaldo, "Respaldo guardado " + Contenedor.respaldos().dondeQuedo(m.respaldo()) + "."
+                    + (m.constanciaCompleta() ? "" : " Ojo: no se pudo anotar el final en la bitácora (sí quedó "
+                    + "anotado el inicio)."), false);
+            mostrarUltimoRespaldo();
+        }, e -> {
+            terminarRespaldo();
+            if (e instanceof RespaldoService.DestinoNoPrivadoException) {
+                Controles.mostrarMensaje(mensajeRespaldo, null);
+                panel.mostrar(new ConfirmacionDialogo("¿Guardar el respaldo en esa carpeta?",
+                        "El respaldo contiene los datos de la tienda y los hashes de los PIN y las contraseñas. "
+                                + "Cualquiera con acceso a esa carpeta o memoria USB puede copiar el archivo. Guárdala "
+                                + "en un lugar seguro.", "Guardar de todos modos"),
+                        ok -> respaldar(carpeta, true));
+            } else if (e instanceof RespaldoService.RespaldoFallidoException || e instanceof ValidacionException) {
+                decir(mensajeRespaldo, e.getMessage(), true);
+            } else {
+                e.printStackTrace();
+                decir(mensajeRespaldo, "No se pudo respaldar. Intenta de nuevo; si sigue, reinicia la aplicación.", true);
+            }
+        });
+    }
+
+    private void terminarRespaldo() {
+        respaldando = false;
+        resultadoSinVer = getScene() == null; // el jefe se fue a otra sección mientras se guardaba
+        respaldarAhora.setDisable(false);
+        respaldarEnCarpeta.setDisable(false);
     }
 
     private void mostrarHorario(Horario h) {
