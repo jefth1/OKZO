@@ -560,6 +560,10 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
      - Inicio del jefe muestra un aviso con «Revisar horario».
    - **Compartido:** `ReglaAlcoholService.validarHorario` (Configuración y configuración inicial) y
      `util/Horas.leer`.
+   - **Captura:** las etiquetas visibles son «Inicio» y «Fin», asociadas al campo con `labelFor`. Enter avanza:
+     inicio → fin → «Guardar horario». Solo el botón guarda y confirma, así nunca se confirma un horario a medio
+     editar. El estado dice «…, salvo los días de ley seca».
+   - ✅ Aprobado por Astra, Sol y Sonnet (`contexto/revisiones/v101-G2e/`).
 
 ### G3 · El cajero cuida los productos cuando el jefe no está
 **Decisión del dueño:** el jefe elige con casillas, por cajero, qué puede hacer. Permisos (`Permiso`, tabla

@@ -56,8 +56,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
     /** ¿El jefe ya confirmó el horario de alcohol? (Una tienda que actualizó desde la 1.0.0 empieza sin confirmar.) */
     private boolean confirmado = true;
     /** Solo mientras falta confirmar: confirmado, ya no hay nada que revisar. */
-    private final Label ayudaReglamento = new Label("Revisa el horario con el reglamento de tu municipio y presiona "
-            + "«Guardar horario» para confirmarlo.");
+    private final Label ayudaReglamento = new Label("Verifica que el horario coincida con el reglamento de tu municipio.");
     private final CampoFecha fecha = new CampoFecha();
     private final TextField motivo = new TextField();
     private final Label mensajeLeySeca = mensaje();
@@ -97,6 +96,13 @@ public class ConfiguracionSeccion extends VistaSeccion {
         // confirmaría un horario incompleto
         inicio.setOnAction(e -> fin.requestFocus());
         fin.setOnAction(e -> guardarHorario.requestFocus());
+        // Un botón enfocado de JavaFX solo responde a Espacio: Enter también guarda
+        guardarHorario.setOnKeyPressed(e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ENTER) {
+                e.consume();
+                guardarHorario();
+            }
+        });
         horarioActual.getStyleClass().add("texto-suave");
         horarioActual.setWrapText(true);
         horarioActual.setMinHeight(Region.USE_PREF_SIZE); // el aviso «Sin confirmar» ocupa dos líneas
@@ -104,7 +110,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
         ayudaReglamento.setWrapText(true);
         ayudaReglamento.setMinHeight(Region.USE_PREF_SIZE);
         VBox alcohol = tarjeta("Venta de alcohol", horarioActual,
-                fila(new Label("Inicio"), inicio, new Label("Fin"), fin, guardarHorario), mensajeHorario,
+                fila(etiquetaDe("Inicio", inicio), inicio, etiquetaDe("Fin", fin), fin, guardarHorario), mensajeHorario,
                 texto("Si la hora de fin es anterior a la de inicio, la venta termina al día siguiente "
                         + "(p. ej. 18:00 a 02:00).", true), ayudaReglamento);
 
@@ -151,6 +157,13 @@ public class ConfiguracionSeccion extends VistaSeccion {
         l.setWrapText(true);
         l.setMinHeight(Region.USE_PREF_SIZE);
         Controles.mostrarMensaje(l, null);
+        return l;
+    }
+
+    /** Etiqueta asociada a su campo (la lee el lector de pantalla al llegar al campo). */
+    private static Label etiquetaDe(String texto, TextField campo) {
+        Label l = new Label(texto);
+        l.setLabelFor(campo);
         return l;
     }
 
@@ -338,7 +351,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
             Horario vigente = e.vigente();
             java.util.List<String> revisar = new java.util.ArrayList<>();
             sincronizarHora(inicio, anterior.inicio(), vigente.inicio(), "la hora de inicio", revisar);
-            sincronizarHora(fin, anterior.fin(), vigente.fin(), "la de fin", revisar);
+            sincronizarHora(fin, anterior.fin(), vigente.fin(), "la hora de fin", revisar);
             horarioVisto = vigente;
             textoHorario(vigente);
             decir(mensajeHorario, e.getMessage() + (revisar.isEmpty()

@@ -43,6 +43,8 @@ public class ConfiguracionInicialController {
     @FXML private TextField alcoholDesde;
     @FXML private TextField alcoholHasta;
     @FXML private Label mensajeAlcohol;
+    @FXML private Label etiquetaDesde;
+    @FXML private Label etiquetaHasta;
     @FXML private Label mensaje;
     @FXML private Button botonIrALogin;
     @FXML private Button botonTerminar;
@@ -58,6 +60,8 @@ public class ConfiguracionInicialController {
         alcoholDesde.setText(ReglaAlcoholService.SUGERIDO.inicio().toString());
         alcoholHasta.setText(ReglaAlcoholService.SUGERIDO.fin().toString());
         alcoholDesde.setOnAction(e -> alcoholHasta.requestFocus()); // Enter avanza, no termina la configuración
+        etiquetaDesde.setLabelFor(alcoholDesde); // el lector de pantalla dice qué hora es cada campo
+        etiquetaHasta.setLabelFor(alcoholHasta);
         // Un respaldo elegido aquí que no se pudo instalar al arrancar: se dice junto a «Restaurar un respaldo…»
         com.pos.app.PuestaEnMarcha.tomarRestauracionInstalada().ifPresent(r -> {
             avisoRestauracion.setText(com.pos.app.PuestaEnMarcha.avisoDeRestauracion(r));

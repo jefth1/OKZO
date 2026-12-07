@@ -423,7 +423,7 @@ class VistasTest {
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "16g2-configuracion-alcohol-ya-confirmado", raiz -> {
                 navegar(raiz, "Configuración");
                 visto.set(String.valueOf(raiz.lookupAll(".label").stream().filter(javafx.scene.Node::isVisible)
-                        .map(n -> ((Label) n).getText()).anyMatch(t -> t != null && t.startsWith("Revisa el horario"))));
+                        .map(n -> ((Label) n).getText()).anyMatch(t -> t != null && t.startsWith("Verifica que el horario"))));
             });
             assertEquals("false", visto.get(), "Confirmado, ya no pide revisar el reglamento");
             assertTrue(Contenedor.tienda().horarioAlcoholConfirmado());
@@ -460,6 +460,20 @@ class VistasTest {
                 texto.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
                         javafx.scene.input.KeyCode.DOWN, false, false, false, false));
                 String antes = lista.getItems().stream().map(com.pos.core.model.Producto::nombre).toList().toString();
+                // Eligió la segunda (Yogur natural), escribe y borra una letra antes de la pausa: se le devuelve la suya
+                lista.getSelectionModel().select(1);
+                texto.setText("yogurt");
+                texto.setText("yogur");
+                boton(dialogo, "Agregar").fire();
+                boton(raiz, "Buscar").fire(); // el diálogo se cerró al agregar: se abre otro para seguir
+                raiz.applyCss();
+                raiz.layout();
+                dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                texto = (TextField) dialogo.lookup(".text-field");
+                lista = (javafx.scene.control.ListView<com.pos.core.model.Producto>) dialogo.lookup(".list-view");
+                texto.setText("yogur");
+                texto.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                        javafx.scene.input.KeyCode.DOWN, false, false, false, false));
                 texto.requestFocus();
                 texto.setText("cafe de olla");
                 String mientras = lista.getItems().size() + " visibles, esperando";
@@ -502,9 +516,10 @@ class VistasTest {
             String[] partes = visto.get().split("\\|");
             assertEquals("[Yogur griego 500 g, Yogur natural 1 kg]", partes[0]);
             assertEquals("2 visibles, esperando", partes[1], "La lista vieja sigue a la vista mientras pasa la pausa");
-            assertEquals("[Café de olla 250 g, Yogur griego 500 g]", partes[2],
-                    "Agregar tomó el café (escribir y borrar no quitó la selección); Enter agregó del texto actual");
-            assertEquals("[Café de olla 250 g] elegido Café de olla 250 g 0", partes[3],
+            assertEquals("[Yogur natural 1 kg, Café de olla 250 g, Yogur griego 500 g]", partes[2],
+                    "Escribir y borrar devolvió la fila elegida (el natural, no el primero); luego el café; Enter agregó "
+                            + "del texto actual");
+            assertEquals("[Café de olla 250 g] elegido Café de olla 250 g 1", partes[3],
                     "Enter en la lista vieja no agregó: renovó la lista con el primero elegido");
         } finally {
             Sesion.cerrar();

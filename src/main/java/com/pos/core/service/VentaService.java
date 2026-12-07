@@ -175,7 +175,7 @@ public class VentaService {
     }
 
     /** Un producto del ticket reanudado cuyo precio del catálogo cambió desde que se agregó. */
-    public record CambioPrecio(String nombre, long antesCentavos, long ahoraCentavos) {
+    public record CambioPrecio(String nombre, long antesCentavos, long ahoraCentavos, boolean granel) {
     }
 
     /**
@@ -268,7 +268,8 @@ public class VentaService {
             if (vigente == null || !vigente.activo() || vigente.unidad() != r.unidad()) {
                 noDisponibles.add(i);
             } else if (vigente.precioCentavos() != r.precioUnitarioCentavos()) {
-                cambios.add(new CambioPrecio(r.nombre(), r.precioUnitarioCentavos(), vigente.precioCentavos()));
+                cambios.add(new CambioPrecio(r.nombre(), r.precioUnitarioCentavos(), vigente.precioCentavos(),
+                        r.unidad() == Unidad.KG));
             }
         }
         return new Reanudacion(List.copyOf(cambios), List.copyOf(noDisponibles));

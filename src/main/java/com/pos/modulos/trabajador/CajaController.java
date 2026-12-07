@@ -356,7 +356,7 @@ public class CajaController {
      * El precio queda congelado al agregar: se avisa qué cambió en el catálogo desde la pausa, por si el cajero
      * prefiere quitar el producto y volver a agregarlo con el precio nuevo.
      */
-    private static String textoPreciosCambiados(List<VentaService.CambioPrecio> cambios) {
+    static String textoPreciosCambiados(List<VentaService.CambioPrecio> cambios) {
         if (cambios.isEmpty()) {
             return "";
         }
@@ -371,11 +371,21 @@ public class CajaController {
         if (cambios.size() > mostrados) {
             texto.append(" y ").append(cambios.size() - mostrados).append(" más");
         }
-        // Agregar primero: el último renglón de una reanudada no se puede quitar. Con otro precio el producto va en un
-        // renglón aparte, que puede existir ya (el escaneo suma ahí): por eso F3 deja en él TODAS las piezas
-        return texto.append(". El ticket conserva el precio con que se agregó. Para cobrar el nuevo: agrégalo otra vez, "
-                + "deja con F3 en el renglón del precio nuevo todas las piezas (también las del renglón anterior) y "
-                + "después quita el renglón anterior.").toString();
+        // Agregar primero: el último renglón de una reanudada no se puede quitar. Por pieza, el escaneo suma al renglón
+        // que ya tenga el precio nuevo (por eso F3 deja ahí TODAS las piezas); a granel, cada escaneo pide el peso y
+        // abre su propio renglón (por eso se captura solo el peso del renglón anterior)
+        boolean porPieza = cambios.stream().anyMatch(c -> !c.granel());
+        boolean aGranel = cambios.stream().anyMatch(VentaService.CambioPrecio::granel);
+        texto.append(". El ticket conserva el precio con que se agregó. Para cobrar el nuevo");
+        if (porPieza) {
+            texto.append(aGranel ? ", por pieza" : "").append(": agrégalo otra vez, deja con F3 en el renglón del precio "
+                    + "nuevo todas las piezas (también las del renglón anterior) y después quita el renglón anterior");
+        }
+        if (aGranel) {
+            texto.append(porPieza ? "; a granel" : "").append(": agrégalo otra vez con el peso del renglón anterior y "
+                    + "después quita ese renglón");
+        }
+        return texto.append(".").toString();
     }
 
     /**

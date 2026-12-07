@@ -31,6 +31,8 @@ public class BusquedaDialogo extends Dialogo<Producto> {
     private final PauseTransition espera = new PauseTransition(ESPERA);
     /** Texto con el que se llenó la lista; si no es el del campo, la lista no vale. */
     private String buscado = "";
+    /** Fila que el cajero tenía elegida antes de editar el texto: si vuelve al mismo texto, se le devuelve esa. */
+    private Producto elegidoAntesDeEditar;
 
     public BusquedaDialogo() {
         super("Buscar producto");
@@ -61,7 +63,12 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         });
         espera.setOnFinished(e -> asegurarVigente());
         texto.textProperty().addListener((obs, antes, ahora) -> {
-            // Lo elegido era de otro texto: ya no vale (la lista se renueva al pasar la pausa)
+            // Lo elegido era de otro texto: ya no vale (la lista se renueva al pasar la pausa). Se recuerda por si el
+            // cajero vuelve al mismo texto antes de la pausa
+            Producto elegido = resultados.getSelectionModel().getSelectedItem();
+            if (elegido != null) {
+                elegidoAntesDeEditar = elegido;
+            }
             resultados.getSelectionModel().clearSelection();
             espera.playFromStart();
         });
@@ -115,9 +122,15 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         espera.stop();
         String consulta = texto.getText() == null ? "" : texto.getText();
         if (consulta.equals(buscado)) {
-            // Se escribió y se borró algo antes de la pausa: la lista sigue valiendo; vuelve a quedar elegida la primera
+            // Se escribió y se borró algo antes de la pausa: la lista sigue valiendo. Vuelve a quedar elegida la fila
+            // que el cajero había elegido; si no había, la primera se resalta y se espera otra confirmación (true)
             if (resultados.getSelectionModel().isEmpty() && !resultados.getItems().isEmpty()) {
-                resultados.getSelectionModel().selectFirst();
+                if (elegidoAntesDeEditar != null && resultados.getItems().contains(elegidoAntesDeEditar)) {
+                    resultados.getSelectionModel().select(elegidoAntesDeEditar);
+                } else {
+                    resultados.getSelectionModel().selectFirst();
+                    return true;
+                }
             }
             return false;
         }
@@ -128,6 +141,7 @@ public class BusquedaDialogo extends Dialogo<Producto> {
             resultados.setPlaceholder(new Label(consulta.trim().length() < 2
                     ? "Escribe para buscar" : "Sin resultados para «" + consulta.trim() + "»"));
             resultados.getSelectionModel().selectFirst(); // a la vista: es lo que agrega «Agregar»
+            elegidoAntesDeEditar = null; // era de otra lista
             buscado = consulta; // solo si funcionó: tras un fallo, Enter vuelve a intentar
             error(null);
         } catch (com.pos.core.service.ValidacionException e) {

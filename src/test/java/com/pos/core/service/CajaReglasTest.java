@@ -409,7 +409,7 @@ class CajaReglasTest {
         sql("UPDATE productos SET activo = 0 WHERE id = " + caja.queso.id());
         sql("UPDATE productos SET unidad = 'PIEZA' WHERE id = " + caja.cerveza.id()); // ya era PIEZA: no cambia
         VentaService.Reanudacion r = caja.ventas.reanudar(ticket, id);
-        assertEquals(List.of(new VentaService.CambioPrecio(caja.leche.nombre(), precioLeche, precioLeche + 150)),
+        assertEquals(List.of(new VentaService.CambioPrecio(caja.leche.nombre(), precioLeche, precioLeche + 150, false)),
                 r.preciosCambiados());
         assertEquals(List.of(1), r.noDisponibles(), "El queso (posición 1) ya no se vende");
         // El precio sigue congelado: el ticket conserva el de cuando se agregó

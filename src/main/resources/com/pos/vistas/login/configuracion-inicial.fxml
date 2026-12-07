@@ -86,9 +86,9 @@
                     <Label text="Caja solo vende bebidas alcohólicas en este horario. Confírmalo con el reglamento de tu municipio; puedes cambiarlo después en Configuración."
                            styleClass="texto-suave" wrapText="true"/>
                     <HBox styleClass="fila" alignment="CENTER_LEFT">
-                        <Label text="Inicio"/>
+                        <Label fx:id="etiquetaDesde" text="Inicio"/>
                         <TextField fx:id="alcoholDesde" promptText="10:00" prefColumnCount="6"/>
-                        <Label text="Fin"/>
+                        <Label fx:id="etiquetaHasta" text="Fin"/>
                         <TextField fx:id="alcoholHasta" promptText="22:00" prefColumnCount="6"/>
                     </HBox>
                     <Label text="Si la hora de fin es anterior a la de inicio, la venta termina al día siguiente (p. ej. 18:00 a 02:00)."
