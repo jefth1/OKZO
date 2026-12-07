@@ -126,7 +126,7 @@ public final class CajaPrueba {
     /** Cierra la caja confirmando el resumen actual, con el efectivo contado indicado. */
     public com.pos.core.model.Caja.Turno cerrarCaja(long contadoCentavos) {
         var resumen = turnos.resumen();
-        return turnos.cerrar(resumen.turnoId(), contadoCentavos, resumen.esperadoCentavos());
+        return turnos.cerrar(resumen, contadoCentavos);
     }
 
     /** Existencia actual en milésimas. */

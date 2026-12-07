@@ -110,15 +110,17 @@ public class TurnoService {
      * Cierra el turno con el efectivo contado. La diferencia (sobrante o faltante) queda guardada
      * y en la bitácora. No se puede cerrar con ventas en pausa o reanudadas: se perderían de vista.
      *
-     * @param turnoId            turno cuyo resumen revisó el cajero
-     * @param contadoCentavos    efectivo que contó
-     * @param esperadoConfirmado efectivo esperado que vio en pantalla; si ya no coincide (hubo una venta
-     *                           o devolución después), no se cierra y se pide revisar el resumen actualizado
+     * @param visto           el resumen completo que revisó el cajero (fondo, número de ventas, importe por método,
+     *                        devoluciones y esperado); si cualquier cifra ya no coincide (hubo una venta, aunque sea
+     *                        con tarjeta, o una devolución después), no se cierra y se pide revisar el actualizado
+     * @param contadoCentavos efectivo que contó
      * @return el turno cerrado, con esperado, contado y diferencia
      */
-    public Turno cerrar(long turnoId, long contadoCentavos, long esperadoConfirmado) {
+    public Turno cerrar(ResumenCorte visto, long contadoCentavos) {
+        long turnoId = visto.turnoId();
         validarEfectivo(contadoCentavos, "El efectivo contado", MAX_CONTADO_CENTAVOS);
-        bd.enTransaccion(c -> {
+        // El turno cerrado se lee en la misma transacción: si algo falla, o se cerró y se devuelve, o no se cerró
+        return bd.enTransaccion(c -> {
             Usuario usuario = permisos.exigirUsuario();
             Turno turno = exigirAbierto();
             if (turno.id() != turnoId) {
@@ -130,7 +132,7 @@ public class TurnoService {
                         + " en pausa: cóbralas o cancélalas antes del corte.");
             }
             ResumenCorte r = resumen(turno);
-            if (r.esperadoCentavos() != esperadoConfirmado) {
+            if (!r.equals(visto)) { // todas las cifras, no solo el efectivo esperado
                 throw new CorteDesactualizadoException();
             }
             long diferencia = contadoCentavos - r.esperadoCentavos();
@@ -138,9 +140,8 @@ public class TurnoService {
                     diferencia);
             bitacora.registrar(usuario.id(), Evento.CORTE_CAJA, "Esperado " + Dinero.formato(r.esperadoCentavos())
                     + ", contado " + Dinero.formato(contadoCentavos) + ", diferencia " + textoDiferencia(diferencia));
-            return null;
+            return turnos.buscar(turnoId).orElseThrow();
         });
-        return turnos.buscar(turnoId).orElseThrow();
     }
 
     /** No hay turno abierto (p. ej. otra ventana hizo el corte): la pantalla puede ofrecer la apertura. */

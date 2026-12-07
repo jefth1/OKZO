@@ -486,10 +486,29 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
    - **Devolución desde la caja del jefe:** la ayuda le habla a él: «Escribe tu contraseña para autorizar».
 2. **Corte con el resumen completo:** al confirmar se compara todo lo que el cajero vio (fondo, número de ventas,
    importes por método, devoluciones, esperado). Si algo cambió, no cierra y vuelve a mostrar el resumen nuevo.
+   *Hecho (G2b, aprobado):* `TurnoService.cerrar(ResumenCorte visto, long contado)` compara el resumen completo (igualdad del
+   record). Una venta con tarjeta, que no mueve el efectivo esperado, también detiene el corte.
 3. **Impresión:** se quita del cobro el aviso «disponible cuando se conecte una impresora»; la falta de impresión se
    documenta en el README y las notas de la versión.
+   *Hecho (G2b, aprobado):* se quitó el aviso del cobro. El README y las notas de la versión van en G4.
 4. **Cambio grande:** si el cambio de un cobro pasa de $500, se pide confirmarlo; el foco queda en «Corregir» para que
    un Enter por costumbre no lo acepte.
+   *Hecho (G2b, aprobado):* `CobroDialogo.finalizar` pide confirmar si el cambio pasa de `CAMBIO_GRANDE` ($500.00). La
+   confirmación usa `ConfirmacionDialogo.conFocoEnCorregir()`: «Corregir  Enter» es el botón principal y tiene el
+   foco (Enter o Esc vuelven al cobro), y aceptar («Dar el cambio») hay que elegirlo a propósito.
+   - **Corregir:** `ConfirmacionDialogo.alCorregir` quita el último pago, el que causó el cambio, y deja su monto
+     escrito y seleccionado para reescribirlo. Los demás pagos se conservan.
+   - **Textos:** la confirmación muestra el total y el efectivo recibido. Con un cambio grande, la ayuda dice «Enter
+     pide confirmar el cambio de $X».
+   - **Fallos técnicos:** un fallo técnico al cobrar o al cerrar el turno se explica en el diálogo («no se registró»
+     / «sigue abierto»). Si la recarga del corte falla, se quitan las cifras viejas y se explica cómo reintentar.
+   - **Lo confirmado no se reporta como fallido:**
+     - `ConexionBD.enTransaccion` abre y confirma a mano (`BEGIN IMMEDIATE` … `COMMIT`) con la conexión en autocommit.
+       El `commit()` de JDBC de sqlite-jdbc confirmaba y abría otra transacción IMMEDIATE: si fallaba ese segundo
+       paso, una venta guardada se anunciaba como «no se registró».
+     - Un fallo al cerrar la conexión después del `COMMIT` tampoco cambia el resultado.
+     - `TurnoService.cerrar` lee el turno cerrado dentro de la misma transacción.
+     - Los diálogos llaman a `aceptar` fuera del `try`.
 5. **Precio al reanudar:** el precio sigue **congelado al agregar** (regla vigente). Al reanudar se avisa qué precios
    del catálogo cambiaron desde la pausa (de $a a $b), por si el cajero quiere quitar y volver a agregar. Un producto
    desactivado mientras tanto se avisa antes de cobrar y se pide confirmar quitarlo; si era el único renglón, la venta

@@ -427,17 +427,32 @@ class CajaReglasTest {
         caja.ventas.cobrar(ticket, List.of(efectivo(2_950))); // venta después de abrir el corte
 
         assertThrows(CorteDesactualizadoException.class,
-                () -> caja.turnos.cerrar(visto.turnoId(), 52_950, visto.esperadoCentavos()));
-        assertThrows(ValidacionException.class, () -> caja.turnos.cerrar(visto.turnoId() + 1, 52_950, 52_950));
+                () -> caja.turnos.cerrar(visto, 52_950));
+        ResumenCorte otroTurno = new ResumenCorte(visto.turnoId() + 1, visto.fondoCentavos(), visto.numeroVentas(),
+                visto.totalVendidoCentavos(), visto.efectivoNetoCentavos(), visto.tarjetaCentavos(),
+                visto.transferenciaCentavos(), visto.devolucionesCentavos(), visto.esperadoCentavos());
+        assertThrows(ValidacionException.class, () -> caja.turnos.cerrar(otroTurno, 52_950));
         ResumenCorte actual = caja.turnos.resumen();
-        assertEquals(0, caja.turnos.cerrar(actual.turnoId(), 52_950, actual.esperadoCentavos()).diferenciaCentavos());
+        assertEquals(0, caja.turnos.cerrar(actual, 52_950).diferenciaCentavos());
+    }
+
+    @Test
+    void unaVentaConTarjetaDespuesDeAbrirElCorteTambienLoDetiene() {
+        // El efectivo esperado no cambia con una venta con tarjeta, pero el resumen que vio el cajero sí
+        ResumenCorte visto = caja.turnos.resumen();
+        caja.ventas.agregar(ticket, caja.leche, PIEZA);
+        caja.ventas.cobrar(ticket, List.of(new Pago(MetodoPago.TARJETA, 2_950, "1234")));
+        ResumenCorte actual = caja.turnos.resumen();
+        assertEquals(visto.esperadoCentavos(), actual.esperadoCentavos(), "El efectivo esperado es el mismo");
+        assertThrows(CorteDesactualizadoException.class, () -> caja.turnos.cerrar(visto, visto.esperadoCentavos()));
+        assertEquals(0, caja.turnos.cerrar(actual, actual.esperadoCentavos()).diferenciaCentavos());
     }
 
     @Test
     void elEfectivoContadoPuedeSerMayorQueElLimiteDelFondo() {
         ResumenCorte r = caja.turnos.resumen();
         assertEquals(20_000_000 - r.esperadoCentavos(),
-                caja.turnos.cerrar(r.turnoId(), 20_000_000, r.esperadoCentavos()).diferenciaCentavos());
+                caja.turnos.cerrar(r, 20_000_000).diferenciaCentavos());
     }
 
     @Test

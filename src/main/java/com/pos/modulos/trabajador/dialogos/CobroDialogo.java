@@ -10,6 +10,7 @@ import com.pos.core.service.ValidacionException;
 import com.pos.core.service.VentaService;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
+import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Dialogo;
 import java.util.ArrayList;
 import java.util.List;
@@ -121,11 +122,9 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         restante.getStyleClass().add("cifra");
         cambio.getStyleClass().addAll("cifra", "cambio");
 
-        Label imprimir = new Label("Imprimir ticket: disponible cuando se conecte una impresora.");
-        imprimir.getStyleClass().add("texto-suave");
-
+        // Sin aviso de impresión: la 1.0.1 no imprime tickets (está en el README y en las notas de la versión)
         cuerpo.getChildren().addAll(new Label("Total a cobrar"), totalEtiqueta, fila, filaMonto, ayudaEnter, referencia,
-                lista, cifras, imprimir);
+                lista, cifras);
         quitar = boton("Quitar último pago", false, this::quitarUltimo);
         botonCancelar();
         finalizar = boton("Finalizar venta", true, this::finalizar);
@@ -212,7 +211,9 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
     private void actualizarAyuda() {
         EstadoCobro estado = VentaService.calcularCobro(total, pagos);
         String metodo = metodo().etiqueta();
-        if (estado.completo()) {
+        if (estado.completo() && estado.cambioCentavos() > CAMBIO_GRANDE) {
+            ayudaEnter.setText("Enter pide confirmar el cambio de " + Dinero.formato(estado.cambioCentavos()) + ".");
+        } else if (estado.completo()) {
             ayudaEnter.setText("Enter finaliza la venta.");
         } else if (pagos.isEmpty() && monto.getText().isBlank() && metodo() == MetodoPago.EFECTIVO) {
             ayudaEnter.setText("Enter con el monto vacío cobra todo en efectivo exacto.");
@@ -225,6 +226,49 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
     }
 
     private void finalizar() {
+        limpiarError();
+        long cambioCentavos = VentaService.calcularCobro(total, pagos).cambioCentavos();
+        if (cambioCentavos > CAMBIO_GRANDE) {
+            // Casi siempre es un monto mal escrito (1000 en vez de 100): el foco queda en «Corregir»
+            long efectivo = pagos.stream().filter(p -> p.metodo() == MetodoPago.EFECTIVO)
+                    .mapToLong(Pago::montoCentavos).sum();
+            new ConfirmacionDialogo("¿Dar " + Dinero.formato(cambioCentavos) + " de cambio?",
+                    "Total: " + Dinero.formato(total) + ". Efectivo recibido: " + Dinero.formato(efectivo)
+                            + ". Revisa que el monto recibido esté bien escrito.", "Dar el cambio")
+                    .conFocoEnCorregir()
+                    .alCorregir(this::corregirUltimoPago)
+                    .mostrar(capas(), ok -> cobrar());
+            return;
+        }
+        cobrar();
+    }
+
+    /**
+     * «Corregir» el cambio grande: se quita el último pago (el que lo causó) y su monto queda escrito y seleccionado
+     * para reescribirlo; los demás pagos se conservan.
+     */
+    private void corregirUltimoPago() {
+        if (pagos.isEmpty()) {
+            return;
+        }
+        Pago quitado = pagos.remove(pagos.size() - 1);
+        metodos.getToggles().stream().filter(t -> t.getUserData() == quitado.metodo()).findFirst()
+                .ifPresent(metodos::selectToggle);
+        actualizar();
+        long c = quitado.montoCentavos();
+        monto.setText(c / 100 + "." + String.format("%02d", c % 100));
+        ayudaEnter.setText("Se quitó el pago de " + Dinero.formato(c) + ": escribe el monto correcto y presiona Enter.");
+        javafx.application.Platform.runLater(() -> {
+            monto.requestFocus();
+            monto.selectAll();
+        });
+    }
+
+    /** Cambio a partir del cual se pide confirmar ($500.00). */
+    static final long CAMBIO_GRANDE = 50_000;
+
+    private void cobrar() {
+        VentaCobrada cobrada;
         try {
             limpiarError();
             if (ticket.totalCentavos() != total) {
@@ -232,12 +276,19 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
                 error("El ticket cambió mientras cobrabas. Cierra y vuelve a abrir el cobro.");
                 return;
             }
-            aceptar(Contenedor.ventas().cobrar(ticket, List.copyOf(pagos)));
+            cobrada = Contenedor.ventas().cobrar(ticket, List.copyOf(pagos));
         } catch (VentaService.TomaPerdidaException e) {
             cerrarConAviso(e.getMessage()); // el ticket ya se descartó: nada que cobrar aquí
+            return;
         } catch (ValidacionException e) {
             error(e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // detalle técnico a la consola; la transacción se deshizo
+            error("No se pudo cobrar por un problema técnico; la venta no se registró. Vuelve a intentarlo.");
+            return;
         }
+        aceptar(cobrada); // fuera del try: la venta ya quedó registrada, lo que siga no es un fallo al cobrar
     }
 
     @Override

@@ -250,6 +250,99 @@ class VistasTest {
                         .filter(b -> "Corte  F10".equals(b.getText())).findFirst().orElseThrow().fire());
     }
 
+    /** Un cambio de más de $500 se confirma, con el foco en «Corregir»; Enter ahí vuelve al cobro sin cobrar. */
+    @Test
+    void unCambioGrandePideConfirmarConElFocoEnCorregir() throws Exception {
+        bdConfigurada.usar(c -> c.createStatement().executeUpdate("INSERT OR IGNORE INTO productos (codigo_barras,"
+                + " nombre, unidad, precio_centavos) VALUES ('7501', 'Leche entera 1 L', 'PIEZA', 2950)"));
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        int pausadasAntes = Contenedor.ventas().pausadas().size();
+        java.util.concurrent.atomic.AtomicReference<String> foco = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<String> trasCorregir = new java.util.concurrent.atomic.AtomicReference<>();
+        // Escanea, abre el cobro, recibe $1000 por $29.50 y presiona Enter otra vez para finalizar
+        java.util.function.Function<Parent, javafx.scene.layout.StackPane> hastaLaConfirmacion = raiz -> {
+            TextField codigo = (TextField) raiz.lookup("#campoCodigo");
+            codigo.setText("7501");
+            codigo.fireEvent(new javafx.event.ActionEvent());
+            ((Button) raiz.lookup("#botonCobrar")).fire();
+            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+            Parent cobro = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+            raiz.applyCss(); // el cuerpo va en un ScrollPane: su contenido existe hasta que tiene skin
+            raiz.layout();
+            TextField monto = cobro.lookupAll(".text-field").stream().map(n -> (TextField) n)
+                    .filter(t -> t.getPromptText() != null && t.getPromptText().startsWith("Monto")).findFirst()
+                    .orElseThrow();
+            monto.setText("1000");
+            monto.fireEvent(new javafx.event.ActionEvent()); // agrega el pago
+            monto.fireEvent(new javafx.event.ActionEvent()); // cubierto: Enter finaliza → pide confirmar
+            Parent confirmacion = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+            assertTrue(confirmacion.lookupAll(".label").stream().anyMatch(n ->
+                    ((javafx.scene.control.Label) n).getText().equals("¿Dar $970.50 de cambio?")), "Pide confirmar");
+            return capas;
+        };
+        try {
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "15a-cobro-cambio-grande", raiz -> {
+                hastaLaConfirmacion.apply(raiz);
+                // El diálogo pide el foco en el siguiente turno de JavaFX; esto corre justo después
+                Platform.runLater(() -> {
+                    Node dueno = raiz.getScene().getFocusOwner();
+                    foco.set(dueno instanceof Button b ? b.getText() : String.valueOf(dueno));
+                });
+            });
+            assertEquals("Corregir  Enter", foco.get(), "El foco empieza en «Corregir»");
+            // «Corregir» (Enter): se quita el pago de $1000 y su monto queda listo para reescribirlo; con $100 cobra
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "15b-cobro-tras-corregir", raiz -> {
+                javafx.scene.layout.StackPane capas = hastaLaConfirmacion.apply(raiz);
+                Platform.runLater(() -> {
+                    try {
+                        raiz.getScene().getFocusOwner().fireEvent(new javafx.scene.input.KeyEvent(
+                                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.ENTER,
+                                false, false, false, false));
+                        Parent cobro = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                        TextField monto = cobro.lookupAll(".text-field").stream().map(n -> (TextField) n)
+                                .filter(t -> t.getPromptText() != null && t.getPromptText().startsWith("Monto"))
+                                .findFirst().orElseThrow();
+                        boolean sinPagos = cobro.lookupAll(".label").stream().anyMatch(n ->
+                                ((javafx.scene.control.Label) n).getText().startsWith("Se quitó el pago de $1,000.00"));
+                        trasCorregir.set(capas.getChildren().size() + ":" + monto.getText() + ":" + sinPagos);
+                    } catch (Throwable t) {
+                        trasCorregir.set(t.toString());
+                    }
+                });
+            });
+            assertEquals("2:1000.00:true", trasCorregir.get(), "Corregir quita el pago y deja su monto para reescribirlo");
+            java.util.concurrent.atomic.AtomicReference<String> cobrado = new java.util.concurrent.atomic.AtomicReference<>();
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "15c-cobro-corregido-y-cobrado", raiz -> {
+                javafx.scene.layout.StackPane capas = hastaLaConfirmacion.apply(raiz);
+                Parent confirmacion = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                // Esc también corrige
+                confirmacion.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "",
+                        "", javafx.scene.input.KeyCode.ESCAPE, false, false, false, false));
+                Parent cobro = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                TextField monto = cobro.lookupAll(".text-field").stream().map(n -> (TextField) n)
+                        .filter(t -> t.getPromptText() != null && t.getPromptText().startsWith("Monto")).findFirst()
+                        .orElseThrow();
+                String trasEsc = capas.getChildren().size() + ":" + monto.getText();
+                // Un cambio grande que sí es correcto: se elige «Dar el cambio» a propósito
+                monto.setText("600");
+                monto.fireEvent(new javafx.event.ActionEvent());
+                monto.fireEvent(new javafx.event.ActionEvent());
+                Parent otra = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                boton(otra, "Dar el cambio").fire();
+                javafx.scene.control.Label aviso = (javafx.scene.control.Label) raiz.lookup("#aviso");
+                cobrado.set(trasEsc + "|" + capas.getChildren().size() + "|" + aviso.getText());
+            });
+            assertTrue(cobrado.get().startsWith("2:1000.00|1|Folio "), cobrado.get());
+            assertTrue(cobrado.get().endsWith("Cambio $570.50"), cobrado.get());
+            assertEquals(pausadasAntes, Contenedor.ventas().pausadas().size());
+        } finally {
+            Sesion.cerrar();
+        }
+    }
+
     /** Comportamientos de teclado de Caja: selección tras escanear, Enter único, peso inválido, ticket largo. */
     @Test
     void cajaFlujosDeTeclado() throws Exception {
@@ -335,7 +428,7 @@ class VistasTest {
         Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
         capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8e-caja-turno-cerrado-fuera", raiz -> {
             var resumen = Contenedor.turnos().resumen();
-            Contenedor.turnos().cerrar(resumen.turnoId(), resumen.esperadoCentavos(), resumen.esperadoCentavos());
+            Contenedor.turnos().cerrar(resumen, resumen.esperadoCentavos());
             Contenedor.respaldos().trasCorte(); // como hace Caja al cerrar el turno
             escanear(raiz, "7501");
             javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
@@ -377,7 +470,7 @@ class VistasTest {
             javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
             capas.applyCss();
             var resumen = Contenedor.turnos().resumen();
-            Contenedor.turnos().cerrar(resumen.turnoId(), resumen.esperadoCentavos(), resumen.esperadoCentavos());
+            Contenedor.turnos().cerrar(resumen, resumen.esperadoCentavos());
             Contenedor.respaldos().trasCorte(); // como hace Caja al cerrar el turno
             TextField peso = (TextField) capas.getChildren().get(1).lookupAll(".text-field").iterator().next();
             peso.setText("0.500");
@@ -1024,7 +1117,7 @@ class VistasTest {
         boolean conFaltante;
         try {
             var resumen = Contenedor.turnos().resumen();
-            Contenedor.turnos().cerrar(resumen.turnoId(), resumen.esperadoCentavos() - 500, resumen.esperadoCentavos());
+            Contenedor.turnos().cerrar(resumen, resumen.esperadoCentavos() - 500);
             Contenedor.respaldos().trasCorte(); // como hace Caja al cerrar el turno
             conFaltante = true;
         } catch (com.pos.core.service.ValidacionException e) {
