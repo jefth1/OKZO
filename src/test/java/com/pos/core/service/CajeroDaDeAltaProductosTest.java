@@ -2,6 +2,7 @@ package com.pos.core.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -108,6 +109,19 @@ class CajeroDaDeAltaProductosTest {
         assertEquals("Ana López", alta.propuestoPor());
         assertEquals(12 * PIEZA, alta.cantidad());
         assertEquals(Unidad.PIEZA, alta.unidad());
+    }
+
+    @Test
+    void sinCostoAlAprobarLaEntradaVaSinCosto() {
+        // Se registra el costo que el jefe confirmó (el formulario le muestra el del alta); si lo deja vacío, sin costo
+        anaCon(Permiso.VER_INVENTARIO, Permiso.ALTA_PRODUCTOS, Permiso.REGISTRAR_ENTRADAS, Permiso.PRECIOS_Y_COSTOS);
+        Producto p = caja.productosJefe.crear(galletas(1850, 1200, Unidad.PIEZA, false), 12 * PIEZA);
+        comoJefe();
+        DatosProducto vista = DatosProducto.de(caja.productosJefe.buscar(p.id()));
+        DatosProducto revisado = new DatosProducto("7610", "Galletas María", null, null, Unidad.PIEZA, 1900, 0, 0,
+                false); // el jefe borró el costo de $12.00 que capturó Ana
+        caja.productosJefe.aprobar(p.id(), vista, revisado, 12 * PIEZA);
+        assertNull(caja.inventario.historial(p.id(), 1, null).get(0).costoUnitario());
     }
 
     @Test

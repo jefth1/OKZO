@@ -91,12 +91,12 @@ public class InicioSeccion extends VistaSeccion {
         avisoAlcohol.getStyleClass().add("tarjeta");
         mostrarAvisoAlcohol(false);
         contenido.getChildren().add(avisoAlcohol);
-        Label tituloPermisos = new Label("Tus cajeros ya pueden cuidar los productos cuando no estás");
+        Label tituloPermisos = new Label("Tus cajeros pueden cuidar los productos cuando no estás");
         tituloPermisos.getStyleClass().add("mensaje-aviso");
         tituloPermisos.setWrapText(true);
-        Label detallePermisos = new Label("Con esta versión, cada cajero puede ver productos e inventario, registrar "
-                + "entradas de mercancía y agregar proveedores. No ven costos. Revisa qué puede hacer cada uno: en "
-                + "Usuarios, elige al cajero y presiona «Permisos».");
+        Label detallePermisos = new Label("Al actualizar, tus cajeros recibieron permiso para ver productos e "
+                + "inventario, registrar entradas de mercancía y agregar proveedores; los costos se permiten aparte. "
+                + "Lo que puede hacer hoy cada uno se ve en Usuarios: elige al cajero y presiona «Permisos».");
         detallePermisos.getStyleClass().add("texto-suave");
         detallePermisos.setWrapText(true);
         detallePermisos.setMinHeight(Region.USE_PREF_SIZE);
@@ -117,8 +117,8 @@ public class InicioSeccion extends VistaSeccion {
         contenido.getChildren().add(avisoPermisos);
         tituloPorAprobar.getStyleClass().add("mensaje-aviso");
         tituloPorAprobar.setWrapText(true);
-        Label detallePorAprobar = new Label("Los dio de alta un cajero. Caja no los vende hasta que revises su precio, "
-                + "su unidad y si son bebidas alcohólicas.");
+        Label detallePorAprobar = new Label("Caja no los vende hasta que los apruebes. Antes de aprobar, revisa el "
+                + "precio, la unidad y si se trata de una bebida alcohólica.");
         detallePorAprobar.getStyleClass().add("texto-suave");
         detallePorAprobar.setWrapText(true);
         detallePorAprobar.setMinHeight(Region.USE_PREF_SIZE);
@@ -268,9 +268,9 @@ public class InicioSeccion extends VistaSeccion {
                 nombre.setWrapText(true);
                 Region espacio = new Region();
                 HBox.setHgrow(espacio, Priority.ALWAYS);
-                Label cifras = new Label(p.unidad().formato(p.existencia())
-                        + (p.stockMinimo() > 0 ? " / mín " + p.unidad().formato(p.stockMinimo())
-                        : p.existencia() < 0 ? " (negativo)" : " (agotado)"));
+                // La misma marca que Productos, Inventario y Excel («Agotado», «Negativo», «Bajo»), con el mínimo si hay
+                Label cifras = new Label(p.marcaResurtir() + " · " + p.unidad().formato(p.existencia())
+                        + (p.stockMinimo() > 0 ? " / mín " + p.unidad().formato(p.stockMinimo()) : ""));
                 cifras.getStyleClass().add("etiqueta-stock-bajo");
                 HBox renglon = new HBox(nombre, espacio, cifras);
                 renglon.getStyleClass().addAll("fila", "renglon-stock");

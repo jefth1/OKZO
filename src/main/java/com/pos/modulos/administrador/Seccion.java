@@ -53,6 +53,19 @@ public enum Seccion {
         return java.util.Arrays.stream(values()).filter(s -> s.permitida(jefe, permisos)).toList();
     }
 
+    /**
+     * Cómo se llama el panel de la sesión: «Panel del jefe»; para un cajero, «Productos» (lo que el jefe le permite de
+     * productos), o «Proveedores» si es lo único que puede ver.
+     */
+    public static String nombreDelPanelDeLaSesion() {
+        com.pos.core.model.Usuario u = com.pos.core.session.Sesion.usuario();
+        if (u.esJefe()) {
+            return "Panel del jefe";
+        }
+        java.util.List<Seccion> suyas = permitidas(false, com.pos.app.Contenedor.permisos().deLaSesion());
+        return suyas.equals(java.util.List.of(PROVEEDORES)) ? PROVEEDORES.titulo() : "Productos";
+    }
+
     /** ¿El usuario de la sesión tiene panel? (El jefe siempre; un cajero, si el jefe le permitió alguna sección.) */
     public static boolean hayPanelParaLaSesion() {
         com.pos.core.model.Usuario u = com.pos.core.session.Sesion.usuario();

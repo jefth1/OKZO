@@ -25,8 +25,11 @@ public class CategoriaService {
      * nombres de Productos).
      */
     public List<Categoria> listar(boolean incluirInactivas) {
-        permisos.exigir(com.pos.core.model.Permiso.VER_INVENTARIO);
-        return categorias.listar(incluirInactivas);
+        // El permiso y la lista en la misma lectura: un permiso quitado entre las dos no deja ver la lista
+        return bd.enLectura(c -> {
+            permisos.exigir(com.pos.core.model.Permiso.VER_INVENTARIO);
+            return categorias.listar(incluirInactivas);
+        });
     }
 
     /** Productos activos de la categoría (para explicar qué pasa al desactivarla). */

@@ -176,7 +176,12 @@ verbose "Downloading from: $distributionUrl"
 verbose "Downloading to: $TMP_DOWNLOAD_DIR/$distributionUrlName"
 
 # select .zip or .tar.gz
+# OKZO: la suma de .mvn/wrapper/maven-wrapper.properties es la del .zip; sin unzip se pide instalarlo en lugar de
+# bajar el .tar.gz (que no coincidiría con esa suma)
 if ! command -v unzip >/dev/null; then
+  if [ -n "${distributionSha256Sum-}" ]; then
+    die "Se necesita 'unzip' para instalar Maven la primera vez (p. ej. sudo apt install unzip), o usa un Maven instalado: mvn"
+  fi
   distributionUrl="${distributionUrl%.zip}.tar.gz"
   distributionUrlName="${distributionUrl##*/}"
 fi

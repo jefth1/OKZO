@@ -157,6 +157,11 @@ public class ProductoDialogo extends Dialogo<Producto> {
         }
         precio.textProperty().addListener((o, a, n) -> actualizarMargen());
         costo.textProperty().addListener((o, a, n) -> actualizarMargen());
+        // El costo que capturó el cajero con la mercancía, a la vista: se aprueba exactamente lo que el jefe ve
+        if (this.pendiente != null && actual.costoCentavos() == 0 && this.pendiente.costoUnitarioCentavos() != null
+                && this.pendiente.unidad() == actual.unidad()) {
+            costo.setText(Campos.montoParaEditar(this.pendiente.costoUnitarioCentavos()));
+        }
         // Lo que el jefe escribe está pensado en la unidad elegida en ese momento
         if (this.pendiente != null && this.pendiente.cantidad() > 0) {
             inicial.setText(Campos.cantidadParaEditar(this.pendiente.unidad(), this.pendiente.cantidad()));
@@ -181,7 +186,22 @@ public class ProductoDialogo extends Dialogo<Producto> {
         // El lector de códigos manda Enter al final: en el código, Enter pasa al nombre (no guarda a medias)
         codigo.setOnAction(e -> nombre.requestFocus());
         for (TextField campo : List.of(nombre, precio, costo, minimo, inicial)) {
-            campo.setOnAction(e -> guardar());
+            // Al aprobar, Enter lleva primero a la marca de alcohol (para verla antes de aprobar); Enter ahí aprueba
+            campo.setOnAction(e -> {
+                if (pendiente != null) {
+                    alcohol.requestFocus();
+                } else {
+                    guardar();
+                }
+            });
+        }
+        if (pendiente != null) {
+            alcohol.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+                if (e.getCode() == javafx.scene.input.KeyCode.ENTER) {
+                    e.consume();
+                    guardar();
+                }
+            });
         }
 
         HBox chips = new HBox(pieza, kilo);
@@ -212,30 +232,39 @@ public class ProductoDialogo extends Dialogo<Producto> {
         rejilla.add(conEtiqueta(etiquetaPrecio, precio), 0, 3);
         if (alcance.veCostos()) { // sin costos: ni el campo ni la ganancia (el servicio conserva el costo guardado)
             rejilla.add(conEtiqueta(etiquetaCosto, costo), 1, 3);
-            rejilla.add(margen, 0, 4, 2, 1);
+            rejilla.add(margen, 0, 4, 2, 1); // la ganancia, junto al costo con el que se calcula
         }
-        rejilla.add(conEtiqueta(etiquetaMinimo, minimo), 0, 5);
+        // La marca de alcohol va junto al precio y la unidad: es lo que el jefe revisa al aprobar
+        if (pendiente != null) {
+            Label revisaMarca = new Label("Revisa la marca: Enter en un campo te trae aquí y Enter otra vez aprueba.");
+            revisaMarca.getStyleClass().add("texto-suave");
+            revisaMarca.setWrapText(true);
+            revisaMarca.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+            rejilla.add(new javafx.scene.layout.VBox(alcohol, revisaMarca), 0, 5, 2, 1);
+        } else {
+            rejilla.add(alcohol, 0, 5, 2, 1);
+        }
+        rejilla.add(conEtiqueta(etiquetaMinimo, minimo), 0, 7);
         if (pendiente != null) {
             rejilla.add(Campos.campo("Lo que llegó con el alta", inicial, new Label(pendiente.cantidad() > 0
                     ? "Lo capturó " + pendiente.propuestoPor() + ". Entra al inventario al aprobar."
-                    : "No capturó mercancía. Si llegó, escríbela: entra al inventario al aprobar.")), 1, 5);
+                    : "No capturó mercancía. Si llegó, escríbela: entra al inventario al aprobar.")), 1, 7);
         } else if (actual == null && alcance.jefe()) {
             rejilla.add(Campos.campo("Existencia inicial", inicial,
-                    new Label("Lo que tienes hoy en tienda. Después se cambia desde Inventario.")), 1, 5);
+                    new Label("Lo que tienes hoy en tienda. Después se cambia desde Inventario.")), 1, 7);
         } else if (actual == null && alcance.entradas()) {
             rejilla.add(Campos.campo("Lo que llegó", inicial,
-                    new Label("Queda pendiente: entra al inventario cuando el jefe apruebe el producto.")), 1, 5);
+                    new Label("Queda pendiente: entra al inventario cuando el jefe apruebe el producto.")), 1, 7);
         } else if (actual == null) {
             Label sinEntradas = new Label("La mercancía la registra el jefe al aprobarlo.");
             sinEntradas.getStyleClass().add("texto-suave");
             sinEntradas.setWrapText(true);
-            rejilla.add(Campos.campo("Existencia", sinEntradas), 1, 5);
+            rejilla.add(Campos.campo("Existencia", sinEntradas), 1, 7);
         } else {
             Label existencia = new Label(actual.unidad().formato(actual.existencia()));
             existencia.getStyleClass().add("cifra");
-            rejilla.add(Campos.campo("Existencia", existencia, new Label("Se cambia desde Inventario.")), 1, 5);
+            rejilla.add(Campos.campo("Existencia", existencia, new Label("Se cambia desde Inventario.")), 1, 7);
         }
-        rejilla.add(alcohol, 0, 6, 2, 1);
         if (!alcance.datos()) {
             alcohol.setDisable(true); // marcar alcohol es dato del producto («Alta y edición»)
         }
@@ -244,7 +273,17 @@ public class ProductoDialogo extends Dialogo<Producto> {
             alcohol.setDisable(true);
             Label soloJefe = new Label("Solo el jefe puede quitar esta marca.");
             soloJefe.getStyleClass().add("texto-suave");
-            rejilla.add(soloJefe, 0, 7, 2, 1);
+            rejilla.add(soloJefe, 0, 6, 2, 1);
+        }
+        if (!alcance.jefe() && actual != null && (!puedePrecio || alcohol.isDisable())) {
+            // Lo bloqueado se lee en texto con el contraste normal (en gris cuesta leer el valor)
+            Label bloqueado = new Label("Lo cambia el jefe: " + (puedePrecio ? "" : Dinero.formato(actual.precioCentavos())
+                    + " por " + (actual.unidad() == Unidad.KG ? "kilo" : "pieza")) + (!puedePrecio && alcohol.isDisable()
+                    ? " · " : "") + (alcohol.isDisable() ? (actual.esAlcohol() ? "bebida alcohólica"
+                    : "no es bebida alcohólica") : "") + ".");
+            bloqueado.setWrapText(true);
+            bloqueado.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+            cuerpo.getChildren().add(bloqueado);
         }
         cuerpo.getChildren().add(rejilla);
         // Lo que no le toca se ve en gris (el servicio tampoco lo deja cambiar)
@@ -415,6 +454,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
     }
 
     private void guardar() {
+        Producto guardado = null;
         try {
             limpiarError();
             avisoConflicto = null; // el jefe ya vio el conflicto y decidió guardar
@@ -442,11 +482,11 @@ public class ProductoDialogo extends Dialogo<Producto> {
             DatosProducto datos = new DatosProducto(codigo.getText(), nombre.getText(),
                     categoria.getValue().id(), proveedor.getValue().id(), u, precioCentavos, costoCentavos,
                     minimoMilesimas, alcohol.isSelected());
-            aceptar(actual == null
+            guardado = actual == null
                     ? Contenedor.productos().crear(datos, inicialMilesimas)
                     : pendiente != null
                             ? Contenedor.productos().aprobar(actual.id(), original, datos, inicialMilesimas)
-                            : Contenedor.productos().editar(actual.id(), original, datos));
+                            : Contenedor.productos().editar(actual.id(), original, datos);
         } catch (CampoInvalido e) {
             error(e.getMessage());
             e.campo.requestFocus();
@@ -481,6 +521,14 @@ public class ProductoDialogo extends Dialogo<Producto> {
             }
         } catch (ValidacionException e) {
             error(e.getMessage());
+        } catch (com.pos.core.db.DatosException e) {
+            // No se guardó nada (la transacción se deshizo): lo capturado sigue aquí para reintentar
+            e.printStackTrace();
+            error("No se pudo guardar. Intenta de nuevo; si sigue, reinicia la aplicación.");
+        }
+        // Fuera del manejo de arriba: un fallo al recargar la lista no se confunde con un fallo al guardar
+        if (guardado != null) {
+            aceptar(guardado);
         }
     }
 

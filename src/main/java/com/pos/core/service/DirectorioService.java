@@ -48,7 +48,14 @@ public class DirectorioService {
     public Contacto crear(String nombre, String telefono, String notas) {
         Datos d = validar(nombre, telefono, notas);
         return bd.enTransaccion(c -> {
-            exigirVerYAgregar();
+            com.pos.core.model.Usuario quien = exigirVerYAgregar();
+            if (!quien.esJefe()) {
+                // Al cajero no se le dice si el otro está desactivado (no lo ve) ni que lo reactive (no puede)
+                directorio.buscarPorNombre(d.nombre()).ifPresent(otro -> {
+                    throw new ValidacionException("Ya hay un " + singular + " con ese nombre. Si no lo ves en la lista, "
+                            + "pide al jefe que lo revise.");
+                });
+            }
             exigirNombreLibre(d.nombre(), null);
             return directorio.buscarPorId(directorio.insertar(d.nombre(), d.telefono(), d.notas())).orElseThrow();
         });

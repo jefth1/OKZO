@@ -146,6 +146,27 @@ class CajeroCuidaProductosTest {
                 () -> caja.proveedoresJefe.editar(activo.id(), activo, "Lala SA", "", ""));
         assertThrows(ValidacionException.class, () -> caja.proveedoresJefe.cambiarActivo(activo.id(), false));
         assertThrows(ValidacionException.class, () -> caja.clientes.listar(false), "Los clientes son del jefe");
+        // Repetir el nombre de uno desactivado: no se le dice que existe desactivado ni que lo reactive (no puede)
+        ValidacionException e = assertThrows(ValidacionException.class,
+                () -> caja.proveedoresJefe.crear("Bimbo", "", ""));
+        assertEquals("Ya hay un proveedor con ese nombre. Si no lo ves en la lista, pide al jefe que lo revise.",
+                e.getMessage());
+    }
+
+    @Test
+    void cambiarPermisosConservaLosDeUnaVersionMasNueva() {
+        // Un permiso que esta versión no conoce (lo guardó una versión más nueva) no se borra al cambiar los conocidos
+        caja.datos.bd.usar(c -> c.createStatement().executeUpdate("INSERT INTO permisos_usuario (usuario_id, permiso) "
+                + "VALUES (" + caja.ana.id() + ", 'DEL_FUTURO')"));
+        caja.datos.permisosConcedidos.guardar(caja.ana.id(), EnumSet.of(Permiso.VER_INVENTARIO));
+        int futuros = caja.datos.bd.usar(c -> {
+            try (var rs = c.createStatement().executeQuery("SELECT COUNT(*) FROM permisos_usuario WHERE usuario_id = "
+                    + caja.ana.id() + " AND permiso = 'DEL_FUTURO'")) {
+                return rs.getInt(1);
+            }
+        });
+        assertEquals(1, futuros);
+        assertEquals(EnumSet.of(Permiso.VER_INVENTARIO), caja.datos.permisosConcedidos.de(caja.ana.id()));
     }
 
     @Test

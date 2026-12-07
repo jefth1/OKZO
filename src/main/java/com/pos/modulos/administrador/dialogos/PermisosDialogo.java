@@ -28,12 +28,23 @@ public class PermisosDialogo extends Dialogo<PermisosDialogo.Resultado> {
 
     private final Usuario cajero;
     private final Map<Permiso, CheckBox> casillas = new EnumMap<>(Permiso.class);
+    /** Sin «Ver productos e inventario», dice qué permisos marcados no se guardarán. */
+    private final Label avisoDependientes = new Label("Sin «" + Permiso.VER_INVENTARIO.etiqueta() + "», los permisos "
+            + "en gris no se guardan. Vuelve a marcarla para conservarlos.");
     /** Los permisos que muestra la pantalla tal como están guardados (para detectar un cambio de otro jefe). */
     private Set<Permiso> vistos;
 
-    public PermisosDialogo(Usuario cajero, Set<Permiso> actuales) {
+    /** Avisa a la lista que los permisos guardados cambiaron (otro jefe): así su conteo no queda viejo al cancelar. */
+    private final Runnable alDescubrirCambio;
+
+    /**
+     * @param actuales          los permisos guardados, leídos al abrir
+     * @param alDescubrirCambio corre si al guardar resulta que otro jefe ya los había cambiado
+     */
+    public PermisosDialogo(Usuario cajero, Set<Permiso> actuales, Runnable alDescubrirCambio) {
         super("Permisos de " + cajero.nombre());
         this.cajero = cajero;
+        this.alDescubrirCambio = alDescubrirCambio;
         this.vistos = copia(actuales);
         tarjeta.getStyleClass().add("dialogo-ancho");
         Label intro = new Label("Lo que " + cajero.nombre() + " puede hacer cuando no estás. Vender, cobrar y hacer "
@@ -54,8 +65,12 @@ public class PermisosDialogo extends Dialogo<PermisosDialogo.Resultado> {
             casillas.put(p, casilla);
             cuerpo.getChildren().add(fila);
         }
-        // Sin «Ver productos e inventario», lo que depende de verlos no se puede marcar
-        casillas.get(Permiso.VER_INVENTARIO).selectedProperty().addListener((o, antes, ahora) -> ajustarDependientes());
+        avisoDependientes.getStyleClass().add("mensaje-aviso");
+        avisoDependientes.setWrapText(true);
+        avisoDependientes.setMinHeight(Region.USE_PREF_SIZE);
+        cuerpo.getChildren().add(2, avisoDependientes);
+        // Sin «Ver productos e inventario», lo que depende de verlos queda en gris (y no se guarda)
+        casillas.values().forEach(c -> c.selectedProperty().addListener((o, antes, ahora) -> ajustarDependientes()));
         mostrar(vistos);
         // Espacio marca la casilla enfocada; Enter guarda (las casillas no usan Enter)
         cuerpo.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
@@ -73,22 +88,27 @@ public class PermisosDialogo extends Dialogo<PermisosDialogo.Resultado> {
         ajustarDependientes();
     }
 
+    /**
+     * Sin «Ver productos e inventario» las que dependen de verlos se ven en gris, pero conservan su marca mientras se
+     * edita: volver a marcarla deshace el gesto. Al guardar, una dependiente sin «Ver» no cuenta ({@link #marcados}).
+     */
     private void ajustarDependientes() {
         boolean ver = casillas.get(Permiso.VER_INVENTARIO).isSelected();
         casillas.forEach((p, c) -> {
             if (p.necesitaVer()) {
-                if (!ver) {
-                    c.setSelected(false);
-                }
                 c.setDisable(!ver);
             }
         });
+        avisoDependientes.setVisible(!ver && casillas.entrySet().stream()
+                .anyMatch(e -> e.getKey().necesitaVer() && e.getValue().isSelected()));
+        avisoDependientes.setManaged(avisoDependientes.isVisible());
     }
 
     private Set<Permiso> marcados() {
         Set<Permiso> s = EnumSet.noneOf(Permiso.class);
+        boolean ver = casillas.get(Permiso.VER_INVENTARIO).isSelected();
         casillas.forEach((p, c) -> {
-            if (c.isSelected()) {
+            if (c.isSelected() && (ver || !p.necesitaVer())) {
                 s.add(p);
             }
         });
@@ -105,6 +125,7 @@ public class PermisosDialogo extends Dialogo<PermisosDialogo.Resultado> {
             vistos = copia(e.actuales());
             mostrar(vistos);
             error(e.getMessage());
+            alDescubrirCambio.run();
             return;
         } catch (ValidacionException e) {
             error(e.getMessage());

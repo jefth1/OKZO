@@ -1,6 +1,6 @@
 # Alcance · 1.0.1 · G4c: lanzamiento
 
-Revisa el commit `c3662de` con `git show c3662de`. El detalle está en `contexto/05-modulos.md`, en la nota «Hecho
+Revisa los commits `c3662de`, `f25f424` (notas de Sonnet r1) y `f020928` (texto de Respaldos), con `git show <hash>`. El detalle está en `contexto/05-modulos.md`, en la nota «Hecho
 (G4c)» de la sección G4.
 
 ## Qué entra

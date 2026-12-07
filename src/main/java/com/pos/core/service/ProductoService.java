@@ -182,8 +182,8 @@ public class ProductoService {
                     "«" + actual.nombre() + "» ya no está por aprobar: alguien más lo revisó. Vuelve a abrir la lista."));
             Producto guardado = guardarCambios(jefe, actual, original, d);
             if (cantidad > 0) {
-                // Long.valueOf: con un long y un Long, el operador ?: desempacaría el null del costo pendiente
-                Long costo = d.costoCentavos() > 0 ? Long.valueOf(d.costoCentavos()) : alta.costoUnitarioCentavos();
+                // El costo que confirmó el jefe (el formulario le muestra el del alta); vacío: la entrada va sin costo
+                Long costo = d.costoCentavos() > 0 ? Long.valueOf(d.costoCentavos()) : null;
                 productos.moverExistencia(id, cantidad, TipoMovimiento.ENTRADA, "Alta del producto (la registró "
                         + alta.propuestoPor() + ")", alta.usuarioId(), Fechas.marca(reloj), costo, d.proveedorId());
             }

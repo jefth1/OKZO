@@ -1367,17 +1367,20 @@ class VistasTest {
                         .map(n -> (javafx.scene.control.CheckBox) n).toList();
                 String marcadas = casillas.stream().map(c -> c.isSelected() ? "1" : "0")
                         .collect(java.util.stream.Collectors.joining());
-                // Sin «Ver productos e inventario», lo que depende de verlos se desmarca y no se puede marcar
+                // Sin «Ver productos e inventario», lo que depende de verlos queda en gris con su marca y un aviso dice
+                // que no se guardará; volver a marcarla deshace el gesto
                 casillas.get(0).setSelected(false);
+                boolean avisa = dialogo.lookupAll(".label").stream().anyMatch(n -> n.isVisible()
+                        && ((Label) n).getText().contains("los permisos en gris no se guardan"));
                 String sinVer = casillas.get(1).isSelected() + " " + casillas.get(1).isDisabled() + " "
-                        + casillas.get(2).isDisabled();
+                        + casillas.get(2).isDisabled() + " " + avisa;
                 casillas.get(0).setSelected(true);
-                casillas.get(1).setSelected(true);
+                String deshecho = casillas.get(1).isSelected() + " " + casillas.get(1).isDisabled();
                 casillas.get(4).setSelected(true); // ajustar existencias
                 sinRecortes(dialogo);
-                visto.set(marcadas + "|" + sinVer);
+                visto.set(marcadas + "|" + sinVer + "|" + deshecho);
             });
-            assertEquals("111000|false true false", visto.get(), "Por omisión: ver, entradas y proveedores");
+            assertEquals("111000|true true false true|true false", visto.get(), "Por omisión: ver, entradas y proveedores");
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "17b-usuarios-permisos-guardados", raiz -> {
                 Parent dialogo = abrirPermisosDeAna.apply(raiz);
                 ((javafx.scene.control.CheckBox) dialogo.lookupAll(".check-box").stream().toList().get(4)).setSelected(true);
@@ -1439,7 +1442,7 @@ class VistasTest {
                         + ((Label) raiz.lookup("#seccion")).getText() + "|" + boton(raiz, "Caja").getText());
             });
             assertEquals("[Productos, Inventario, Proveedores]|[Código, Producto, Categoría, Precio, Existencia, Mínimo]"
-                    + "|false|Productos|Caja", visto.get());
+                    + "|false|Productos|Caja  F5", visto.get());
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18c-cajero-entrada", raiz -> {
                 navegar(raiz, "Inventario");
                 String botones = raiz.lookupAll(".button").stream().map(n -> (Button) n)
@@ -1474,10 +1477,23 @@ class VistasTest {
                         .toList() + "|" + raiz.lookupAll(".check-box").stream().anyMatch(javafx.scene.Node::isVisible));
             });
             assertEquals("[Nuevo proveedor  Ctrl+N]|false", visto.get(), "Agrega; editar y desactivar son del jefe");
+            // Solo con «Proveedores»: el botón de Caja y el panel se llaman «Proveedores»
+            Sesion.cerrar();
+            Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+            Contenedor.usuarios().cambiarPermisos(ana.id(), com.pos.core.model.Permiso.porOmision(),
+                    java.util.Set.of(com.pos.core.model.Permiso.PROVEEDORES));
+            Sesion.cerrar();
+            Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "18d2-cajero-solo-proveedores", raiz ->
+                    visto.set(boton(raiz, "Proveedores").getText()));
+            assertEquals("Proveedores  F5", visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18d3-panel-solo-proveedores", raiz ->
+                    visto.set(((Label) raiz.lookup("#seccion")).getText() + "|" + boton(raiz, "Caja").getText()));
+            assertEquals("Proveedores|Caja  F5", visto.get());
             // Sin ningún permiso de productos: ni botón ni F5
             Sesion.cerrar();
             Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
-            Contenedor.usuarios().cambiarPermisos(ana.id(), com.pos.core.model.Permiso.porOmision(), java.util.Set.of());
+            Contenedor.usuarios().cambiarPermisos(ana.id(), java.util.Set.of(com.pos.core.model.Permiso.PROVEEDORES), java.util.Set.of());
             Sesion.cerrar();
             Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
             capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "18e-cajero-sin-permisos", raiz -> {
@@ -1495,7 +1511,7 @@ class VistasTest {
             bdConfigurada.usar(c -> c.createStatement().executeUpdate("UPDATE tienda SET revisar_permisos = 1"));
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18f-inicio-revisar-permisos", raiz -> {
                 Label titulo = raiz.lookupAll(".label").stream().map(n -> (Label) n)
-                        .filter(l -> "Tus cajeros ya pueden cuidar los productos cuando no estás".equals(l.getText()))
+                        .filter(l -> "Tus cajeros pueden cuidar los productos cuando no estás".equals(l.getText()))
                         .findFirst().orElseThrow();
                 sinRecortes(titulo.getParent());
                 visto.set(String.valueOf(titulo.isVisible() && titulo.getParent().isVisible()));

@@ -84,6 +84,9 @@ public final class Contenedor {
      */
     public static void usarRelojDePrueba(Clock relojFijo) {
         relojDePrueba = relojFijo;
+        if (relojFijo == null) {
+            reloj = Clock.systemDefaultZone(); // al terminar la prueba, nadie hereda su fecha
+        }
     }
 
     /** El reloj con el que se crearon los servicios (para fechas que muestra la pantalla). */

@@ -62,7 +62,13 @@ public class PanelAdministradorController implements PanelJefe {
         }
         // Atajos de la sección visible, solo si no hay un diálogo encima
         raiz.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (capas.getChildren().size() == 1 && actual != null && actual.atajo(e)) {
+            if (capas.getChildren().size() != 1) {
+                return;
+            }
+            if (e.getCode() == javafx.scene.input.KeyCode.F5) {
+                e.consume();
+                com.pos.app.Navegador.irACaja(); // F5 va y viene entre Caja y el panel (la caja conserva su ticket)
+            } else if (actual != null && actual.atajo(e)) {
                 e.consume();
             }
         });

@@ -588,7 +588,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 | Ver productos e inventario | Sí | Productos, existencias y movimientos, **sin costos** |
 | Registrar entradas | Sí | Entrada de mercancía con proveedor y costo de la factura |
 | Proveedores | Sí | Ver y agregar proveedores (editar y desactivar: jefe) |
-| Alta y edición de productos | No | Proponer productos nuevos (el jefe los aprueba) y cambiar nombre, código, categoría y mínimo |
+| Alta y edición de productos | No | Proponer productos nuevos (el jefe los aprueba) y cambiar nombre, código, categoría, proveedor habitual y mínimo; marcar un producto como bebida alcohólica (quitar la marca: jefe), lo que lo bloquea de inmediato en Caja fuera del horario |
 | Ajustar existencias | No | Merma, conteo y correcciones, con motivo |
 | Cambiar precios y costos | No | Precio, costo y unidad de productos existentes; ver costos |
 
@@ -794,6 +794,20 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   - `timeout-minutes` en los flujos;
   - la etiqueta debe coincidir con la versión del `pom.xml`.
 - ✅ Aprobado por Sonnet en la r2 (`contexto/revisiones/v101-G4c/`).
+
+*Cierre de la 1.0.1 (2026-12-07):*
+- **Codex, ronda 1 de G3a–G4c:**
+  - Astra aprobó G3a; las demás revisiones pidieron cambios;
+  - todo se corrigió en `06bdd55` y `c5be967`; las respuestas, punto por punto, están en cada `respuesta-r1.md`;
+  - Sonnet aprobó esas correcciones (`contexto/revisiones/v101-codex-r1-sonnet.md`).
+- **Decisión del dueño:** cerrar la versión **sin la ronda 2 de Codex ni la auditoría final** («avancemos sin Codex,
+  ya estamos por finalizar»), porque la cuota de Codex se agotó. Queda como excepción al flujo de
+  `06-flujo-revision.md`.
+- **Respaldo de esa decisión:**
+  - 400 pruebas en local y en GitHub, con pantalla virtual;
+  - la prueba de arranque del paquete Linux;
+  - la revisión de código de Sonnet.
+
 
 ### Decisiones técnicas (G1a · arranque seguro)
 - Paquete `core/datos`: `CarpetaDatos` (rutas, permisos 700/600, sincronizar archivo y carpeta), `CandadoInstancia`

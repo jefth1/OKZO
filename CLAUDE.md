@@ -30,4 +30,4 @@ Claude Opus actúa como **desarrollador principal especializado en puntos de ven
 - [x] Módulo 1: Login (configuración inicial, login PIN/contraseña, apariencia por trabajador)
 - [x] Módulo 2: Caja (venta, cobro, pausas, devoluciones, cancelación, apertura y corte; impresión de ticket pendiente)
 - [x] Módulo 3: Jefe — [x] sección C (productos, categorías, inventario) · [x] D (usuarios, proveedores, clientes, configuración) · [x] E1 (inicio, reportes, cortes) · [x] E2 (Excel: exportar e importar inventario)
-- [ ] Versión 1.0.1 (rama `version-1.0.1`, plan en `contexto/05-modulos.md`): [x] G1 datos seguros · [x] G2 caja · [x] G3 permisos del cajero · [x] G4 pulido, limpieza y lanzamiento · [ ] revisiones de Codex pendientes y auditoría final. Sin impresión de tickets.
+- [x] Versión 1.0.1 (rama `version-1.0.1`, PR #1, plan en `contexto/05-modulos.md`): G1 datos seguros · G2 caja · G3 permisos del cajero · G4 pulido, limpieza y lanzamiento. Cerrada sin la ronda 2 de Codex por decisión del dueño (ver «Cierre de la 1.0.1»). Sin impresión de tickets. Falta: fusionar el PR y subir la etiqueta `v1.0.1` (lo decide el dueño).
