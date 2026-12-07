@@ -795,6 +795,20 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   - la etiqueta debe coincidir con la versión del `pom.xml`.
 - ✅ Aprobado por Sonnet en la r2 (`contexto/revisiones/v101-G4c/`).
 
+*Cierre de la 1.0.1 (2026-12-07):*
+- **Codex, ronda 1 de G3a–G4c:**
+  - Astra aprobó G3a; las demás revisiones pidieron cambios;
+  - todo se corrigió en `06bdd55` y `c5be967`; las respuestas, punto por punto, están en cada `respuesta-r1.md`;
+  - Sonnet aprobó esas correcciones (`contexto/revisiones/v101-codex-r1-sonnet.md`).
+- **Decisión del dueño:** cerrar la versión **sin la ronda 2 de Codex ni la auditoría final** («avancemos sin Codex,
+  ya estamos por finalizar»), porque la cuota de Codex se agotó. Queda como excepción al flujo de
+  `06-flujo-revision.md`.
+- **Respaldo de esa decisión:**
+  - 400 pruebas en local y en GitHub, con pantalla virtual;
+  - la prueba de arranque del paquete Linux;
+  - la revisión de código de Sonnet.
+
+
 ### Decisiones técnicas (G1a · arranque seguro)
 - Paquete `core/datos`: `CarpetaDatos` (rutas, permisos 700/600, sincronizar archivo y carpeta), `CandadoInstancia`
   (`FileChannel.tryLock` sobre `okzo.lock`), `InspectorBase` (revisión de solo lectura: `quick_check`, versión,
