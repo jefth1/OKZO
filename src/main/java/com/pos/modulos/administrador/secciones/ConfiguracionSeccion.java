@@ -137,8 +137,8 @@ public class ConfiguracionSeccion extends VistaSeccion {
                 com.pos.modulos.login.RestaurarRespaldoController.abrirDesdePanel(restaurarRespaldo));
         VBox respaldos = tarjeta("Respaldos",
                 texto("Una copia de todos los datos de la tienda. OKZO guarda una copia automática después de cada "
-                        + "corte y antes de actualizarse, y conserva las " + RespaldoService.AUTOMATICOS_QUE_SE_CONSERVAN
-                        + " más recientes.", false),
+                        + "corte (conserva las " + RespaldoService.AUTOMATICOS_QUE_SE_CONSERVAN + " más recientes) y antes "
+                        + "de actualizarse (esas no se borran).", false),
                 ultimoRespaldo, fila(respaldarAhora, respaldarEnCarpeta), mensajeRespaldo,
                 texto("La copia contiene los datos de la tienda (ventas, clientes y cuentas): guárdala en un lugar "
                         + "seguro y también fuera de esta computadora, por ejemplo en una memoria USB que guardes tú.",

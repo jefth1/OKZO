@@ -793,6 +793,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   - la prueba de arranque también se niega con `-Dokzo.db`;
   - `timeout-minutes` en los flujos;
   - la etiqueta debe coincidir con la versión del `pom.xml`.
+- ✅ Aprobado por Sonnet en la r2 (`contexto/revisiones/v101-G4c/`).
 
 ### Decisiones técnicas (G1a · arranque seguro)
 - Paquete `core/datos`: `CarpetaDatos` (rutas, permisos 700/600, sincronizar archivo y carpeta), `CandadoInstancia`

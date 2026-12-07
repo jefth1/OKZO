@@ -14,3 +14,8 @@
 - **[INFO] `pruebas.yml` en main/master:** se deja así, porque esas ramas no reciben push directo; los pull requests a
   ellas sí corren las pruebas.
 - **[INFO] Argumento de Windows sin comillas:** corregido, ahora va entre comillas.
+
+## Tras la r2 (aprobado)
+- **[BAJA] La tarjeta «Respaldos» de Configuración:** corregido. Ahora dice «después de cada corte (conserva las 30 más
+  recientes) y antes de actualizarse (esas no se borran)».
+- **[INFO] `Tipo.automatico()` sin uso en producción:** se deja. Lo usan las pruebas y describe el tipo.
