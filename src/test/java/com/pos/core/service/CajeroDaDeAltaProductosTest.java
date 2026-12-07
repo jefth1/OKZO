@@ -265,5 +265,35 @@ class CajeroDaDeAltaProductosTest {
         assertTrue(caja.productosJefe.listar(new FiltroProductos("Galletas", null, false, false)).get(0).porAprobar());
         caja.productosJefe.cambiarActivo(p.id(), false);
         assertEquals(0, caja.productosJefe.porAprobar(), "Desactivarlo es rechazar la propuesta");
+        DatosProducto vista = DatosProducto.de(caja.productosJefe.buscar(p.id()));
+        ValidacionException e = assertThrows(ValidacionException.class,
+                () -> caja.productosJefe.aprobar(p.id(), vista, vista, 12 * PIEZA));
+        assertEquals("«Galletas María» está desactivado: reactívalo antes de aprobarlo.", e.getMessage());
+        assertEquals(0, caja.existencia(p), "No entró nada");
+    }
+
+    @Test
+    void sinPermisoDeDatosNoMarcaAlcohol() {
+        anaCon(Permiso.VER_INVENTARIO, Permiso.PRECIOS_Y_COSTOS);
+        DatosProducto leche = DatosProducto.de(caja.productosJefe.buscar(caja.leche.id()));
+        ValidacionException e = assertThrows(ValidacionException.class, () -> caja.productosJefe.editar(
+                caja.leche.id(), leche, cambiar(leche, leche.nombre(), leche.precioCentavos(), true)));
+        assertEquals("No tienes permiso para dar de alta o editar productos. Pídeselo al jefe.", e.getMessage());
+    }
+
+    @Test
+    void laImportacionNoTocaLoQueEstaPorAprobar() throws Exception {
+        altaDeAna();
+        comoJefe();
+        Path archivo = carpeta.resolve("entrada.xlsx");
+        try (com.pos.core.util.LibroExcel libro = new com.pos.core.util.LibroExcel()) {
+            libro.hoja("Inventario", ImportacionService.COLUMNAS.toArray(String[]::new));
+            libro.fila(new Object[] {"7610", "Galletas María", null, null, null, null, null, "6", null});
+            libro.guardar(archivo);
+        }
+        ImportacionService.Renglon r = caja.importacion.analizar(archivo).renglones().get(0);
+        assertEquals(ImportacionService.Accion.ERROR, r.accion());
+        assertEquals("«Galletas María» está por aprobar: apruébalo en Productos (con lo que llegó) o quítalo del "
+                + "archivo.", r.detalle());
     }
 }

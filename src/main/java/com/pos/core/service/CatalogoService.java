@@ -42,8 +42,7 @@ public class CatalogoService {
         if (limpio.length() < 2) {
             return List.of();
         }
-        // Lo que está por aprobar no se ofrece: Caja no lo puede vender
-        return productos.buscarPorTexto(limpio, MAX_RESULTADOS).stream().filter(p -> !p.porAprobar())
-                .map(Permisos::sinCosto).toList();
+        // El DAO no ofrece lo que está por aprobar (Caja no lo puede vender)
+        return productos.buscarPorTexto(limpio, MAX_RESULTADOS).stream().map(Permisos::sinCosto).toList();
     }
 }

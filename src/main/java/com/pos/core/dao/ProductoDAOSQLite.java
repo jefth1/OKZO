@@ -69,7 +69,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
         String patron = "%" + escaparLike(buscado) + "%";
         return bd.usar(c -> {
             List<Producto> encontrados = new ArrayList<>();
-            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND nombre_busqueda IS NOT NULL"
+            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND por_aprobar = 0"
+                    + " AND nombre_busqueda IS NOT NULL"
                     + " AND (nombre_busqueda LIKE ? ESCAPE '\\' OR lower(codigo_barras) LIKE ? ESCAPE '\\')"
                     + " ORDER BY nombre_busqueda, id LIMIT ?";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -79,7 +80,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 encontrados.addAll(lista(ps));
             }
             try (PreparedStatement ps = c.prepareStatement(
-                    "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND nombre_busqueda IS NULL")) {
+                    "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND por_aprobar = 0"
+                            + " AND nombre_busqueda IS NULL")) {
                 encontrados.addAll(filtrarPorTexto(lista(ps), texto));
             }
             return ordenar(encontrados).stream().limit(limite).toList();

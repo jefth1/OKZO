@@ -173,6 +173,11 @@ public class ProductoService {
         return bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             Producto actual = exigir(id);
+            if (!actual.activo()) {
+                // Desactivarlo fue rechazar la propuesta: para aprobarlo, primero se reactiva (con su aviso)
+                throw new ValidacionException("«" + actual.nombre() + "» está desactivado: reactívalo antes de "
+                        + "aprobarlo.");
+            }
             AltaPendiente alta = productos.altaPendiente(id).orElseThrow(() -> new ValidacionException(
                     "«" + actual.nombre() + "» ya no está por aprobar: alguien más lo revisó. Vuelve a abrir la lista."));
             Producto guardado = guardarCambios(jefe, actual, original, d);
@@ -256,7 +261,8 @@ public class ProductoService {
     /**
      * Cada campo que cambia, con su permiso. Datos (nombre, código, categoría, proveedor, mínimo): «Alta y edición de
      * productos». Precio y unidad: «Cambiar precios y costos», salvo en un producto por aprobar (es una propuesta que
-     * el jefe revisa). Costo: siempre «Cambiar precios y costos». Alcohol: se puede marcar, no quitar.
+     * el jefe revisa). Costo: siempre «Cambiar precios y costos». Alcohol: se puede marcar (con «Alta y edición»), no
+     * quitar.
      */
     private void exigirPermisosDeCampos(Usuario u, Producto actual, DatosProducto d) {
         if (!Objects.equals(actual.codigoBarras(), d.codigoBarras()) || !Objects.equals(actual.nombre(), d.nombre())
@@ -274,6 +280,9 @@ public class ProductoService {
         }
         if (actual.esAlcohol() && !d.esAlcohol()) {
             throw new ValidacionException("Solo el jefe puede quitar la marca de bebida alcohólica.");
+        }
+        if (!actual.esAlcohol() && d.esAlcohol()) {
+            permisos.exigir(Permiso.ALTA_PRODUCTOS); // clasificar el producto es dato del producto
         }
     }
 

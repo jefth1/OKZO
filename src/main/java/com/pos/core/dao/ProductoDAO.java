@@ -16,7 +16,7 @@ public interface ProductoDAO {
 
     Optional<Producto> buscarPorId(long id);
 
-    /** Productos activos cuyo nombre o código contiene el texto (sin distinguir mayúsculas). */
+    /** Productos a la venta (activos y aprobados) cuyo nombre o código contiene el texto (sin acentos ni mayúsculas). */
     List<Producto> buscarPorTexto(String texto, int limite);
 
     /**

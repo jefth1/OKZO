@@ -236,6 +236,9 @@ public class ProductoDialogo extends Dialogo<Producto> {
             rejilla.add(Campos.campo("Existencia", existencia, new Label("Se cambia desde Inventario.")), 1, 5);
         }
         rejilla.add(alcohol, 0, 6, 2, 1);
+        if (!alcance.datos()) {
+            alcohol.setDisable(true); // marcar alcohol es dato del producto («Alta y edición»)
+        }
         if (!alcance.jefe() && actual != null && actual.esAlcohol()) {
             // El cajero puede marcar un producto como alcohol, nunca quitar la marca
             alcohol.setDisable(true);
