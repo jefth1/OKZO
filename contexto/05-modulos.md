@@ -455,6 +455,35 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
    Al ir al panel, la caja queda **en espera con su ticket** (como Apariencia) y al volver sigue igual. Cerrar sesión o
    la ventana desde el panel también pausa esa venta. Cuando quien cancela ya es un jefe activo, la autorización es
    una confirmación (sin volver a pedir su contraseña) y la bitácora lo anota; el servicio lo verifica.
+   *Hecho (G2a, aprobado):*
+   - **Navegación:** la barra superior muestra al jefe «Caja» en su panel y «Panel del jefe» en la caja.
+     `Navegador.irACaja` e `irAlPanelDelJefe` conservan vivas ambas raíces, y cada una corre su `AL_VOLVER` al
+     reaparecer: el panel actualiza la sección visible y la caja refresca y enfoca el escaneo. Se descartan al
+     cerrar sesión o al volver a entrar.
+   - **Salir con la caja en espera:** la acción de salir de la caja (pausar la venta) sigue registrada mientras el
+     jefe está en su panel. Si no se puede pausar, `irADondeEstaElAviso` lo lleva a la caja.
+   - **Apertura:** el jefe puede volver a su panel desde «Abrir caja».
+   - **Confirmación del jefe:** `AuthService.confirmarComoJefe` relee al jefe en sesión y emite una `Autorizacion`
+     *propia*. `Permisos.exigirJefeActivo` exige que quien opera sea ese jefe. La bitácora agrega «· confirmó el
+     jefe en sesión». `AutorizacionDialogo` le muestra «Confirmar» / «Volver», sin contraseña. **Solo para
+     cancelar** (`Operacion.confirmablePorElJefe`): una devolución saca efectivo y pide la contraseña del jefe
+     aunque sea él quien la hace.
+   - **Al volver al panel:** la sección visible corre `VistaSeccion.alVolver()`, que por omisión es `alMostrar()`.
+     Configuración no recarga sus campos para no pisar lo que el jefe dejó escrito. Si el refresco de una
+     pantalla falla, la pantalla se muestra igual y la X sigue rechazando el cierre.
+   - **Barra superior:**
+     - las acciones van en un `FlowPane` alineado a la derecha y, si no caben (1000 × 640 con letra muy grande),
+       se acomodan en más filas;
+     - si ni así caben junto a un nombre de tienda largo (hasta 40 letras), `BarraSuperiorController.acomodar` las
+       baja a una fila propia, debajo del nombre;
+     - sola en su fila, la identidad llega al extremo derecho del cielo, que es claro en modo oscuro. Por eso lleva
+       fondo de superficie (pseudoclase `:sola`), como la pastilla;
+     - al volver a una pantalla en espera, la barra toma el nombre vigente de la tienda.
+   - **Si no se puede salir:** «Cerrar sesión» y la X siguen la misma ruta. Si la pausa falla o lanza un error, la
+     sesión sigue abierta y el jefe vuelve a la caja, donde está el aviso, aunque falle el refresco.
+   - **Fallos técnicos:** al confirmar o autorizar, el diálogo sigue abierto con «no se cambió nada; vuelve a
+     intentarlo». Al volver a la caja, si falla el refresco, la caja avisa y el foco regresa igual.
+   - **Devolución desde la caja del jefe:** la ayuda le habla a él: «Escribe tu contraseña para autorizar».
 2. **Corte con el resumen completo:** al confirmar se compara todo lo que el cajero vio (fondo, número de ventas,
    importes por método, devoluciones, esperado). Si algo cambió, no cierra y vuelve a mostrar el resumen nuevo.
 3. **Impresión:** se quita del cobro el aviso «disponible cuando se conecte una impresora»; la falta de impresión se

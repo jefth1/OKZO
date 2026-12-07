@@ -141,7 +141,7 @@ public class DevolucionService {
                         "Devolución folio " + folio, usuario.id(), fecha);
             }
             bitacora.registrar(usuario.id(), jefe.id(), Evento.DEVOLUCION,
-                    "Folio " + folio + ": " + Dinero.formato(total) + " en efectivo");
+                    "Folio " + folio + ": " + Dinero.formato(total) + " en efectivo" + autorizacion.notaBitacora());
             return total;
         });
     }

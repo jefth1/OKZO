@@ -44,6 +44,16 @@ public final class Navegador {
     static java.util.function.Consumer<String> avisarQueNoSePuedeSalir = Navegador::alerta;
     /** La alerta de espera abierta, si la hay: se retira sola cuando termina el último cambio en curso. */
     private static javafx.scene.control.Alert alertaDeEspera;
+    /**
+     * Con el jefe, su caja y su panel quedan vivos al cambiar entre ellos (como con Apariencia): la caja conserva su
+     * ticket y el panel su sección. Se descartan al cerrar sesión o al volver a entrar al panel.
+     */
+    private static Parent cajaDelJefe;
+    private static Parent panelDelJefe;
+    /** Vista que se está cargando (la barra superior lo usa para saber si está en la caja o en el panel). */
+    private static Vista enCarga;
+    /** Propiedad de una raíz con lo que debe correr al volver a mostrarse (p. ej. refrescar la sección). */
+    public static final String AL_VOLVER = "okzo.alVolver";
     /** Mensaje que el login muestra una vez al abrirse (p. ej. «tu contraseña cambió»). */
     private static String avisoParaElLogin;
 
@@ -93,8 +103,8 @@ public final class Navegador {
             e.printStackTrace(); // detalle técnico a la consola; la venta sigue en pantalla
             listo = false;
         }
-        if (!listo && panelEnEspera != null) {
-            volverAlPanel();
+        if (!listo) {
+            irADondeEstaElAviso();
         }
         return listo;
     }
@@ -122,7 +132,78 @@ public final class Navegador {
         Usuario usuario = Sesion.usuario();
         GestorTema.aplicarPantalla(ventana, Sesion.apariencia().pantalla());
         antesDeSalir = null; // el panel nuevo registra la suya al cargarse
+        cajaDelJefe = null;
+        panelDelJefe = null;
         mostrar(usuario.esJefe() ? Vista.PANEL_ADMINISTRADOR : Vista.PANEL_TRABAJADOR);
+    }
+
+    /**
+     * El jefe pasa de su panel a la caja (la única caja de la tienda, con su propia cuenta). El panel queda en espera
+     * tal como estaba; la caja se crea la primera vez y después conserva su ticket.
+     */
+    public static void irACaja() {
+        if (escena.getRoot() != cajaDelJefe) {
+            panelDelJefe = escena.getRoot();
+        }
+        if (cajaDelJefe == null) {
+            cajaDelJefe = cargar(Vista.PANEL_TRABAJADOR); // registra su acción al salir (pausar la venta)
+        }
+        ponerRaiz(cajaDelJefe);
+    }
+
+    /** El jefe vuelve de la caja a su panel; la caja queda en espera con su ticket. */
+    public static void irAlPanelDelJefe() {
+        if (escena.getRoot() != panelDelJefe) {
+            cajaDelJefe = escena.getRoot();
+        }
+        if (panelDelJefe == null) {
+            panelDelJefe = cargar(Vista.PANEL_ADMINISTRADOR);
+        }
+        ponerRaiz(panelDelJefe);
+    }
+
+    /** Muestra una raíz que ya existía, con el tema vigente, y corre lo que tenga para cuando vuelve. */
+    private static void ponerRaiz(Parent raiz) {
+        escena.setRoot(raiz);
+        GestorTema.aplicar(escena, aparienciaActual());
+        // El jefe pudo renombrar la tienda en la otra pantalla
+        if (raiz.lookup("#nombreTienda") instanceof javafx.scene.control.Label marca) {
+            try {
+                marca.setText(Contenedor.configuracion().nombreTienda());
+            } catch (RuntimeException e) {
+                e.printStackTrace(); // se queda el nombre que ya mostraba
+            }
+        }
+        if (raiz.getProperties().get(AL_VOLVER) instanceof Runnable alVolver) {
+            try {
+                alVolver.run();
+            } catch (RuntimeException e) {
+                // La pantalla ya cambió con lo que tenía; si la actualización falla, se sigue viendo y usando
+                e.printStackTrace();
+            }
+        }
+    }
+
+    /**
+     * Si no se pudo salir porque la venta no se guardó, se lleva al usuario a donde está el aviso: lo que había
+     * debajo de Apariencia y, si el jefe estaba en su panel con la caja en espera, a la caja.
+     */
+    private static void irADondeEstaElAviso() {
+        try {
+            if (panelEnEspera != null) {
+                volverAlPanel();
+            }
+            if (cajaDelJefe != null && escena.getRoot() != cajaDelJefe) {
+                irACaja();
+            }
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // la salida ya se rechazó: no llegar al aviso no debe cerrar la ventana
+        }
+    }
+
+    /** @return la vista que se está cargando en este momento (o null) */
+    public static Vista vistaEnCarga() {
+        return enCarga;
     }
 
     /** @return true si la sesión se cerró; false si el panel lo impidió (la sesión sigue abierta) */
@@ -143,12 +224,22 @@ public final class Navegador {
         }
         // Con la sesión aún abierta (pausar la venta exige usuario). La acción se conserva hasta que salga
         // bien: si falla (o lanza un error), la sesión sigue abierta y un nuevo intento la repite.
-        if (antesDeSalir != null && !antesDeSalir.getAsBoolean()) {
+        boolean listo;
+        try {
+            listo = antesDeSalir == null || antesDeSalir.getAsBoolean();
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // como con la X: la venta sigue en pantalla y la sesión abierta
+            listo = false;
+        }
+        if (!listo) {
+            irADondeEstaElAviso();
             return false;
         }
         antesDeSalir = null;
         Sesion.cerrar();
         panelEnEspera = null;
+        cajaDelJefe = null;
+        panelDelJefe = null;
         focoAlVolver = null;
         ventana.setFullScreen(false); // el login nunca queda atrapado en pantalla completa
         avisoParaElLogin = aviso;
@@ -263,10 +354,14 @@ public final class Navegador {
         if (recurso == null) {
             throw new IllegalStateException("No existe la vista " + vista.ruta());
         }
+        Vista anterior = enCarga;
+        enCarga = vista;
         try {
             return new FXMLLoader(recurso).load();
         } catch (IOException e) {
             throw new IllegalStateException("No se pudo cargar la vista " + vista.ruta(), e);
+        } finally {
+            enCarga = anterior;
         }
     }
 }

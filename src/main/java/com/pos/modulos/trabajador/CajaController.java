@@ -64,6 +64,9 @@ public class CajaController {
     @FXML private Button reintentarRespaldo;
 
     private final Ticket ticket = new Ticket();
+    private static final String NO_SE_ACTUALIZO = "No se pudo actualizar la caja. La venta en pantalla sigue igual.";
+    private static final String FALLO_TECNICO = "No se pudo completar por un problema técnico. "
+            + "Revisa la venta en pantalla y vuelve a intentarlo.";
 
     @FXML
     private void initialize() {
@@ -88,6 +91,23 @@ public class CajaController {
         } else {
             enfocarEscaneo();
         }
+        // La caja del jefe queda en espera mientras él está en su panel: al volver, sigue igual y al día
+        raiz.getProperties().put(Navegador.AL_VOLVER, (Runnable) () -> {
+            try {
+                refrescar();
+                actualizarAvisoRespaldo();
+            } catch (RuntimeException e) {
+                e.printStackTrace(); // el ticket en pantalla sigue igual; solo no se actualizó lo de alrededor
+                if (!mensaje.isVisible()) { // p. ej. el aviso de que no se pudo salir: ese explica qué hacer
+                    Controles.mostrarMensaje(mensaje, NO_SE_ACTUALIZO);
+                }
+            }
+            if (capas.getChildren().size() == 1) {
+                enfocarEscaneo();
+            } else {
+                Dialogo.activo(capas).ifPresent(Dialogo::reenfocar); // p. ej. la apertura que quedó pendiente
+            }
+        });
     }
 
     // ---------- Tabla ----------
@@ -138,6 +158,7 @@ public class CajaController {
     }
 
     /** Vuelve a pintar ticket, totales y ventas en pausa. */
+    /** Vuelve a pintar el ticket (en memoria) y el número de pausadas; no lanza. */
     private void refrescar() {
         int seleccion = tabla.getSelectionModel().getSelectedIndex();
         tabla.getItems().setAll(ticket.renglones());
@@ -149,10 +170,16 @@ public class CajaController {
         long granel = ticket.renglonesGranel();
         articulos.setText(piezas + (piezas == 1 ? " pieza" : " piezas")
                 + (granel > 0 ? " + " + granel + " a granel" : ""));
+        // El conteo de pausadas es lo único que lee la base: si falla (incluso por un problema técnico), el botón
+        // queda sin número y refrescar no lanza. Así quien lo llama tras agregar un producto termina su trabajo
+        // (p. ej. vaciar el código escaneado) y nadie lo vuelve a escanear creyendo que no entró.
         try {
             int pausadas = Contenedor.turnos().abierto().isPresent() ? Contenedor.ventas().pausadas().size() : 0;
             botonReanudar.setText(pausadas > 0 ? "Reanudar  F7 (" + pausadas + ")" : "Reanudar  F7");
         } catch (ValidacionException e) {
+            botonReanudar.setText("Reanudar  F7");
+        } catch (RuntimeException e) {
+            e.printStackTrace();
             botonReanudar.setText("Reanudar  F7");
         }
     }
@@ -521,7 +548,12 @@ public class CajaController {
         // su propio botón "Cerrar sesión".
         raiz.getTop().setDisable(true);
         dialogo.alCerrar(() -> {
-            refrescar();
+            try {
+                refrescar();
+            } catch (RuntimeException e) {
+                e.printStackTrace(); // la venta en pantalla sigue igual; lo que siga (p. ej. cancelar) corre de todos modos
+                Controles.mostrarMensaje(mensaje, NO_SE_ACTUALIZO);
+            }
             enfocarEscaneo();
             if (capas.getChildren().size() == 1) {
                 raiz.getTop().setDisable(false);
@@ -549,8 +581,19 @@ public class CajaController {
             }
         } catch (ValidacionException e) {
             error(e.getMessage());
+        } catch (RuntimeException e) {
+            // Fallo técnico (p. ej. la base no respondió): detalle a la consola; al cajero, qué pasó y qué hacer
+            e.printStackTrace();
+            error(FALLO_TECNICO);
         }
-        refrescar();
+        try {
+            refrescar();
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            if (!mensaje.isVisible()) { // el aviso de la operación tiene prioridad
+                Controles.mostrarMensaje(mensaje, NO_SE_ACTUALIZO);
+            }
+        }
         return bien;
     }
 
@@ -579,7 +622,11 @@ public class CajaController {
         } catch (com.pos.core.service.VentaService.TomaPerdidaException e) {
             return true; // la venta ya está guardada (otra ventana la tiene o la regresó a pausa)
         } catch (ValidacionException e) {
-            refrescar();
+            try {
+                refrescar();
+            } catch (RuntimeException fallo) {
+                fallo.printStackTrace(); // el aviso importa más que tener la lista al día
+            }
             avisarAlSalir("No se pudo pausar la venta antes de salir: " + e.getMessage()
                     + " Cóbrala, páusala o cancélala y vuelve a intentar salir.");
             return false;

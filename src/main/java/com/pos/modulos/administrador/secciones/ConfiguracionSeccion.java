@@ -212,6 +212,16 @@ public class ConfiguracionSeccion extends VistaSeccion {
         });
     }
 
+    /**
+     * Al volver de la caja no se recargan los campos: el jefe pudo dejar el nombre o el horario a medio escribir.
+     * Lo único que pudo cambiar con las ventas es el último respaldo (el del corte).
+     */
+    @Override
+    public void alVolver() {
+        resultadoSinVer = false; // el resultado de un respaldo terminado mientras tanto ya se ve
+        mostrarUltimoRespaldo();
+    }
+
     @Override
     public Node enfoqueInicial() {
         return nombre;

@@ -26,6 +26,8 @@ class ContrasteTest {
                 String nombre = e + "/" + m;
                 revisar(fallas, nombre, "texto/fondo", p.texto(), p.fondo());
                 revisar(fallas, nombre, "texto/superficie-2", p.texto(), p.superficie2());
+                // La pastilla del usuario y la identidad sola en la barra (:sola)
+                revisar(fallas, nombre, "texto/superficie", p.texto(), p.superficie());
                 revisar(fallas, nombre, "texto-suave/superficie", p.textoSuave(), p.superficie());
                 revisar(fallas, nombre, "texto-suave/fondo", p.textoSuave(), p.fondo());
                 revisar(fallas, nombre, "texto-primario/primario", p.textoPrimario(), p.primario());

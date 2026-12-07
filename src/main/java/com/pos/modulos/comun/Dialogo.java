@@ -262,6 +262,11 @@ public abstract class Dialogo<T> {
         error(texto);
     }
 
+    /** Devuelve el foco a donde el diálogo lo pone al abrirse (p. ej. al volver a la pantalla que lo tiene). */
+    public void reenfocar() {
+        Platform.runLater(() -> enfoqueInicial().requestFocus());
+    }
+
     /** El diálogo que está encima en esas capas, si hay uno abierto. */
     public static java.util.Optional<Dialogo<?>> activo(StackPane capas) {
         return java.util.Optional.ofNullable((Dialogo<?>) capas.getProperties().get(ACTIVO));

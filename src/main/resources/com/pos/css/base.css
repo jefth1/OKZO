@@ -52,8 +52,31 @@
 .barra-superior {
     -fx-background-color: linear-gradient(to right, -okzo-cielo-1, -okzo-cielo-2, -okzo-cielo-3);
     -fx-padding: 0.6em 1.2em;
+    -fx-spacing: 0.4em;
+}
+
+.barra-superior .barra-fila {
     -fx-spacing: 1em;
     -fx-alignment: center-left;
+}
+
+.barra-superior .identidad-barra {
+    -fx-alignment: center-left;
+    -fx-hgap: 1em;
+    -fx-vgap: 0.1em;
+    /* El mismo relleno con o sin fondo: así el ancho que calcula la barra no cambia al ponerlo */
+    -fx-padding: 0.1em 0.6em;
+    -fx-background-radius: 0.6em;
+}
+
+/* Sola en su fila, la identidad llega al extremo derecho del cielo (claro en modo oscuro): fondo propio,
+   como la pastilla del usuario */
+.barra-superior .identidad-barra:sola {
+    -fx-background-color: -okzo-superficie;
+}
+
+.barra-superior .identidad-barra:sola .label {
+    -fx-text-fill: -okzo-texto;
 }
 
 .barra-superior .label {
@@ -62,6 +85,12 @@
 
 .barra-superior .marca {
     -fx-font-size: 1.6em;
+}
+
+.barra-superior .acciones-barra {
+    -fx-alignment: center-right;
+    -fx-hgap: 1em;
+    -fx-vgap: 0.4em;
 }
 
 /* Etiqueta con fondo propio: el extremo derecho del cielo es claro en modo oscuro

@@ -242,7 +242,8 @@ public class VentaService {
             resolverReanudada(ticket); // antes de gastar la autorización: si la toma se perdió, no se gasta
             Usuario jefe = autorizacion.consumir(Operacion.CANCELAR_VENTA, reloj.instant());
             bitacora.registrar(usuario.id(), jefe.id(), Evento.VENTA_CANCELADA, "Venta en curso de "
-                    + Dinero.formato(ticket.totalCentavos()) + " (" + ticket.renglones().size() + " renglones)");
+                    + Dinero.formato(ticket.totalCentavos()) + " (" + ticket.renglones().size() + " renglones)"
+                    + autorizacion.notaBitacora());
             return null;
         }));
         ticket.limpiar();
@@ -259,7 +260,7 @@ public class VentaService {
             Usuario jefe = autorizacion.consumir(Operacion.CANCELAR_PAUSADA, reloj.instant());
             ventas.eliminarPausada(ventaId);
             bitacora.registrar(usuario.id(), jefe.id(), Evento.VENTA_CANCELADA, "Venta en pausa de "
-                    + Dinero.formato(v.totalCentavos()) + " («" + v.nota() + "»)");
+                    + Dinero.formato(v.totalCentavos()) + " («" + v.nota() + "»)" + autorizacion.notaBitacora());
             return null;
         });
     }

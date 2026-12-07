@@ -58,6 +58,14 @@ public abstract class VistaSeccion extends VBox {
     /** Se llama cada vez que la sección se muestra: vuelve a leer los datos. */
     public abstract void alMostrar();
 
+    /**
+     * El jefe vuelve de la caja a esta sección, que siguió en pantalla tal como la dejó. Por omisión se vuelve a
+     * leer todo; una sección con campos que el jefe edita a mano lo cambia para no pisar lo que escribió.
+     */
+    public void alVolver() {
+        alMostrar();
+    }
+
     /** Control que recibe el foco al mostrar la sección. */
     public abstract Node enfoqueInicial();
 

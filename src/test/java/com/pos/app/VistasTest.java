@@ -1782,6 +1782,196 @@ class VistasTest {
         }
     }
 
+    @Test
+    void elJefeVendeEnSuCajaYVuelveAlPanelSinPerderElTicket() throws Exception {
+        bdConfigurada.usar(c -> c.createStatement().executeUpdate("INSERT OR IGNORE INTO productos (codigo_barras, nombre,"
+                + " unidad, precio_centavos) VALUES ('7501', 'Leche entera 1 L', 'PIEZA', 2950)"));
+        com.pos.core.service.AuthService.Acceso acceso = Contenedor.auth().entrar(jefe.id(), "tortillas2026");
+        Sesion.iniciar(acceso.usuario(), Apariencia.PREDETERMINADA, acceso.versionSesion());
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(50_000);
+        }
+        int pausadasAntes = Contenedor.ventas().pausadas().size();
+        CompletableFuture<WritableImage> enCaja = new CompletableFuture<>();
+        CompletableFuture<WritableImage> confirmar = new CompletableFuture<>();
+        CompletableFuture<Boolean> cerro = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            try {
+                Stage ventana = new Stage();
+                Navegador.iniciar(ventana);
+                Navegador.entrarAlPanel();
+                Parent panel = ventana.getScene().getRoot();
+                panel.applyCss();
+                panel.layout();
+                // A medio escribir en Configuración: al volver de la caja lo escrito sigue ahí
+                navegar(panel, "Configuración");
+                javafx.scene.control.TextField nombreTienda = panel.lookupAll(".text-field").stream()
+                        .map(n -> (javafx.scene.control.TextField) n)
+                        .filter(t -> "Nombre de la tienda".equals(t.getPromptText())).findFirst().orElseThrow();
+                String nombreGuardado = nombreTienda.getText();
+                nombreTienda.setText("Abarrotes a medio escribir");
+                boton(panel, "Caja").fire();
+                boton(ventana.getScene().getRoot(), "Panel del jefe").fire();
+                assertEquals("Abarrotes a medio escribir", nombreTienda.getText(), "No se pisa lo escrito");
+                nombreTienda.setText(nombreGuardado);
+                // Renombrar la tienda en el panel: la barra de la caja en espera muestra el nombre nuevo al volver
+                Contenedor.tienda().cambiarNombre("Abarrotes Renombrada");
+                try {
+                    boton(panel, "Caja").fire();
+                    assertEquals("Abarrotes Renombrada",
+                            ((javafx.scene.control.Label) ventana.getScene().getRoot().lookup("#nombreTienda")).getText());
+                    boton(ventana.getScene().getRoot(), "Panel del jefe").fire();
+                } finally {
+                    Contenedor.tienda().cambiarNombre(nombreGuardado);
+                }
+                navegar(panel, "Inicio");
+                // Del panel a la caja
+                boton(panel, "Caja").fire();
+                Parent cajaRaiz = ventana.getScene().getRoot();
+                assertTrue(cajaRaiz != panel, "Se abrió la caja");
+                cajaRaiz.applyCss();
+                cajaRaiz.layout();
+                escanear(cajaRaiz, "7501");
+                @SuppressWarnings("unchecked")
+                javafx.scene.control.TableView<Object> tabla =
+                        (javafx.scene.control.TableView<Object>) cajaRaiz.lookup(".table-view");
+                assertEquals(1, tabla.getItems().size());
+                enCaja.complete(ventana.getScene().snapshot(null));
+                // A su panel y de regreso: la misma caja con el mismo ticket
+                boton(cajaRaiz, "Panel del jefe").fire();
+                assertTrue(ventana.getScene().getRoot() == panel, "Vuelve al mismo panel");
+                boton(panel, "Caja").fire();
+                assertTrue(ventana.getScene().getRoot() == cajaRaiz, "La misma caja, en espera");
+                assertEquals(1, tabla.getItems().size(), "Con su ticket");
+                // Cancelar: siendo jefe, es una confirmación sin contraseña
+                boton(cajaRaiz, "Cancelar").fire();
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) cajaRaiz.lookup("#capas");
+                capas.applyCss();
+                capas.layout();
+                Parent dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                assertTrue(dialogo.lookupAll(".password-field").isEmpty(), "No pide contraseña");
+                assertTrue(dialogo.lookupAll(".label").stream().anyMatch(n -> ((javafx.scene.control.Label) n)
+                        .getText().startsWith("Eres jefe")));
+                cajaRaiz.applyCss();
+                cajaRaiz.layout();
+                confirmar.complete(ventana.getScene().snapshot(null));
+                boton(dialogo, "Confirmar").fire();
+                assertEquals(0, tabla.getItems().size(), "Venta cancelada");
+                // Con otra venta en la caja, cerrar la ventana desde el panel la deja en pausa
+                escanear(cajaRaiz, "7501");
+                boton(cajaRaiz, "Panel del jefe").fire();
+                javafx.stage.WindowEvent cierre = new javafx.stage.WindowEvent(ventana,
+                        javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST);
+                ventana.getOnCloseRequest().handle(cierre);
+                boolean seCerraba = !cierre.isConsumed();
+                // Cerrar sesión desde el panel con un fallo técnico al pausar: no sale y lleva a la caja
+                boton(cajaRaiz, "Panel del jefe").fire();
+                Navegador.alSalir(() -> {
+                    throw new IllegalStateException("fallo de prueba al pausar");
+                });
+                assertFalse(Navegador.cerrarSesion(null), "No sale");
+                assertTrue(ventana.getScene().getRoot() == cajaRaiz, "Lleva a la caja, donde está la venta");
+                assertTrue(Sesion.vigente().isPresent(), "La sesión sigue abierta");
+                cerro.complete(seCerraba);
+            } catch (Throwable t) {
+                enCaja.completeExceptionally(t);
+                confirmar.completeExceptionally(t);
+                cerro.completeExceptionally(t);
+            } finally {
+                Navegador.alSalir(null);
+            }
+        });
+        try {
+            guardarPng(enCaja.get(15, TimeUnit.SECONDS), Path.of("target", "capturas", "14a-jefe-caja.png"));
+            guardarPng(confirmar.get(15, TimeUnit.SECONDS), Path.of("target", "capturas", "14b-jefe-confirma-cancelar.png"));
+            assertTrue(cerro.get(15, TimeUnit.SECONDS), "La ventana se cierra con la venta guardada");
+            assertEquals(pausadasAntes + 1, Contenedor.ventas().pausadas().size(), "La venta de la caja quedó en pausa");
+            assertTrue(Contenedor.ventas().pausadas().stream().anyMatch(v -> "Pausada al salir".equals(v.nota())));
+        } finally {
+            for (var v : Contenedor.ventas().pausadas()) {
+                if ("Pausada al salir".equals(v.nota())) {
+                    Contenedor.ventas().cancelarPausada(v.id(), Contenedor.auth().confirmarComoJefe(
+                            com.pos.core.service.AuthService.Autorizacion.Operacion.CANCELAR_PAUSADA));
+                }
+            }
+            Sesion.cerrar();
+        }
+    }
+
+    @Test
+    void laBarraDelJefeYSuAperturaCabenCompletasConLetraGrandeA1000x640() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
+        try {
+            capturar(Vista.PANEL_ADMINISTRADOR, grande, "14c-jefe-barra-panel-1000x640",
+                    raiz -> sinRecortes(raiz.lookup(".barra-superior")), 1000, 640);
+            // El nombre más largo que se admite (40 letras): las acciones bajan a su propia fila
+            String nombreAntes = Contenedor.tienda().nombre();
+            Contenedor.tienda().cambiarNombre("SUPERMERCADO Y ABARROTES DE LA HUASTECAS");
+            try {
+                capturar(Vista.PANEL_ADMINISTRADOR, grande, "14e-jefe-barra-nombre-largo-1000x640",
+                        raiz -> sinRecortes(raiz.lookup(".barra-superior")), 1000, 640);
+                // En Verano oscuro el extremo derecho del cielo es claro: la identidad sola lleva fondo propio
+                capturar(Vista.PANEL_ADMINISTRADOR, grande.conEstacion(com.pos.core.tema.Estacion.VERANO)
+                        .conModo(com.pos.core.tema.Opciones.ModoColor.OSCURO), "14f-jefe-barra-nombre-largo-verano-oscuro",
+                        raiz -> {
+                            sinRecortes(raiz.lookup(".barra-superior"));
+                            Node identidad = raiz.lookup(".identidad-barra");
+                            assertTrue(identidad.getPseudoClassStates().stream()
+                                    .anyMatch(c -> c.getPseudoClassName().equals("sola")), "Con fondo propio");
+                        }, 1000, 640);
+            } finally {
+                Contenedor.tienda().cambiarNombre(nombreAntes);
+            }
+            capturar(Vista.PANEL_TRABAJADOR, grande, "14d-jefe-apertura-1000x640", raiz -> {
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                // La apertura que ve el jefe al llegar a una caja cerrada (con «Panel del jefe»)
+                if (com.pos.modulos.comun.Dialogo.activo(capas).isEmpty()) {
+                    new com.pos.modulos.trabajador.dialogos.AperturaDialogo().mostrar(capas, t -> { });
+                }
+                raiz.applyCss();
+                raiz.layout();
+                sinRecortes(raiz.lookup(".barra-superior"));
+                Parent dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
+                boton(dialogo, "Panel del jefe");
+                sinRecortes(dialogo);
+            }, 1000, 640);
+        } finally {
+            Sesion.cerrar();
+        }
+    }
+
+    /** Cada botón y etiqueta de una línea dentro de {@code zona} se ve con su texto completo y dentro de la ventana. */
+    private static void sinRecortes(Node zona) {
+        assertNotNull(zona);
+        for (int i = 0; i < 2; i++) { // la barra se reacomoda durante el primer layout
+            zona.getScene().getRoot().applyCss();
+            zona.getScene().getRoot().layout();
+        }
+        javafx.geometry.Bounds ventana = new javafx.geometry.BoundingBox(0, 0,
+                zona.getScene().getWidth(), zona.getScene().getHeight());
+        for (Node n : ((Parent) zona).lookupAll(".button, .label")) {
+            if (n.isVisible() && n.getScene() != null) {
+                javafx.geometry.Bounds b = n.localToScene(n.getLayoutBounds());
+                assertTrue(b.getMinX() >= -0.5 && b.getMinY() >= -0.5 && b.getMaxX() <= ventana.getMaxX() + 0.5
+                        && b.getMaxY() <= ventana.getMaxY() + 0.5, "Fuera de la ventana: " + n + " " + b);
+            }
+        }
+        for (Node n : ((Parent) zona).lookupAll(".button")) {
+            Button b = (Button) n;
+            if (b.isVisible()) {
+                assertTrue(b.getWidth() + 0.5 >= b.prefWidth(-1), "Recortado: «" + b.getText() + "» " + b.getWidth()
+                        + " < " + b.prefWidth(-1));
+            }
+        }
+        for (Node n : ((Parent) zona).lookupAll(".label")) {
+            javafx.scene.control.Label l = (javafx.scene.control.Label) n;
+            if (l.isVisible() && !l.isWrapText() && l.getScene() != null && !(l.getParent() instanceof Button)) {
+                assertTrue(l.getWidth() + 0.5 >= l.prefWidth(-1), "Recortado: «" + l.getText() + "»");
+            }
+        }
+    }
+
     /** Carga la vista en el hilo de JavaFX, aplica el tema, valida el CSS y guarda un PNG. */
     private static void capturar(Vista vista, Apariencia apariencia, String nombre) throws Exception {
         capturar(vista, apariencia, nombre, raiz -> { });

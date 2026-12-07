@@ -61,6 +61,13 @@ public class PanelAdministradorController implements PanelJefe {
             }
         });
         irA(Seccion.INICIO);
+        // Al volver de la caja: lo que se vendió o cambió mientras tanto se ve en la sección actual
+        raiz.getProperties().put(com.pos.app.Navegador.AL_VOLVER, (Runnable) () -> {
+            if (actual != null) {
+                actual.alVolver();
+                Platform.runLater(() -> actual.enfoqueInicial().requestFocus());
+            }
+        });
     }
 
     private void construirNavegacion() {

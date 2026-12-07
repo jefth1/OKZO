@@ -120,6 +120,13 @@ public class Permisos {
      */
     public Usuario exigirJefeActivo(AuthService.Autorizacion autorizacion) {
         int jefeId = autorizacion.jefe().id();
+        if (autorizacion.propia()) {
+            // Confirmación sin contraseña: solo vale si quien opera es ese mismo jefe
+            Sesion.Vigente s = Sesion.vigente().orElse(null);
+            if (s == null || s.usuario().id() != jefeId) {
+                throw new ValidacionException("La autorización ya no es válida. Pide de nuevo la contraseña del jefe.");
+            }
+        }
         return usuarios.buscarPorId(jefeId)
                 .filter(Usuario::activo)
                 .filter(Usuario::esJefe)

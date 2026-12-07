@@ -155,13 +155,39 @@ public class AuthService {
             return alguno ? Decision.bloqueado(BLOQUEO) : Decision.RECHAZADO;
         });
         return switch (d.resultado()) {
-            case ACEPTADO -> new Autorizacion(d.usuario(), d.version(), operacion, Sesion.id(), reloj.instant());
+            case ACEPTADO -> new Autorizacion(d.usuario(), d.version(), operacion, Sesion.id(), reloj.instant(), false);
             case BLOQUEADO -> throw new ValidacionException(d.restante() == null
                     ? "Autorización bloqueada por intentos fallidos. Espera unos segundos."
                     : mensajeBloqueo(d.restante()));
             case RECHAZADO -> throw new ValidacionException("Contraseña del jefe incorrecta.");
             case NO_DISPONIBLE -> throw new IllegalStateException("No aplica a la autorización");
         };
+    }
+
+    /**
+     * Cuando quien está en sesión ya es un jefe activo (vende en su caja), la autorización es una confirmación: no
+     * se vuelve a pedir su contraseña. El servicio relee al jefe (activo, jefe y la misma versión de sesión) y la
+     * autorización sale a su nombre, marcada como propia para la bitácora. Mismo contrato que {@link #autorizarJefe}:
+     * fuera de la transacción de la operación, de un solo uso, para esa operación y esa sesión.
+     *
+     * Solo para cancelar (una venta en curso o en pausa): una devolución saca efectivo y sigue pidiendo la
+     * contraseña del jefe aunque sea él quien la hace.
+     *
+     * @throws ValidacionException si la sesión no es de un jefe activo
+     * @throws IllegalArgumentException si la operación no es una cancelación
+     */
+    public Autorizacion confirmarComoJefe(Autorizacion.Operacion operacion) {
+        if (!operacion.confirmablePorElJefe()) {
+            throw new IllegalArgumentException(operacion + " pide la contraseña del jefe");
+        }
+        if (bd.enTransaccionActiva()) {
+            throw new IllegalStateException("confirmarComoJefe() debe llamarse fuera de una transacción");
+        }
+        Decision d = bd.enLectura(c -> {
+            Usuario jefe = new Permisos(usuarios).exigirJefe();
+            return Decision.aceptado(jefe, usuarios.versionSesion(jefe.id()));
+        });
+        return new Autorizacion(d.usuario(), d.version(), operacion, Sesion.id(), reloj.instant(), true);
     }
 
     /**
@@ -180,18 +206,29 @@ public class AuthService {
         public static final Duration VIGENCIA = Duration.ofMinutes(2);
 
         /** Operaciones que requieren la contraseña del jefe. */
-        public enum Operacion { CANCELAR_VENTA, CANCELAR_PAUSADA, DEVOLUCION }
+        public enum Operacion {
+            CANCELAR_VENTA, CANCELAR_PAUSADA, DEVOLUCION;
+
+            /** El jefe en sesión puede confirmarla sin contraseña (solo las cancelaciones: no sale efectivo). */
+            public boolean confirmablePorElJefe() {
+                return this != DEVOLUCION;
+            }
+        }
 
         private final Usuario jefe;
         private final int versionJefe;
         private final Operacion operacion;
         private final String sesionId;
         private final Instant emitida;
+        /** El jefe en sesión confirmó su propia operación (sin contraseña). */
+        private final boolean propia;
         private boolean usada;
 
-        private Autorizacion(Usuario jefe, int versionJefe, Operacion operacion, String sesionId, Instant emitida) {
+        private Autorizacion(Usuario jefe, int versionJefe, Operacion operacion, String sesionId, Instant emitida,
+                             boolean propia) {
             this.jefe = jefe;
             this.versionJefe = versionJefe;
+            this.propia = propia;
             this.operacion = operacion;
             this.sesionId = sesionId;
             this.emitida = emitida;
@@ -209,6 +246,16 @@ public class AuthService {
         /** Versión de acceso del jefe al autorizar ({@link Permisos#exigirJefeActivo} la compara al usarla). */
         int versionJefe() {
             return versionJefe;
+        }
+
+        /** @return true si la confirmó el propio jefe en sesión (sin contraseña) */
+        public boolean propia() {
+            return propia;
+        }
+
+        /** Lo que la bitácora agrega al detalle para distinguir cómo se autorizó. */
+        String notaBitacora() {
+            return propia ? " · confirmó el jefe en sesión" : "";
         }
 
         /**
