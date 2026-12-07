@@ -1254,6 +1254,68 @@ class VistasTest {
         }
     }
 
+    /** Turno que {@link #jefeRestauraUnRespaldo} cerró para poder restaurar (se reabre al terminar). */
+    private static Long turnoQueSeCerro;
+
+    @Test
+    void jefeRestauraUnRespaldo() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        com.pos.modulos.comun.SegundoPlano.usarSincrono(true);
+        com.pos.modulos.login.RestaurarRespaldoController.usarEntrada(
+                com.pos.modulos.login.RestaurarRespaldoController.Entrada.CONFIGURACION);
+        try {
+            Contenedor.respaldos().respaldarAhora(null, false);
+            // 1) Elegir: la lista muestra los respaldos de OKZO
+            capturar(Vista.RESTAURAR_RESPALDO, Apariencia.PREDETERMINADA, "10g-restaurar-eleccion", raiz -> {
+                @SuppressWarnings("unchecked")
+                var lista = (javafx.scene.control.ListView<Object>) raiz.lookup("#lista");
+                assertFalse(lista.getItems().isEmpty(), "Lista los respaldos de la carpeta de OKZO");
+            });
+            // 2) Revisar: resumen, advertencia y contraseña del jefe; una contraseña incorrecta no restaura
+            capturar(Vista.RESTAURAR_RESPALDO, Apariencia.PREDETERMINADA, "10h-restaurar-confirmacion-1000x640", raiz -> {
+                ((Button) raiz.lookup("#usarElegido")).fire();
+                assertTrue(raiz.lookup("#pasoConfirmacion").isVisible());
+                assertEquals("Tienda: «OKZO»", ((Label) raiz.lookup("#resumenTienda")).getText());
+                assertFalse(raiz.lookup("#nombreJefe").isVisible(), "Desde Configuración confirma el jefe en sesión");
+                ((TextField) raiz.lookup("#contrasena")).setText("equivocada");
+                ((Button) raiz.lookup("#restaurar")).fire();
+                Label mensaje = (Label) raiz.lookup("#mensajeConfirmacion");
+                assertTrue(mensaje.isVisible());
+                assertEquals("Contraseña incorrecta.", mensaje.getText());
+            }, 1000, 640);
+            // 3) Listo: la copia queda pendiente y se pide cerrar OKZO (restaurar exige que no haya turno abierto: si
+            // otra captura dejó uno, se cierra aquí y se vuelve a abrir al final)
+            turnoQueSeCerro = bdConfigurada.usar(c -> {
+                try (var rs = c.createStatement().executeQuery("SELECT id FROM turnos WHERE cerrado_en IS NULL")) {
+                    return rs.next() ? rs.getLong(1) : null;
+                }
+            });
+            if (turnoQueSeCerro != null) {
+                bdConfigurada.usar(c -> c.createStatement().executeUpdate("UPDATE turnos SET cerrado_en = "
+                        + "datetime('now'), cerrado_por = " + jefe.id() + " WHERE id = " + turnoQueSeCerro));
+            }
+            capturar(Vista.RESTAURAR_RESPALDO, Apariencia.PREDETERMINADA, "10i-restaurar-listo", raiz -> {
+                ((Button) raiz.lookup("#usarElegido")).fire();
+                ((TextField) raiz.lookup("#contrasena")).setText("tortillas2026");
+                ((Button) raiz.lookup("#restaurar")).fire();
+                assertTrue(raiz.lookup("#pasoListo").isVisible());
+                assertFalse(raiz.lookup("#volver").isVisible());
+            });
+            assertTrue(Files.exists(com.pos.core.datos.Restauracion.archivoPendiente(carpeta.resolve("vistas.db"))));
+        } finally {
+            if (turnoQueSeCerro != null) {
+                long id = turnoQueSeCerro;
+                bdConfigurada.usar(c -> c.createStatement().executeUpdate(
+                        "UPDATE turnos SET cerrado_en = NULL, cerrado_por = NULL WHERE id = " + id));
+                turnoQueSeCerro = null;
+            }
+            // Las demás capturas no deben ver una restauración pendiente
+            Files.deleteIfExists(com.pos.core.datos.Restauracion.archivoMarca(carpeta.resolve("vistas.db")));
+            Files.deleteIfExists(com.pos.core.datos.Restauracion.archivoPendiente(carpeta.resolve("vistas.db")));
+            com.pos.modulos.comun.SegundoPlano.usarSincrono(false);
+        }
+    }
+
     @Test
     void jefeExcelImportarYExportar() throws Exception {
         Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);

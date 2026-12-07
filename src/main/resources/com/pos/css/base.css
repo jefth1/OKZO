@@ -145,6 +145,11 @@
     -fx-pref-height: 9em;
 }
 
+/* Lista de respaldos al restaurar: crece con la letra */
+.lista-respaldos {
+    -fx-pref-height: 14em;
+}
+
 .panel-lateral {
     -fx-background-color: -okzo-superficie-2;
 }

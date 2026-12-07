@@ -28,8 +28,10 @@ public final class PuestaEnMarcha {
     private static Arranque.Motivo motivoRecuperacion = Arranque.Motivo.NINGUNO;
     private static String avisoTitulo = "";
     private static String avisoTexto = "";
-    /** Detalle de la restauración que se instaló al arrancar (el login lo muestra), o null. */
-    private static String restauracionInstalada;
+    /** Restauración resuelta al arrancar (instalada o fallida), o null. */
+    private static Restauracion.Instalacion restauracionInstalada;
+    /** Una restauración sigue pendiente porque la base actual no se pudo reemplazar (se dice en el aviso). */
+    private static boolean restauracionAplazada;
 
     private PuestaEnMarcha() {
     }
@@ -50,12 +52,14 @@ public final class PuestaEnMarcha {
                 int version = Migraciones.versionMasReciente();
                 if (personalizada != null) {
                     Path base = Path.of(personalizada).toAbsolutePath();
-                    instalarRestauracionJuntoA(base, version);
-                    resultado = Arranque.paraRuta(base, version);
+                    Restauracion.Instalacion r = instalarRestauracionJuntoA(base, version);
+                    resultado = r != null && r.aplazada() ? Arranque.paraAplazo(r.estado())
+                            : Arranque.paraRuta(base, version);
                 } else {
                     arranque = new Arranque(carpeta, version, Clock.systemDefaultZone());
                     resultado = arranque.preparar();
-                    arranque.restauracionInstalada().ifPresent(r -> restauracionInstalada = r.detalle());
+                    arranque.restauracionInstalada().ifPresent(r -> restauracionInstalada = r);
+                    restauracionAplazada = arranque.hayRestauracionAplazada();
                 }
             }
         } catch (IOException | SQLException e) {
@@ -87,19 +91,42 @@ public final class PuestaEnMarcha {
     }
 
     /** Ruta de {@code -Dokzo.db} (pruebas): la restauración pendiente y su registro van junto a la base. */
-    private static void instalarRestauracionJuntoA(Path base, int version) throws IOException {
+    private static Restauracion.Instalacion instalarRestauracionJuntoA(Path base, int version) throws IOException {
         Path carpetaBase = base.getParent();
         if (!Files.isDirectory(carpetaBase)) {
-            return;
+            return null;
         }
         Traslado.completarApartado(carpetaBase);
-        Restauracion.instalarSiHay(base, new Traslado(new CarpetaDatos(carpetaBase), Clock.systemDefaultZone()),
-                carpetaBase.resolve("restauraciones.log"), version).ifPresent(r -> restauracionInstalada = r.detalle());
+        Restauracion.Instalacion r = Restauracion.instalarSiHay(base, carpetaBase.resolve("restauraciones.log"),
+                version, () -> { }).orElse(null);
+        if (r != null && r.aplazada()) {
+            restauracionAplazada = true;
+        } else {
+            restauracionInstalada = r;
+        }
+        return r;
     }
 
-    /** Detalle de la restauración instalada en este arranque (para avisarlo en el login), si hubo. */
-    public static java.util.Optional<String> restauracionInstalada() {
-        return java.util.Optional.ofNullable(restauracionInstalada);
+    /**
+     * Restauración resuelta en este arranque, si hubo; se entrega una sola vez (aviso del login o de la recuperación).
+     */
+    public static java.util.Optional<Restauracion.Instalacion> tomarRestauracionInstalada() {
+        Restauracion.Instalacion r = restauracionInstalada;
+        restauracionInstalada = null;
+        return java.util.Optional.ofNullable(r);
+    }
+
+    /** Texto para avisar cómo terminó una restauración (instalada o no). */
+    public static String avisoDeRestauracion(Restauracion.Instalacion r) {
+        if (!r.instalada()) {
+            return r.carpeta() == null
+                    ? "No se pudo instalar el respaldo: la copia que esperaba ya no estaba. Elige el respaldo otra vez."
+                    : "No se pudo instalar el respaldo. OKZO guardó la copia que falló como «"
+                            + r.carpeta().getFileName() + "». Elige otro respaldo.";
+        }
+        return r.carpeta() == null ? "Se restauró el respaldo. Entra para revisar."
+                : "Se restauró el respaldo. Los datos que había se guardaron aparte en la carpeta «"
+                        + r.carpeta().getFileName() + "». Entra para revisar.";
     }
 
     /** Ruta de la base vigente (la restauración se prepara junto a ella y ahí se instala). */
@@ -184,7 +211,8 @@ public final class PuestaEnMarcha {
 
     /** Muestra el aviso de arranque (pantalla con el tema de la tienda y una sola acción: salir). */
     static void avisar(String titulo, String texto) {
-        anotarAviso(titulo, texto);
+        anotarAviso(titulo, restauracionAplazada ? texto + " El respaldo que elegiste para restaurar sigue esperando: "
+                + "se instalará al abrir OKZO cuando esto se resuelva." : texto);
         Navegador.mostrar(Vista.AVISO_ARRANQUE);
     }
 

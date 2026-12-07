@@ -63,6 +63,7 @@
             </VBox>
 
             <Label fx:id="mensaje" styleClass="mensaje-error" wrapText="true"/>
+            <Label fx:id="avisoRestauracion" styleClass="mensaje-aviso" wrapText="true" managed="false" visible="false"/>
         </VBox>
     </ScrollPane>
 </GridPane>

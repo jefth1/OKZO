@@ -38,6 +38,15 @@
                        styleClass="texto-suave" wrapText="true"/>
 
                 <VBox styleClass="tarjeta">
+                    <Label text="¿Ya usabas OKZO?" styleClass="subtitulo"/>
+                    <Label text="Si traes un respaldo de otra computadora, restáuralo en lugar de empezar de nuevo."
+                           styleClass="texto-suave" wrapText="true"/>
+                    <Label fx:id="avisoRestauracion" styleClass="mensaje-aviso" wrapText="true"
+                           managed="false" visible="false"/>
+                    <Button fx:id="botonRestaurar" text="Restaurar un respaldo…" onAction="#restaurarRespaldo"/>
+                </VBox>
+
+                <VBox styleClass="tarjeta">
                     <Label text="Tu tienda" styleClass="subtitulo"/>
                     <TextField fx:id="nombreTienda" promptText="Nombre de la tienda"/>
                     <Label fx:id="mensajeTienda" styleClass="mensaje-error" wrapText="true"

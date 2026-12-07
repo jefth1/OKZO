@@ -7,7 +7,9 @@ import com.pos.core.tema.GestorTema;
 import java.io.IOException;
 import java.net.URL;
 import java.util.function.BooleanSupplier;
+import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
@@ -23,6 +25,8 @@ public final class Navegador {
     private static Scene escena;
     /** Panel que quedó atrás al abrir "Apariencia"; se restaura al salir del asistente. */
     private static Parent panelEnEspera;
+    /** Control que recibe el foco al volver al panel en espera. */
+    private static Node focoAlVolver;
     /**
      * Lo que el panel actual necesita hacer antes de cerrar sesión (p. ej. Caja pausa la venta en curso).
      * Devuelve false si no se pudo y la sesión debe quedarse abierta.
@@ -86,6 +90,7 @@ public final class Navegador {
         antesDeSalir = null;
         Sesion.cerrar();
         panelEnEspera = null;
+        focoAlVolver = null;
         ventana.setFullScreen(false); // el login nunca queda atrapado en pantalla completa
         mostrar(Vista.LOGIN);
         return true;
@@ -96,8 +101,28 @@ public final class Navegador {
      * para volver a él tal como estaba (p. ej. con una venta en curso en Caja).
      */
     public static void abrirApariencia() {
+        abrirSobrePanel(Vista.ASISTENTE_APARIENCIA, null);
+    }
+
+    /**
+     * Abre una pantalla completa desde un panel sin destruirlo: queda en espera para {@link #volverAlPanel()}.
+     *
+     * @param foco control que recibe el foco al volver (o null)
+     */
+    public static void abrirSobrePanel(Vista vista, Node foco) {
         panelEnEspera = escena.getRoot();
-        mostrar(Vista.ASISTENTE_APARIENCIA);
+        focoAlVolver = foco;
+        mostrar(vista);
+    }
+
+    /** Regresa al panel en espera tal como estaba (o abre el panel si no hay uno). */
+    public static void volverAlPanel() {
+        Node foco = focoAlVolver;
+        focoAlVolver = null;
+        volverDeApariencia();
+        if (foco != null) {
+            Platform.runLater(foco::requestFocus);
+        }
     }
 
     /**

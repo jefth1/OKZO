@@ -26,6 +26,11 @@ public final class Archivos {
         default Path carpeta(Window ventana, String titulo) {
             return null;
         }
+
+        /** @return el respaldo (.db) elegido para restaurar, o null si se canceló */
+        default Path respaldo(Window ventana, String titulo, Path carpetaInicial) {
+            return null;
+        }
     }
 
     private static Elector elector = new DelSistema();
@@ -57,6 +62,11 @@ public final class Archivos {
     /** En qué carpeta guardar (p. ej. un respaldo en una memoria USB). null si se canceló. */
     public static Path elegirCarpeta(Node desde, String titulo) {
         return elector.carpeta(ventana(desde), titulo);
+    }
+
+    /** Qué respaldo (.db) restaurar, empezando en la carpeta indicada si existe. null si se canceló. */
+    public static Path abrirRespaldo(Node desde, String titulo, Path carpetaInicial) {
+        return elector.respaldo(ventana(desde), titulo, carpetaInicial);
     }
 
     /** Qué .xlsx abrir. null si se canceló. */
@@ -104,6 +114,15 @@ public final class Archivos {
         @Override
         public Path abrir(Window ventana, String titulo) {
             return recordar(nuevo(titulo).showOpenDialog(ventana));
+        }
+
+        @Override
+        public Path respaldo(Window ventana, String titulo, Path inicial) {
+            FileChooser f = new FileChooser();
+            f.setTitle(titulo);
+            f.getExtensionFilters().add(new FileChooser.ExtensionFilter("Respaldo de OKZO (*.db)", "*.db"));
+            f.setInitialDirectory(inicial != null && Files.isDirectory(inicial) ? inicial.toFile() : carpetaInicial());
+            return recordar(f.showOpenDialog(ventana));
         }
 
         @Override

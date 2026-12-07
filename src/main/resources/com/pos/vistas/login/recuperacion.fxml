@@ -32,6 +32,16 @@
                 <Label fx:id="titulo" styleClass="titulo" wrapText="true"/>
                 <Label fx:id="explicacion" styleClass="texto-suave" wrapText="true"/>
                 <Label fx:id="carpeta" styleClass="texto-suave" wrapText="true"/>
+                <Label fx:id="avisoRestauracion" styleClass="mensaje-aviso" wrapText="true"
+                       managed="false" visible="false"/>
+
+                <VBox styleClass="tarjeta">
+                    <Label text="Restaurar un respaldo" styleClass="subtitulo"/>
+                    <Label text="Vuelve a abrir la tienda con un respaldo (los de OKZO o uno que tengas en una memoria USB). Se confirma con un jefe de ese respaldo."
+                           styleClass="texto-suave" wrapText="true"/>
+                    <Button fx:id="botonRestaurar" text="Restaurar un respaldo…" maxWidth="Infinity"
+                            onAction="#restaurarRespaldo"/>
+                </VBox>
 
                 <VBox styleClass="tarjeta">
                     <Label text="Empezar de cero" styleClass="subtitulo"/>

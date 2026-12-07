@@ -110,6 +110,10 @@ public final class Arranque {
             // borrar el original), así que es seguro antes de revisar versiones
             Traslado.completarApartado(carpeta.datos());
             instalarRestauracion();
+            if (restauracionAplazada != null) {
+                // La restauración sigue pendiente porque la base actual no se puede reemplazar: tampoco se abre
+                return paraAplazo(restauracionAplazada.estado());
+            }
         }
         try {
             Resultado r = decidir();
@@ -303,31 +307,50 @@ public final class Arranque {
         return Resultado.lista(carpeta.vigente(), otraBase);
     }
 
-    /** Lo que instaló el último {@link #preparar} (si había una restauración pendiente). */
-    private Restauracion.Instalada restauracionInstalada;
+    /** Cómo terminó la restauración pendiente en el último {@link #preparar} (instalada o fallida), si hubo. */
+    private Restauracion.Instalacion restauracionInstalada;
+    /** Restauración aplazada en el último {@link #preparar} (la base actual no se pudo reemplazar), si hubo. */
+    private Restauracion.Instalacion restauracionAplazada;
 
-    public Optional<Restauracion.Instalada> restauracionInstalada() {
+    public Optional<Restauracion.Instalacion> restauracionInstalada() {
         return Optional.ofNullable(restauracionInstalada);
+    }
+
+    public boolean hayRestauracionAplazada() {
+        return restauracionAplazada != null;
+    }
+
+    /** El aviso de arranque que corresponde a una restauración aplazada (la base no se abre). */
+    public static Resultado paraAplazo(Restauracion.Estado estado) {
+        return switch (estado) {
+            case SIN_ACCESO -> Resultado.de(Tipo.SIN_ACCESO, Motivo.NINGUNO);
+            case VERSION_NUEVA -> Resultado.de(Tipo.VERSION_NUEVA, Motivo.NINGUNO);
+            default -> Resultado.de(Tipo.OCUPADA, Motivo.NINGUNO);
+        };
     }
 
     /**
      * Restauración pendiente (G1c): se instala antes de decidir. La copia restaurada pasa a ser la vigente; un traslado
      * que hubiera quedado a medias deja de importar (su marca se aparta, como al empezar de cero) y queda el rastro de
-     * la 1.0.1.
+     * la 1.0.1. Ambas cosas se hacen antes de quitar la marca de la restauración: si se corta, se repiten.
      */
     private void instalarRestauracion() throws IOException {
-        Optional<Restauracion.Instalada> hecha = Restauracion.instalarSiHay(carpeta.vigente(), traslado,
-                carpeta.registroRestauraciones(), versionConocida);
-        if (hecha.isEmpty()) {
-            return;
+        restauracionInstalada = null;
+        restauracionAplazada = null;
+        Restauracion.Instalacion r = Restauracion.instalarSiHay(carpeta.vigente(),
+                carpeta.registroRestauraciones(), versionConocida, () -> {
+                    if (Files.exists(carpeta.enCurso())) {
+                        Files.move(carpeta.enCurso(), carpeta.datos().resolve("traslado-en-curso.apartado"),
+                                StandardCopyOption.REPLACE_EXISTING);
+                        CarpetaDatos.sincronizarCarpeta(carpeta.datos());
+                    }
+                    traslado.marcarInstalada();
+                }).orElse(null);
+        if (r != null && r.aplazada()) {
+            restauracionAplazada = r;
+        } else {
+            restauracionInstalada = r;
         }
-        restauracionInstalada = hecha.get();
-        if (Files.exists(carpeta.enCurso())) {
-            Files.move(carpeta.enCurso(), carpeta.datos().resolve("traslado-en-curso.apartado"),
-                    StandardCopyOption.REPLACE_EXISTING);
-            CarpetaDatos.sincronizarCarpeta(carpeta.datos());
-        }
-        traslado.marcarInstalada();
     }
 
     /** La base ya se abrió y tiene su esquema: deja de ser «nueva» (desde aquí, vacía significaría dañada). */

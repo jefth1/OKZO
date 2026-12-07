@@ -10,8 +10,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 
 /**
- * Recuperación al arrancar: explica por qué OKZO no puede usar la base y ofrece empezar de cero (confirmado
- * escribiendo «EMPEZAR DE CERO») o salir. Nunca se crea sola una tienda vacía.
+ * Recuperación al arrancar: explica por qué OKZO no puede usar la base y ofrece restaurar un respaldo, empezar de cero
+ * (confirmado escribiendo «EMPEZAR DE CERO») o salir. Nunca se crea sola una tienda vacía.
  */
 public class RecuperacionController {
 
@@ -20,6 +20,7 @@ public class RecuperacionController {
 
     @FXML private Label titulo;
     @FXML private Label explicacion;
+    @FXML private Label avisoRestauracion;
     @FXML private Label carpeta;
     @FXML private TextField confirmacion;
     @FXML private Label mensaje;
@@ -41,6 +42,12 @@ public class RecuperacionController {
                     + "una tienda vacía por su cuenta.";
         });
         carpeta.setText("Los archivos de OKZO están en " + PuestaEnMarcha.carpetaDatos() + ".");
+        // Una restauración que no pasó la verificación al arrancar (la base sigue sin poder usarse)
+        PuestaEnMarcha.tomarRestauracionInstalada().ifPresent(r -> {
+            avisoRestauracion.setText(PuestaEnMarcha.avisoDeRestauracion(r));
+            avisoRestauracion.setVisible(true);
+            avisoRestauracion.setManaged(true);
+        });
         confirmacion.setOnAction(e -> empezarDeCero());
         confirmacion.textProperty().addListener((o, a, n) -> Controles.mostrarMensaje(mensaje, null));
     }
@@ -61,6 +68,11 @@ public class RecuperacionController {
             Controles.mostrarMensaje(mensaje, "No se pudo preparar la tienda vacía. Revisa que haya espacio en el "
                     + "disco e inténtalo otra vez.");
         }
+    }
+
+    @FXML
+    private void restaurarRespaldo() {
+        RestaurarRespaldoController.abrir(RestaurarRespaldoController.Entrada.RECUPERACION);
     }
 
     @FXML

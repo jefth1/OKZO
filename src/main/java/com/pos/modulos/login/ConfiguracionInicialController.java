@@ -25,6 +25,7 @@ import javafx.scene.control.TextField;
 public class ConfiguracionInicialController {
 
     @FXML private TextField nombreTienda;
+    @FXML private Label avisoRestauracion;
     @FXML private TextField nombreJefe;
     @FXML private PasswordField contrasena;
     @FXML private PasswordField confirmacion;
@@ -46,6 +47,12 @@ public class ConfiguracionInicialController {
     @FXML
     private void initialize() {
         nombreTienda.setText(ConfiguracionService.NOMBRE_TIENDA_PREDETERMINADO);
+        // Un respaldo elegido aquí que no se pudo instalar al arrancar: se dice junto a «Restaurar un respaldo…»
+        com.pos.app.PuestaEnMarcha.tomarRestauracionInstalada().ifPresent(r -> {
+            avisoRestauracion.setText(com.pos.app.PuestaEnMarcha.avisoDeRestauracion(r));
+            avisoRestauracion.setVisible(true);
+            avisoRestauracion.setManaged(true);
+        });
         pinCajero.setTextFormatter(Controles.soloDigitos(Secretos.LONGITUD_PIN));
 
         // Enter en el nombre pasa al PIN; Enter en el PIN agrega al cajero
@@ -172,6 +179,11 @@ public class ConfiguracionInicialController {
         botonTerminar.setManaged(false);
         botonIrALogin.requestFocus();
         Platform.runLater(() -> Controles.desplazarHasta(desplazamiento, mensaje));
+    }
+
+    @FXML
+    private void restaurarRespaldo() {
+        RestaurarRespaldoController.abrir(RestaurarRespaldoController.Entrada.INICIAL);
     }
 
     @FXML

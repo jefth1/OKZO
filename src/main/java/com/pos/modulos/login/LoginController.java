@@ -48,6 +48,7 @@ public class LoginController {
     @FXML private VBox zonaContrasena;
     @FXML private PasswordField campoContrasena;
     @FXML private Label mensaje;
+    @FXML private Label avisoRestauracion;
 
     private final AuthService auth = Contenedor.auth();
     private final AparienciaService apariencias = Contenedor.apariencia();
@@ -67,6 +68,12 @@ public class LoginController {
         campoContrasena.setOnAction(e -> entrar());
         construirTeclado();
         cargarUsuarios();
+        // Una restauración se resolvió al arrancar: se dice al abrir (una sola vez), aparte de los errores de acceso
+        com.pos.app.PuestaEnMarcha.tomarRestauracionInstalada().ifPresent(r -> {
+            avisoRestauracion.setText(com.pos.app.PuestaEnMarcha.avisoDeRestauracion(r));
+            avisoRestauracion.setVisible(true);
+            avisoRestauracion.setManaged(true);
+        });
     }
 
     /** Campo de PIN invisible (recibe el teclado) + cuatro puntos que muestran el avance. */

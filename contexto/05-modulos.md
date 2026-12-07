@@ -449,7 +449,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
    desactivado mientras tanto se avisa antes de cobrar y se pide confirmar quitarlo; si era el único renglón, la venta
    puede volver a la pausa o cancelarse (con autorización).
 6. **Búsqueda F2 rápida:** busca por nombre o código; el filtro corre en SQLite sobre un nombre normalizado (sin
-   acentos, minúsculas; columna nueva en V9 mantenida por el DAO) y devuelve 30. La lista se actualiza 150 ms después de
+   acentos, minúsculas; columna nueva en V10 mantenida por el DAO) y devuelve 30. La lista se actualiza 150 ms después de
    la última tecla; al cambiar el texto los resultados anteriores dejan de valer, y Enter resuelve la consulta vigente
    en el acto. Meta: 95 % de consultas bajo 100 ms con 20,000 productos y resultados en 250 ms desde la última tecla.
 7. **Horario de alcohol confirmado:** la configuración inicial incluye el horario de alcohol (sugiere 10:00–22:00 y pide
@@ -458,7 +458,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 
 ### G3 · El cajero cuida los productos cuando el jefe no está
 **Decisión del dueño:** el jefe elige con casillas, por cajero, qué puede hacer. Permisos (`Permiso`, tabla
-`permisos_usuario` en V9; el jefe los tiene todos):
+`permisos_usuario` en V11; el jefe los tiene todos):
 
 | Permiso | Por omisión | Qué permite |
 | --- | --- | --- |
@@ -548,8 +548,8 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   línea en `restauraciones.log`.
 
 ### Subsecciones de G1 (orden de trabajo)
-G1 se revisa en cuatro partes: **G1a** arranque seguro ✅ · **G1b** respaldos (G1.4) · **G1c** restauración (G1.5, V9
-con id de tienda y folio mínimo, «Restaurar un respaldo» en la recuperación y en la configuración inicial) · **G1d**
+G1 se revisa en cuatro partes: **G1a** arranque seguro ✅ · **G1b** respaldos (G1.4) ✅ · **G1c** restauración (G1.5, V9
+con id de tienda y folio mínimo, «Restaurar un respaldo» en la recuperación y en la configuración inicial) ✅ · **G1d**
 cerrar la ventana pausa la venta (G1.2) y cambiar PIN o contraseña cierra sesiones (G1.7).
 
 ### Decisiones técnicas (G1b · respaldos)
@@ -612,3 +612,87 @@ cerrar la ventana pausa la venta (G1.2) y cambiar PIN o contraseña cierra sesio
   comprobar, no es privado. Si no es privado, se borra el temporal sin escribir datos y se pide confirmar («Guardar de
   todos modos»), explicando que el archivo lleva los datos de la tienda y los hashes de PIN y contraseñas.
 
+### Decisiones técnicas (G1c · restauración)
+- **Migraciones de la 1.0.1:** V9 solo trae lo de la restauración (`tienda.identificador` y `tienda.folio_minimo`); el
+  nombre normalizado de G2 va en V10 y los permisos de G3 en V11 (una migración por sección).
+- **V9:** `identificador` (32 hex al azar) lo recibe la tienda existente al migrar y la nueva al registrarse (disparador
+  `tienda_identificador_alta`). `folio_minimo` (≥ 1, por omisión 1): el siguiente folio es el mayor entre el último + 1
+  y este mínimo (`VentaDAOSQLite.siguienteFolio`).
+- **`RestauracionService.preparar`:** revisa el archivo de solo lectura (no existe, bloqueado o sin acceso, versión más
+  nueva, dañado o sin tablas, base vieja ya trasladada o vacía: mensaje claro); lo copia con `VACUUM INTO` (conexión de
+  solo lectura, así incluye su WAL sin escribir en él) a `.okzo-restauracion-<uuid>.tmp` junto a la base, creado ya
+  600; lo verifica (`integrity_check`, tablas y la misma versión), lo migra ahí y lee el resumen (tienda, último
+  movimiento = la fecha más reciente entre ventas, devoluciones, inventario, turnos y bitácora; último folio; turno
+  abierto). Exige una tienda configurada y al menos un jefe activo. Si
+  la versión original es < 9, la copia es «sin identificador» (el que le pone la migración es provisional). Al
+  terminar deja la copia en un solo archivo (diario DELETE). Cualquier fallo borra el temporal.
+- **Confirmar:** desde Configuración (`confirmarComoJefe`) el jefe en sesión escribe su contraseña
+  (`AuthService.autenticar`: cuenta intentos y bloquea igual que el login), no puede haber turno abierto, y antes de
+  seguir se guarda un respaldo `antes-de-restaurar` de la base actual (no rota; si falla, no se sigue). Desde la
+  configuración inicial o la recuperación (`confirmarConJefeDeLaCopia`) se autentica un jefe activo **de la copia**
+  (nombre sin distinguir mayúsculas ni espacios de más + BCrypt) con el mismo bloqueo que el login (5 fallos → 30 s),
+  contado en memoria por tienda de la copia y nombre (sobrevive a volver a abrir la pantalla; la copia no se toca antes
+  de confirmar); con base abierta, solo si la tienda no está configurada (si lo está, se restaura desde
+  Configuración). Una sola confirmación a la vez por copia. Si falla al dejarla lista, la copia se descarta y hay que
+  elegirla otra vez (nunca se ajusta dos veces). La constancia en la bitácora actual va después de dejarla pendiente.
+- **Tienda:** con base vigente (Configuración), una copia con otro identificador se rechaza. Una copia sin
+  identificador pide escribir el nombre de **esta** tienda (la vigente; sin vigente, el de la copia) y recibe el
+  identificador de la vigente (sin vigente conserva el nuevo). Si el nombre de la copia es otro, el texto lo señala
+  («su tienda se llama «X», no «Y»») y solo se acepta escribiendo «Y».
+- **Folios:** con base reemplazada, mínimo = mayor(último de la copia, mínimo de la copia − 1, último de la vigente,
+  mínimo de la vigente − 1) + 1. Sin ella (configuración inicial o recuperación): serie siguiente,
+  `(último / 1 000 000 + 1) × 1 000 000 + 1`, donde «último» ya cuenta el mínimo de la copia **y las series ya
+  reservadas en esta computadora**: cada restauración anota su mínimo en `folios-reservados` (junto a la base, fuera
+  de ella, de un paso y sincronizado, antes de dejarla pendiente; si no se puede, no se restaura). Así, recuperar dos
+  veces el mismo respaldo pasa a 2000001. Solo una computadora sin esa carpeta (nueva) depende de la serie. Se anota en la bitácora de
+  la copia (`RESTAURACION`, con «serie nueva» cuando aplica) y en la de la base actual («Preparada…»).
+- **Pendiente e instalación (`core/datos/Restauracion`):** todo vive en una **carpeta privada de cada base**, junto a
+  ella y en el mismo sistema de archivos: `.okzo.db.restauracion/` (con el nombre completo de la base, así `caja` y
+  `caja.db` no se confunden). Ahí se preparan los temporales (`preparando-<uuid>.tmp`), la copia se mueve (atómico) a
+  `pendiente.db` y después se publica la `marca`, que anota también el **destino** (ruta completa y real de la base, en Base64 para compararla exacta) y
+  se comprueba antes de instalar: una carpeta de restauración copiada junto a otra base, aunque se llame igual, no
+  instala nada. La carpeta privada solo se usa si es un directorio real (sin seguir enlaces ni uniones de NTFS) cuya
+  ruta real es la esperada; si no, no se prepara, no se limpia y no se instala nada. La limpieza solo toca esa carpeta
+  y esos nombres: nunca un archivo vecino (temporal sincronizado + movimiento atómico)
+  con el detalle y la **huella SHA-256** de la copia. Sin marca, una copia pendiente es de una preparación cortada y se
+  borra. Al arrancar (`Arranque.preparar`, tras `completarApartado` y antes de decidir; con `-Dokzo.db`,
+  `PuestaEnMarcha` hace lo mismo junto a la base):
+  1. Se borran los temporales de preparaciones sin confirmar de esa base (`preparando-*` en su carpeta privada).
+  2. Se verifica la copia: misma huella, con datos, completa, esquema entre V9 y el conocido, con tienda y con jefe
+     activo, y la marca es de esta base. Si no pasa, se aparta junto a la base como
+     `okzo.db.restauracion-fallida-<fecha>.db` (visible, para revisarla), se anota, se quita la marca y se sigue con
+     la base vigente (o la recuperación) con un aviso.
+  3. Una sola inspección de la base actual decide. Si está ocupada, sin acceso o es de una versión más nueva, o no se
+     puede tomar en exclusiva
+     (`Traslado.abrirExclusiva`: también la detecta abierta en WAL por otro programa), la restauración se **aplaza**:
+     no se toca nada, **la base no se abre** y el arranque muestra el aviso de ocupada / sin acceso / versión nueva,
+     diciendo que el respaldo sigue esperando.
+  4. Con la base tomada (`BEGIN EXCLUSIVE`, ya sin WAL) se guarda una copia completa en
+     `okzo-reemplazada-<fecha>/` (la carpeta se anota en la marca antes de copiar: fase `apartando`, luego
+     `instalando`; antes de `instalando` se sincronizan la carpeta apartada y la de la base, y si falla no se reemplaza)
+     y la restaurada **reemplaza** a la base de un paso (`ATOMIC_MOVE` + reemplazo): la base nunca se
+     borra antes, así que siempre está la anterior o la restaurada. La base se lee por un canal que se cierra
+     **después** del reemplazo (en Linux, cerrar cualquier descriptor del archivo suelta los bloqueos POSIX de todo el
+     proceso, también los de SQLite). En Linux se reemplaza con la base aún tomada; en Windows (no se puede reemplazar
+     un archivo abierto) justo al soltarla; el candado de instancia impide a otra ventana de OKZO usarla en ese
+     instante. Una base dañada (ilegible) se guarda tal cual, con su `-wal`, `-shm` y `-journal`. Un diario suelto
+     (`-wal`, `-shm` o `-journal`) se renombra `.suelto-<fecha>` antes de reemplazar: nunca se le pega a la
+     restaurada. Un error al cerrar después de reemplazar no cambia el resultado.
+  5. Se aparta la marca de un traslado en curso y queda el rastro de la 1.0.1 (`alInstalar`); se anota en
+     `restauraciones.log` (si no se puede, no detiene el arranque) y al final se quita la marca.
+  Interrumpido en cualquier paso, el siguiente arranque sigue desde la fase anotada. Sin copia pendiente, solo se da
+  por instalada si la base vigente tiene la huella anotada; si no, se dice que no se instaló. Los nombres de la marca
+  se validan (nombre simple con el prefijo esperado). El login (o la recuperación) avisa una vez, en su propia
+  etiqueta, cómo terminó: con la carpeta de la base anterior solo si la había. Si la tienda quedó sin configurar (se
+  había elegido desde la configuración inicial), el aviso sale ahí, junto a «Restaurar un respaldo…».
+- **Pantalla** `login/restaurar-respaldo.fxml` (pantalla completa, como la recuperación; el paisaje con la apariencia
+  del jefe en sesión o, sin sesión, la de la tienda): 1) elegir de la lista de respaldos de OKZO (fecha con segundos,
+  tipo y «(copia n)» si hubo otro en el mismo segundo; altura en `em`; vacía, solo «Buscar otro archivo…» como acción
+  principal) o «Buscar otro archivo…» (`Archivos.abrirRespaldo`, filtro `.db`); 2) revisar el
+  resumen y la advertencia de lo que se pierde, escribir el nombre de la tienda si hace falta y confirmar (contraseña
+  del jefe en sesión, o nombre y contraseña de un jefe de la copia) con «Restaurar y cerrar OKZO»; 3) «El respaldo quedó
+  listo» con «Cerrar OKZO». Mientras trabaja no acepta otra acción (ni Enter) y la contraseña se borra al enviarla.
+  «Volver» descarta la copia preparada y regresa a donde se entró: desde Configuración, al mismo panel que quedó en
+  espera (`Navegador.abrirSobrePanel` / `volverAlPanel`, como el asistente de apariencia) con el foco en «Restaurar un
+  respaldo…»; o a la configuración inicial o la recuperación. Entradas: Configuración → Respaldos («Restaurar un respaldo…»), la tarjeta
+  «¿Ya usabas OKZO?» de la configuración inicial y la tarjeta «Restaurar un respaldo» de la recuperación.

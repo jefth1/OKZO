@@ -62,6 +62,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private final Label mensajeRespaldo = mensaje();
     private final Button respaldarAhora = new Button("Respaldar ahora");
     private final Button respaldarEnCarpeta = new Button("Respaldar en otra carpeta…");
+    private final Button restaurarRespaldo = new Button("Restaurar un respaldo…");
     /** Hay un respaldo en curso: el resultado no se borra al volver a la sección. */
     private boolean respaldando;
     /** El resultado llegó con la sección fuera de pantalla: se conserva hasta que el jefe vuelva a verla. */
@@ -114,6 +115,8 @@ public class ConfiguracionSeccion extends VistaSeccion {
         // --- Respaldos ---
         respaldarAhora.setOnAction(e -> respaldar(null, false));
         respaldarEnCarpeta.setOnAction(e -> elegirCarpetaYRespaldar());
+        restaurarRespaldo.setOnAction(e ->
+                com.pos.modulos.login.RestaurarRespaldoController.abrirDesdePanel(restaurarRespaldo));
         VBox respaldos = tarjeta("Respaldos",
                 texto("Una copia de todos los datos de la tienda. OKZO guarda una copia automática después de cada "
                         + "corte y antes de actualizarse, y conserva las " + RespaldoService.AUTOMATICOS_QUE_SE_CONSERVAN
@@ -121,7 +124,10 @@ public class ConfiguracionSeccion extends VistaSeccion {
                 ultimoRespaldo, fila(respaldarAhora, respaldarEnCarpeta), mensajeRespaldo,
                 texto("La copia contiene los datos de la tienda (ventas, clientes y cuentas): guárdala en un lugar "
                         + "seguro y también fuera de esta computadora, por ejemplo en una memoria USB que guardes tú.",
-                        true));
+                        true),
+                texto("Restaurar vuelve la tienda al momento de un respaldo (antes se guarda una copia de los datos "
+                        + "actuales). Hay que haber hecho el corte de caja.", false),
+                restaurarRespaldo);
 
         getChildren().addAll(tienda, alcohol, leySeca, respaldos);
     }
@@ -237,6 +243,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
         respaldando = true;
         respaldarAhora.setDisable(true);
         respaldarEnCarpeta.setDisable(true);
+        restaurarRespaldo.setDisable(true);
         decir(mensajeRespaldo, "Guardando respaldo…", false);
         String sesion = com.pos.core.session.Sesion.id();
         SegundoPlano.ejecutar(() -> Permisos.enSesion(sesion,
@@ -269,6 +276,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
         resultadoSinVer = getScene() == null; // el jefe se fue a otra sección mientras se guardaba
         respaldarAhora.setDisable(false);
         respaldarEnCarpeta.setDisable(false);
+        restaurarRespaldo.setDisable(false);
     }
 
     private void mostrarHorario(Horario h) {
