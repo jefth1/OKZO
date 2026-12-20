@@ -207,9 +207,11 @@ public class AuthService {
 
         /** Operaciones que requieren la contraseña del jefe. */
         public enum Operacion {
-            CANCELAR_VENTA, CANCELAR_PAUSADA, DEVOLUCION;
+            CANCELAR_VENTA, CANCELAR_PAUSADA, DEVOLUCION,
+            /** Anular una entrada o salida de dinero, o una compra, que se capturó mal. */
+            ANULAR_DINERO;
 
-            /** El jefe en sesión puede confirmarla sin contraseña (solo las cancelaciones: no sale efectivo). */
+            /** El jefe en sesión puede confirmarla sin contraseña (lo que solo deshace algo: no sale efectivo). */
             public boolean confirmablePorElJefe() {
                 return this != DEVOLUCION;
             }

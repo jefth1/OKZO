@@ -211,6 +211,12 @@ public class CortesSeccion extends VistaSeccion {
             fila = renglon(fila, "Fondo inicial", Dinero.formato(r.fondoCentavos()));
             fila = renglon(fila, "+ Ventas en efectivo (recibido − cambio)", Dinero.formato(r.efectivoNetoCentavos()));
             fila = renglon(fila, "− Devoluciones en efectivo", Dinero.formato(r.devolucionesCentavos()));
+            if (r.entradasCentavos() > 0) {
+                fila = renglon(fila, "+ Entradas de dinero", Dinero.formato(r.entradasCentavos()));
+            }
+            if (r.salidasCentavos() > 0) {
+                fila = renglon(fila, "− Salidas de dinero (se ven en Dinero)", Dinero.formato(r.salidasCentavos()));
+            }
             fila = renglon(fila, "= Efectivo esperado", Dinero.formato(r.esperadoCentavos()));
             if (!t.abierto()) {
                 fila = renglon(fila, "Efectivo contado", Dinero.formato(t.contadoCentavos()));

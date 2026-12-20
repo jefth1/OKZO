@@ -4,7 +4,9 @@ import com.pos.core.dao.AparienciaDAOSQLite;
 import com.pos.core.dao.BitacoraDAOSQLite;
 import com.pos.core.dao.CategoriaDAOSQLite;
 import com.pos.core.dao.PermisoDAOSQLite;
+import com.pos.core.dao.CompraDAOSQLite;
 import com.pos.core.dao.DevolucionDAOSQLite;
+import com.pos.core.dao.DineroDAOSQLite;
 import com.pos.core.dao.DirectorioDAOSQLite;
 import com.pos.core.dao.ProductoDAOSQLite;
 import com.pos.core.dao.ProveedorDAOSQLite;
@@ -23,7 +25,9 @@ import com.pos.core.service.CategoriaService;
 import com.pos.core.service.InventarioService;
 import com.pos.core.service.ProductoService;
 import com.pos.core.service.ConfiguracionService;
+import com.pos.core.service.CompraService;
 import com.pos.core.service.DevolucionService;
+import com.pos.core.service.DineroService;
 import com.pos.core.service.DirectorioService;
 import com.pos.core.service.ExcelService;
 import com.pos.core.service.ImportacionService;
@@ -68,6 +72,8 @@ public final class Contenedor {
     private static ImportacionService importacion;
     private static VentaService ventas;
     private static DevolucionService devoluciones;
+    private static DineroService dinero;
+    private static CompraService compras;
     private static ReglaAlcoholService alcohol;
     private static RespaldoService respaldos;
     private static RestauracionService restauracion;
@@ -122,12 +128,17 @@ public final class Contenedor {
         ProductoDAOSQLite productoDAO = new ProductoDAOSQLite(bd);
         VentaDAOSQLite ventaDAO = new VentaDAOSQLite(bd);
         DevolucionDAOSQLite devolucionDAO = new DevolucionDAOSQLite(bd);
+        DineroDAOSQLite dineroDAO = new DineroDAOSQLite(bd);
+        CompraDAOSQLite compraDAO = new CompraDAOSQLite(bd);
         catalogo = new CatalogoService(productoDAO);
         alcohol = new ReglaAlcoholService(new ReglaAlcoholDAOSQLite(bd), reloj);
-        turnos = new TurnoService(bd, new TurnoDAOSQLite(bd), ventaDAO, devolucionDAO, permisos, bitacoraDAO, reloj);
+        turnos = new TurnoService(bd, new TurnoDAOSQLite(bd), ventaDAO, devolucionDAO, dineroDAO, permisos,
+                bitacoraDAO, reloj);
         ventas = new VentaService(bd, productoDAO, ventaDAO, turnos, alcohol, permisos, bitacoraDAO, reloj);
         devoluciones = new DevolucionService(bd, ventaDAO, devolucionDAO, productoDAO, turnos, permisos,
                 bitacoraDAO, reloj);
+
+        dinero = new DineroService(bd, dineroDAO, turnos, permisos, bitacoraDAO, reloj);
 
         // Jefe (Módulo 3)
         CategoriaDAOSQLite categoriaDAO = new CategoriaDAOSQLite(bd);
@@ -135,13 +146,14 @@ public final class Contenedor {
         categorias = new CategoriaService(bd, categoriaDAO, permisos);
         productos = new ProductoService(bd, productoDAO, categoriaDAO, proveedorDAO, permisos, bitacoraDAO, reloj);
         inventario = new InventarioService(bd, productoDAO, proveedorDAO, permisos, bitacoraDAO, reloj);
+        compras = new CompraService(bd, compraDAO, dineroDAO, proveedorDAO, inventario, dinero, permisos, bitacoraDAO, reloj);
         proveedores = new DirectorioService(bd, DirectorioDAOSQLite.proveedores(bd), permisos, "proveedor",
                 com.pos.core.model.Permiso.PROVEEDORES);
         clientes = new DirectorioService(bd, DirectorioDAOSQLite.clientes(bd), permisos, "cliente", null);
         respaldos = new RespaldoService(bd, carpetaRespaldos, permisos, bitacoraDAO, reloj);
         restauracion = new RestauracionService(bd, permisos, auth, new TurnoDAOSQLite(bd), respaldos, bitacoraDAO);
         tienda = new TiendaService(bd, new TiendaDAOSQLite(bd), new ReglaAlcoholDAOSQLite(bd), permisos, bitacoraDAO, reloj);
-        reportes = new ReporteService(bd, new ReporteDAOSQLite(bd), permisos, reloj);
+        reportes = new ReporteService(bd, new ReporteDAOSQLite(bd), compraDAO, dineroDAO, permisos, reloj);
         excel = new ExcelService(bd, productoDAO, categoriaDAO, proveedorDAO, reportes, permisos, bitacoraDAO);
         importacion = new ImportacionService(bd, productoDAO, categoriaDAO, productos, inventario, categorias,
                 permisos, bitacoraDAO);
@@ -214,6 +226,14 @@ public final class Contenedor {
 
     public static DevolucionService devoluciones() {
         return requerir(devoluciones);
+    }
+
+    public static DineroService dinero() {
+        return requerir(dinero);
+    }
+
+    public static CompraService compras() {
+        return requerir(compras);
     }
 
     public static ReglaAlcoholService alcohol() {

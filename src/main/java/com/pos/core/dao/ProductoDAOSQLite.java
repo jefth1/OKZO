@@ -19,7 +19,8 @@ import java.util.Optional;
 /** Implementación SQLite de {@link ProductoDAO}. */
 public class ProductoDAOSQLite implements ProductoDAO {
 
-    private static final String COLUMNAS = "id, codigo_barras, nombre, categoria_id, proveedor_id, unidad, "
+    /** También las usa {@link CompraDAOSQLite}. */
+    static final String COLUMNAS = "id, codigo_barras, nombre, categoria_id, proveedor_id, unidad, "
             + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, por_aprobar";
 
     /**
@@ -152,6 +153,13 @@ public class ProductoDAOSQLite implements ProductoDAO {
     @Override
     public void moverExistencia(long productoId, long delta, TipoMovimiento tipo, String referencia,
                                 int usuarioId, String fecha, Long costoUnitarioCentavos, Long proveedorId) {
+        moverExistencia(productoId, delta, tipo, referencia, usuarioId, fecha, costoUnitarioCentavos, proveedorId, null, null);
+    }
+
+    @Override
+    public void moverExistencia(long productoId, long delta, TipoMovimiento tipo, String referencia,
+                                int usuarioId, String fecha, Long costoUnitarioCentavos, Long proveedorId,
+                                Long importeCompraCentavos, Long compraId) {
         bd.usar(c -> {
             try (PreparedStatement ps = c.prepareStatement(
                     "UPDATE productos SET existencia = existencia + ? WHERE id = ?")) {
@@ -162,7 +170,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 }
             }
             String sql = "INSERT INTO movimientos_inventario (producto_id, tipo, cantidad, referencia, usuario_id, fecha, "
-                    + "costo_unitario_centavos, proveedor_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+                    + "costo_unitario_centavos, proveedor_id, importe_compra_centavos, compra_id) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 ps.setLong(1, productoId);
                 ps.setString(2, tipo.name());
@@ -172,6 +181,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 ps.setString(6, fecha);
                 ponerLargoONulo(ps, 7, costoUnitarioCentavos);
                 ponerLargoONulo(ps, 8, proveedorId);
+                ponerLargoONulo(ps, 9, importeCompraCentavos);
+                ponerLargoONulo(ps, 10, compraId);
                 return ps.executeUpdate();
             }
         });

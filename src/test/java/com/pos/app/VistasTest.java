@@ -1324,7 +1324,7 @@ class VistasTest {
         Sesion.iniciar(jefe, tarjetas);
         capturar(Vista.PANEL_ADMINISTRADOR, tarjetas, "9f-jefe-tarjetas", raiz -> {
             assertTrue(raiz.lookupAll(".nav-item").isEmpty(), "Sin menú: tarjetas");
-            assertEquals(9, raiz.lookupAll(".tarjeta-seccion").size());
+            assertEquals(10, raiz.lookupAll(".tarjeta-seccion").size());
         });
         capturar(Vista.PANEL_ADMINISTRADOR, tarjetas, "9g-jefe-categorias", raiz -> {
             raiz.lookupAll(".tarjeta-seccion").stream().map(n -> (Button) n)
@@ -1376,14 +1376,15 @@ class VistasTest {
                         + casillas.get(2).isDisabled() + " " + avisa;
                 casillas.get(0).setSelected(true);
                 String deshecho = casillas.get(1).isSelected() + " " + casillas.get(1).isDisabled();
-                casillas.get(4).setSelected(true); // ajustar existencias
+                casillas.get(5).setSelected(true); // ajustar existencias
                 sinRecortes(dialogo);
                 visto.set(marcadas + "|" + sinVer + "|" + deshecho);
             });
-            assertEquals("111000|true true false true|true false", visto.get(), "Por omisión: ver, entradas y proveedores");
+            assertEquals("1111000|true true false true|true false", visto.get(),
+                    "Por omisión: ver, entradas, proveedores y dinero");
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "17b-usuarios-permisos-guardados", raiz -> {
                 Parent dialogo = abrirPermisosDeAna.apply(raiz);
-                ((javafx.scene.control.CheckBox) dialogo.lookupAll(".check-box").stream().toList().get(4)).setSelected(true);
+                ((javafx.scene.control.CheckBox) dialogo.lookupAll(".check-box").stream().toList().get(5)).setSelected(true);
                 dialogo.lookup(".check-box").fireEvent(new javafx.scene.input.KeyEvent(
                         javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.ENTER,
                         false, false, false, false)); // Enter guarda
@@ -1397,8 +1398,8 @@ class VistasTest {
                         .filter(t -> t != null && t.startsWith("Permisos de «")).findFirst().orElse("sin aviso");
                 visto.set(columna + "|" + jefeColumna + "|" + aviso);
             });
-            assertEquals("4 de 6|Todos|Permisos de «Ana López»: Ver productos e inventario, Registrar entradas, "
-                    + "Proveedores, Ajustar existencias.", visto.get());
+            assertEquals("5 de 7|Todos|Permisos de «Ana López»: Ver productos e inventario, Registrar entradas, "
+                    + "Proveedores, Entradas y salidas de dinero, Ajustar existencias.", visto.get());
         } finally {
             Contenedor.usuarios().cambiarPermisos(ana.id(),
                     Contenedor.usuarios().permisosDeCajeros().getOrDefault(ana.id(), java.util.Set.of()),
@@ -2726,7 +2727,7 @@ class VistasTest {
         javafx.geometry.Bounds ventana = new javafx.geometry.BoundingBox(0, 0,
                 zona.getScene().getWidth(), zona.getScene().getHeight());
         for (Node n : ((Parent) zona).lookupAll(".button, .label")) {
-            if (n.isVisible() && n.getScene() != null) {
+            if (aLaVista(n) && n.getScene() != null) {
                 javafx.geometry.Bounds b = n.localToScene(n.getLayoutBounds());
                 assertTrue(b.getMinX() >= -0.5 && b.getMinY() >= -0.5 && b.getMaxX() <= ventana.getMaxX() + 0.5
                         && b.getMaxY() <= ventana.getMaxY() + 0.5, "Fuera de la ventana: " + n + " " + b);
@@ -2734,17 +2735,204 @@ class VistasTest {
         }
         for (Node n : ((Parent) zona).lookupAll(".button")) {
             Button b = (Button) n;
-            if (b.isVisible()) {
+            if (aLaVista(b)) {
                 assertTrue(b.getWidth() + 0.5 >= b.prefWidth(-1), "Recortado: «" + b.getText() + "» " + b.getWidth()
                         + " < " + b.prefWidth(-1));
             }
         }
         for (Node n : ((Parent) zona).lookupAll(".label")) {
             javafx.scene.control.Label l = (javafx.scene.control.Label) n;
-            if (l.isVisible() && !l.isWrapText() && l.getScene() != null && !(l.getParent() instanceof Button)) {
+            if (aLaVista(l) && !l.isWrapText() && l.getScene() != null && !(l.getParent() instanceof Button)) {
                 assertTrue(l.getWidth() + 0.5 >= l.prefWidth(-1), "Recortado: «" + l.getText() + "»");
             }
         }
+    }
+
+    /** Visible de verdad: ni el control ni ninguno de sus contenedores está oculto. */
+    private static boolean aLaVista(Node n) {
+        for (Node x = n; x != null; x = x.getParent()) {
+            if (!x.isVisible()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 1.1.0: compras a proveedores, entradas y salidas de dinero y la sección Dinero, de punta a punta. */
+    @Test
+    void comprasAProveedoresYDinero() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        int martes = com.pos.core.model.DiasVisita.de(List.of(java.time.DayOfWeek.TUESDAY, java.time.DayOfWeek.FRIDAY));
+        long lala = Contenedor.proveedores().crear("Lácteos Lala", "833 111 2222", "Pasa temprano", martes).id();
+        Contenedor.proveedores().crear("Bimbo", "", "", martes);
+        long leche = productoJefe("9981", "Leche Lala 1 L", null, com.pos.core.model.Unidad.PIEZA, 2950, 2100, 6_000, 10_000, false);
+        long queso = productoJefe("9982", "Queso panela", null, com.pos.core.model.Unidad.KG, 18_000, 10_000, 2_500, 0, false);
+        Contenedor.compras().registrar(lala, List.of(
+                new com.pos.core.model.Finanzas.RenglonCompra(leche, com.pos.core.model.Unidad.PIEZA, 12_000, 2_100L, null),
+                new com.pos.core.model.Finanzas.RenglonCompra(queso, com.pos.core.model.Unidad.KG, 1_500, null, 15_000L)), null,
+                com.pos.core.model.Finanzas.Pago.PENDIENTE, "nota 12");
+        if (Contenedor.turnos().abierto().isEmpty()) {
+            Contenedor.turnos().abrir(100_000);
+        }
+        java.util.concurrent.atomic.AtomicReference<String> visto = new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            // En Caja, F11: se paga un gasto con la sugerencia de un toque
+            long antes = Contenedor.dinero().efectivoEnCaja();
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "20a-caja-salida-gasto", raiz -> {
+                Parent dialogo = abrirDinero(raiz);
+                chip(dialogo, "Gasto").fire();
+                boton(dialogo, "Luz").fire();
+                campoConAyuda(dialogo, "En pesos").setText("150");
+                raiz.applyCss();
+                raiz.layout();
+                sinRecortes(dialogo);
+            });
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "20b-caja-pago-proveedor", raiz -> {
+                Parent dialogo = abrirDinero(raiz);
+                @SuppressWarnings("unchecked")
+                javafx.scene.control.ComboBox<com.pos.modulos.comun.Elegible> combo =
+                        (javafx.scene.control.ComboBox<com.pos.modulos.comun.Elegible>) dialogo.lookup(".combo-box");
+                combo.getSelectionModel().select(combo.getItems().stream().filter(e -> e.id() == lala).findFirst().orElseThrow());
+                campoConAyuda(dialogo, "En pesos").setText("320");
+                campoConAyuda(dialogo, "En pesos").fireEvent(new javafx.event.ActionEvent());
+                visto.set(((Label) raiz.lookup("#aviso")).getText());
+            });
+            assertEquals("Se pagaron $320.00 a Lácteos Lala. Lo que trajo se agrega en Proveedores.", visto.get());
+            assertEquals(antes - 32_000, Contenedor.dinero().efectivoEnCaja());
+            Contenedor.dinero().registrar(com.pos.core.model.Finanzas.Concepto.GASTO, 15_000, "Luz", true);
+            Contenedor.dinero().registrar(com.pos.core.model.Finanzas.Concepto.CAMBIO, 20_000, "Monedas", true);
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "20c-caja-movimientos-del-turno", raiz ->
+                    boton(abrirDinero(raiz), "Ver los de este turno").fire());
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "20d-corte-con-entradas-y-salidas", raiz ->
+                    boton(raiz, "Corte  F10").fire());
+
+            // Proveedores: sus productos salen solos y la compra se captura con cantidades
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "21a-proveedores", raiz -> {
+                elegirProveedor(raiz, lala);
+                visto.set(raiz.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                        .filter(t -> t != null && t.startsWith("Hoy vienen")).findFirst().orElse("nada"));
+            });
+            assertEquals("Hoy vienen Bimbo y Lácteos Lala.", visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "21b-proveedores-compras", raiz -> {
+                elegirProveedor(raiz, lala);
+                chipOPestana(raiz, "Compras").fire();
+            });
+            long existencia = Contenedor.productos().buscar(leche).existencia();
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "21c-compra", raiz -> {
+                Parent dialogo = abrirCompra(raiz, lala);
+                List<TextField> campos = camposDeCompra(dialogo);
+                campos.get(0).setText("24"); // leche, con su último costo ya puesto
+                campos.get(3).setText("2"); // queso: se escribe el importe y sale el costo por kilo
+                campos.get(5).setText("230");
+                visto.set(campos.get(2).getText() + "|" + campos.get(4).getText() + "|"
+                        + campoConAyuda(dialogo, "Se suma solo").getText());
+                raiz.applyCss();
+                raiz.layout();
+                sinRecortes(dialogo);
+            });
+            assertEquals("504|115|734", visto.get().replace(".00", ""));
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "21d-compra-registrada", raiz -> {
+                Parent dialogo = abrirCompra(raiz, lala);
+                camposDeCompra(dialogo).get(0).setText("24");
+                boton(dialogo, "Registrar compra").fire(); // sin decir cómo se pagó
+                visto.set(String.valueOf(((javafx.scene.layout.StackPane) raiz.lookup("#capas")).getChildren().size()));
+                chip(dialogo, "Con otro dinero").fire();
+                boton(dialogo, "Registrar compra").fire();
+                visto.set(visto.get() + "|" + ((javafx.scene.layout.StackPane) raiz.lookup("#capas")).getChildren().size());
+            });
+            assertEquals("2|1", visto.get(), "Hasta elegir cómo se pagó no se registra");
+            assertEquals(existencia + 24_000, Contenedor.productos().buscar(leche).existencia());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "21e-proveedor-dias", raiz -> {
+                elegirProveedor(raiz, lala);
+                boton(raiz, "Editar").fire();
+            });
+            // Lo que se pagó en Caja sin productos se ofrece al registrar la entrada desde Inventario
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "21f-entrada-de-la-compra", raiz -> {
+                navegar(raiz, "Inventario");
+                @SuppressWarnings("unchecked")
+                javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                        (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+                tabla.getSelectionModel().select(tabla.getItems().stream().filter(p -> p.id() == leche).findFirst().orElseThrow());
+                boton(raiz, "Registrar entrada").fire();
+                raiz.applyCss();
+                raiz.layout();
+                javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
+                Parent dialogo = (Parent) capas.getChildren().get(1);
+                @SuppressWarnings("unchecked")
+                javafx.scene.control.ComboBox<com.pos.modulos.comun.Elegible> combo =
+                        (javafx.scene.control.ComboBox<com.pos.modulos.comun.Elegible>) dialogo.lookup(".combo-box");
+                combo.getSelectionModel().select(combo.getItems().stream()
+                        .filter(e -> e.id() != null && e.id() == lala).findFirst().orElseThrow());
+                javafx.scene.control.CheckBox casilla = (javafx.scene.control.CheckBox) dialogo.lookup(".check-box");
+                visto.set(casilla.isVisible() + " " + casilla.isSelected() + " " + casilla.getText().contains("$320.00"));
+            });
+            assertEquals("true true true", visto.get());
+
+            // Dinero: lo que se gana y lo que se invierte
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "22a-dinero", raiz -> navegar(raiz, "Dinero"));
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "22b-dinero-registrar", raiz -> {
+                navegar(raiz, "Dinero");
+                boton(raiz, "Registrar entrada o salida").fire();
+            });
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "22c-inicio-visitas", raiz ->
+                    visto.set(raiz.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                            .filter(t -> t != null && t.startsWith("Hoy te")).findFirst().orElse("nada")));
+            assertEquals("Hoy te visitan Bimbo y Lácteos Lala", visto.get());
+            Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE);
+            capturar(Vista.PANEL_TRABAJADOR, grande, "23a-caja-salida-1000x640", raiz -> abrirDinero(raiz), 1000, 640);
+            capturar(Vista.PANEL_ADMINISTRADOR, grande, "23b-compra-1000x640", raiz -> abrirCompra(raiz, lala), 1000, 640);
+            capturar(Vista.PANEL_ADMINISTRADOR, grande, "23c-proveedores-1000x640", raiz -> elegirProveedor(raiz, lala), 1000, 640);
+            capturar(Vista.PANEL_ADMINISTRADOR, grande, "23d-dinero-1000x640", raiz -> navegar(raiz, "Dinero"), 1000, 640);
+        } finally {
+            if (!Sesion.activa()) {
+                Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+            }
+            for (com.pos.core.model.Contacto c : Contenedor.proveedores().listar(false)) {
+                if (c.diasVisita() != 0) { // Inicio vuelve a quedar como lo esperan las demás pruebas
+                    Contenedor.proveedores().editar(c.id(), c, c.nombre(), c.telefono(), c.notas(), 0);
+                }
+            }
+            Sesion.cerrar();
+        }
+    }
+
+    private static Parent abrirDinero(Parent raiz) {
+        boton(raiz, "Entrada / Salida de dinero").fire();
+        raiz.applyCss();
+        raiz.layout();
+        return (Parent) ((javafx.scene.layout.StackPane) raiz.lookup("#capas")).getChildren().get(1);
+    }
+
+    private static void elegirProveedor(Parent raiz, long id) {
+        navegar(raiz, "Proveedores");
+        @SuppressWarnings("unchecked")
+        javafx.scene.control.TableView<com.pos.core.model.Contacto> tabla =
+                (javafx.scene.control.TableView<com.pos.core.model.Contacto>) raiz.lookup(".table-view");
+        tabla.getSelectionModel().select(tabla.getItems().stream().filter(c -> c.id() == id).findFirst().orElseThrow());
+    }
+
+    private static Parent abrirCompra(Parent raiz, long proveedor) {
+        elegirProveedor(raiz, proveedor);
+        boton(raiz, "Registrar compra").fire();
+        raiz.applyCss();
+        raiz.layout();
+        return (Parent) ((javafx.scene.layout.StackPane) raiz.lookup("#capas")).getChildren().get(1);
+    }
+
+    /** Cantidad, costo e importe de cada renglón de la compra, en orden. */
+    private static List<TextField> camposDeCompra(Parent dialogo) {
+        return ((Parent) dialogo.lookup(".rejilla-compra")).getChildrenUnmodifiable().stream()
+                .filter(TextField.class::isInstance).map(TextField.class::cast).toList();
+    }
+
+    private static javafx.scene.control.ToggleButton chip(Parent zona, String texto) {
+        return zona.lookupAll(".chip").stream().filter(javafx.scene.control.ToggleButton.class::isInstance)
+                .map(n -> (javafx.scene.control.ToggleButton) n).filter(b -> texto.equals(b.getText())).findFirst().orElseThrow();
+    }
+
+    private static javafx.scene.control.ToggleButton chipOPestana(Parent zona, String texto) {
+        return zona.lookupAll(".toggle-button").stream().map(n -> (javafx.scene.control.ToggleButton) n)
+                .filter(b -> texto.equals(b.getText())).findFirst().orElseThrow();
     }
 
     /** Carga la vista en el hilo de JavaFX, aplica el tema, valida el CSS y guarda un PNG. */

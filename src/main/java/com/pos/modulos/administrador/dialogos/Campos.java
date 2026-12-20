@@ -8,14 +8,14 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 
-/** Ayudas de los formularios del jefe: etiqueta sobre el campo, lectura de montos y cantidades. */
-final class Campos {
+/** Ayudas de los formularios: etiqueta sobre el campo, lectura de montos y cantidades. */
+public final class Campos {
 
     private Campos() {
     }
 
     /** Un dato del formulario: etiqueta arriba, control abajo (y una ayuda opcional debajo). */
-    static VBox campo(String etiqueta, Node control, Label ayuda) {
+    public static VBox campo(String etiqueta, Node control, Label ayuda) {
         Label titulo = new Label(etiqueta);
         titulo.setLabelFor(control);
         VBox caja = new VBox(titulo, control);
@@ -28,22 +28,22 @@ final class Campos {
         return caja;
     }
 
-    static VBox campo(String etiqueta, Node control) {
+    public static VBox campo(String etiqueta, Node control) {
         return campo(etiqueta, control, null);
     }
 
     /** "12.50" (sin signo de pesos ni comas): cómodo para editar y se vuelve a leer igual. */
-    static String montoParaEditar(long centavos) {
+    public static String montoParaEditar(long centavos) {
         return BigDecimal.valueOf(centavos, 2).toPlainString();
     }
 
     /** "12" en piezas o "2.5" en kilos, sin la abreviatura (se vuelve a leer con {@link Unidad#leer}). */
-    static String cantidadParaEditar(Unidad unidad, long milesimas) {
+    public static String cantidadParaEditar(Unidad unidad, long milesimas) {
         return BigDecimal.valueOf(milesimas, 3).stripTrailingZeros().toPlainString();
     }
 
     /** Ejemplo para el campo según la unidad. */
-    static String ejemploCantidad(Unidad unidad) {
+    public static String ejemploCantidad(Unidad unidad) {
         return unidad == Unidad.PIEZA ? "Piezas, por ejemplo 12" : "Kilos, por ejemplo 2.5";
     }
 
@@ -52,7 +52,7 @@ final class Campos {
      *
      * @throws CampoInvalido con qué escribir, para señalar el campo
      */
-    static long leerMonto(TextField campo, String que, Long siVacio) {
+    public static long leerMonto(TextField campo, String que, Long siVacio) {
         String texto = campo.getText().trim();
         if (texto.isEmpty()) {
             if (siVacio == null) {
@@ -68,7 +68,7 @@ final class Campos {
     }
 
     /** Cantidad en milésimas; vacío = 0. @throws CampoInvalido si no se entiende */
-    static long leerCantidad(TextField campo, Unidad unidad, String que) {
+    public static long leerCantidad(TextField campo, Unidad unidad, String que) {
         String texto = campo.getText().trim();
         if (texto.isEmpty()) {
             return 0;
@@ -82,11 +82,11 @@ final class Campos {
     }
 
     /** Un campo con un valor que no se entiende: el diálogo lo señala y le pone el foco. */
-    static final class CampoInvalido extends RuntimeException {
+    public static final class CampoInvalido extends RuntimeException {
 
-        final TextField campo;
+        public final TextField campo;
 
-        CampoInvalido(TextField campo, String mensaje) {
+        public CampoInvalido(TextField campo, String mensaje) {
             super(mensaje, null, false, false);
             this.campo = campo;
         }

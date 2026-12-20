@@ -1,7 +1,9 @@
 package com.pos;
 
 import com.pos.core.dao.CategoriaDAOSQLite;
+import com.pos.core.dao.CompraDAOSQLite;
 import com.pos.core.dao.DevolucionDAOSQLite;
+import com.pos.core.dao.DineroDAOSQLite;
 import com.pos.core.dao.DirectorioDAOSQLite;
 import com.pos.core.dao.TiendaDAOSQLite;
 import com.pos.core.dao.ProductoDAO;
@@ -20,7 +22,9 @@ import com.pos.core.service.CatalogoService;
 import com.pos.core.service.CategoriaService;
 import com.pos.core.service.InventarioService;
 import com.pos.core.service.ProductoService;
+import com.pos.core.service.CompraService;
 import com.pos.core.service.DevolucionService;
+import com.pos.core.service.DineroService;
 import com.pos.core.service.DirectorioService;
 import com.pos.core.service.ReporteService;
 import com.pos.core.service.TiendaService;
@@ -49,6 +53,8 @@ public final class CajaPrueba {
     public final TurnoService turnos;
     public final VentaService ventas;
     public final DevolucionService devoluciones;
+    public final DineroService dinero;
+    public final CompraService compras;
     // Jefe (Módulo 3)
     public final CategoriaService categorias;
     public final ProductoService productosJefe;
@@ -70,11 +76,14 @@ public final class CajaPrueba {
         productos = new ProductoDAOSQLite(datos.bd);
         VentaDAOSQLite ventaDAO = new VentaDAOSQLite(datos.bd);
         DevolucionDAOSQLite devolucionDAO = new DevolucionDAOSQLite(datos.bd);
+        DineroDAOSQLite dineroDAO = new DineroDAOSQLite(datos.bd);
+        CompraDAOSQLite compraDAO = new CompraDAOSQLite(datos.bd);
         auth = new AuthService(datos.bd, datos.usuarios, datos.bitacora, reloj);
         catalogo = new CatalogoService(productos);
         ReglaAlcoholService alcohol = new ReglaAlcoholService(new ReglaAlcoholDAOSQLite(datos.bd), reloj);
-        turnos = new TurnoService(datos.bd, new TurnoDAOSQLite(datos.bd), ventaDAO, devolucionDAO, datos.permisos,
-                datos.bitacora, reloj);
+        turnos = new TurnoService(datos.bd, new TurnoDAOSQLite(datos.bd), ventaDAO, devolucionDAO, dineroDAO,
+                datos.permisos, datos.bitacora, reloj);
+        dinero = new DineroService(datos.bd, dineroDAO, turnos, datos.permisos, datos.bitacora, reloj);
         ventas = new VentaService(datos.bd, productos, ventaDAO, turnos, alcohol, datos.permisos, datos.bitacora, reloj);
         devoluciones = new DevolucionService(datos.bd, ventaDAO, devolucionDAO, productos, turnos, datos.permisos,
                 datos.bitacora, reloj);
@@ -85,12 +94,14 @@ public final class CajaPrueba {
         productosJefe = new ProductoService(datos.bd, productos, categoriaDAO, proveedorDAO, datos.permisos,
                 datos.bitacora, reloj);
         inventario = new InventarioService(datos.bd, productos, proveedorDAO, datos.permisos, datos.bitacora, reloj);
+        compras = new CompraService(datos.bd, compraDAO, dineroDAO, proveedorDAO, inventario, dinero, datos.permisos,
+                datos.bitacora, reloj);
         proveedoresJefe = new DirectorioService(datos.bd, DirectorioDAOSQLite.proveedores(datos.bd), datos.permisos, "proveedor",
                 com.pos.core.model.Permiso.PROVEEDORES);
         clientes = new DirectorioService(datos.bd, DirectorioDAOSQLite.clientes(datos.bd), datos.permisos, "cliente", null);
         tienda = new TiendaService(datos.bd, new TiendaDAOSQLite(datos.bd), new ReglaAlcoholDAOSQLite(datos.bd),
                 datos.permisos, datos.bitacora, reloj);
-        reportes = new ReporteService(datos.bd, new ReporteDAOSQLite(datos.bd), datos.permisos, reloj);
+        reportes = new ReporteService(datos.bd, new ReporteDAOSQLite(datos.bd), compraDAO, dineroDAO, datos.permisos, reloj);
         excel = new com.pos.core.service.ExcelService(datos.bd, productos, categoriaDAO, proveedorDAO, reportes,
                 datos.permisos, datos.bitacora);
         importacion = new com.pos.core.service.ImportacionService(datos.bd, productos, categoriaDAO, productosJefe,

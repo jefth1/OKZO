@@ -21,6 +21,7 @@ import com.pos.modulos.trabajador.dialogos.CantidadDialogo;
 import com.pos.modulos.trabajador.dialogos.CobroDialogo;
 import com.pos.modulos.trabajador.dialogos.CorteDialogo;
 import com.pos.modulos.trabajador.dialogos.DevolucionDialogo;
+import com.pos.modulos.trabajador.dialogos.DineroDialogo;
 import com.pos.modulos.trabajador.dialogos.NotaDialogo;
 import com.pos.modulos.trabajador.dialogos.PausadasDialogo;
 import com.pos.modulos.trabajador.dialogos.VentaSinProductosDialogo;
@@ -61,6 +62,7 @@ public class CajaController {
     @FXML private Label total;
     @FXML private Label articulos;
     @FXML private Button botonReanudar;
+    @FXML private Button botonDinero;
     @FXML private Label aviso;
     @FXML private HBox avisoRespaldo;
     @FXML private Label respaldoFallido;
@@ -75,6 +77,9 @@ public class CajaController {
     private void initialize() {
         prepararTabla();
         campoCodigo.setOnAction(e -> escanear());
+        boolean mueveDinero = Contenedor.permisos().deLaSesion().contains(com.pos.core.model.Permiso.MOVER_DINERO);
+        botonDinero.setVisible(mueveDinero);
+        botonDinero.setManaged(mueveDinero);
         raiz.addEventFilter(KeyEvent.KEY_PRESSED, this::atajo);
         // Al cerrar sesión, la venta en curso se pausa para el siguiente cajero
         Navegador.alSalir(this::alSalir);
@@ -254,6 +259,7 @@ public class CajaController {
             case F4 -> ventasDelDia();
             case F5 -> irAlPanel();
             case F10 -> corte();
+            case F11 -> dinero();
             // Flechas desde el escaneo: elegir el renglón para F3 o Supr sin soltar el teclado
             case UP -> moverSeleccion(-1);
             case DOWN -> moverSeleccion(1);
@@ -482,6 +488,12 @@ public class CajaController {
     @FXML
     private void ventasDelDia() {
         mostrar(new VentasDelDiaDialogo(), nada -> { });
+    }
+
+    /** Dinero que entra o sale del cajón sin ser venta: pagar a un proveedor, un gasto, cambio que mete el jefe… */
+    @FXML
+    private void dinero() {
+        intentar(() -> mostrar(new DineroDialogo(true), aviso::setText));
     }
 
     @FXML

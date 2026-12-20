@@ -12,8 +12,8 @@ public final class Inventario {
     public record Categoria(long id, String nombre, boolean activa) {
     }
 
-    /** Proveedor (su directorio completo llega en la sección D). */
-    public record Proveedor(long id, String nombre, String telefono, String notas, boolean activo) {
+    /** Proveedor, para elegirlo. @param diasVisita días en que viene ({@link DiasVisita}); 0 = sin día fijo */
+    public record Proveedor(long id, String nombre, String telefono, String notas, boolean activo, int diasVisita) {
     }
 
     /**

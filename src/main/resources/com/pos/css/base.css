@@ -719,6 +719,12 @@
     -fx-vgap: 0.8em;
 }
 
+/* Renglones de una compra: producto, lo que hay, lo que llegó, costo e importe */
+.rejilla-compra {
+    -fx-hgap: 0.8em;
+    -fx-vgap: 0.45em;
+}
+
 .campo-formulario {
     -fx-spacing: 0.3em;
 }

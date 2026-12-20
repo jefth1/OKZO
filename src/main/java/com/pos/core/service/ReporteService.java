@@ -17,6 +17,13 @@ import com.pos.core.model.Reportes.TotalMetodo;
 import com.pos.core.model.Reportes.TotalTrabajador;
 import com.pos.core.model.Unidad;
 import java.time.Clock;
+import com.pos.core.dao.CompraDAO;
+import com.pos.core.dao.DineroDAO;
+import com.pos.core.model.Finanzas.Concepto;
+import com.pos.core.model.Finanzas.MovimientoDinero;
+import com.pos.core.model.Finanzas.ResumenDinero;
+import com.pos.core.model.Finanzas.TotalPorNombre;
+import com.pos.core.util.Textos;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
@@ -41,12 +48,17 @@ public class ReporteService {
 
     private final ConexionBD bd;
     private final ReporteDAO dao;
+    private final CompraDAO compras;
+    private final DineroDAO dinero;
     private final Permisos permisos;
     private final Clock reloj;
 
-    public ReporteService(ConexionBD bd, ReporteDAO dao, Permisos permisos, Clock reloj) {
+    public ReporteService(ConexionBD bd, ReporteDAO dao, CompraDAO compras, DineroDAO dinero, Permisos permisos,
+                          Clock reloj) {
         this.bd = bd;
         this.dao = dao;
+        this.compras = compras;
+        this.dinero = dinero;
         this.permisos = permisos;
         this.reloj = reloj;
     }
@@ -126,6 +138,41 @@ public class ReporteService {
             return new Reporte(p, ventas.size(), vendido, devuelto, ganancia, sinCosto,
                     porDia(p, ventas, devoluciones), porTrabajador(ventas, devoluciones),
                     porMetodo(dao.pagos(desde, hasta), ventas, devuelto), productos);
+        });
+    }
+
+    // ---------- Dinero ----------
+
+    /**
+     * Lo que se ganó y lo que se invirtió en el periodo, con cada entrada y salida de dinero. La mercancía comprada va
+     * aparte y no se resta de la ganancia: se resta cuando se vende, como costo de lo vendido.
+     */
+    public ResumenDinero dinero(Periodo p) {
+        validar(p);
+        return bd.enLectura(c -> {
+            permisos.exigirJefe();
+            Reporte r = generar(p);
+            List<MovimientoDinero> movimientos = dinero.entre(inicio(p), fin(p));
+            Map<Concepto, Long> totales = new EnumMap<>(Concepto.class);
+            Map<String, TotalPorNombre> gastos = new LinkedHashMap<>(); // «luz» y «Luz» son el mismo gasto
+            for (MovimientoDinero m : movimientos) {
+                if (m.anulado()) {
+                    continue;
+                }
+                totales.merge(m.concepto(), m.montoCentavos(), Long::sum);
+                if (m.concepto() == Concepto.GASTO) {
+                    gastos.merge(Textos.normalizar(m.detalle()), new TotalPorNombre(m.detalle(), 1, m.montoCentavos()),
+                            (a, b) -> new TotalPorNombre(a.nombre(), a.veces() + 1, a.totalCentavos() + b.totalCentavos()));
+                }
+            }
+            List<TotalPorNombre> porProveedor = compras.invertido(inicio(p), fin(p));
+            return new ResumenDinero(p, r.netoCentavos(), r.netoCentavos() - r.gananciaCentavos(),
+                    totales.getOrDefault(Concepto.GASTO, 0L), totales.getOrDefault(Concepto.OTRO_INGRESO, 0L),
+                    totales.getOrDefault(Concepto.RETIRO, 0L),
+                    porProveedor.stream().mapToLong(TotalPorNombre::totalCentavos).sum(), compras.enMercancia(),
+                    compras.totalPorPagar(),
+                    r.productosSinCosto(), movimientos, porProveedor, gastos.values().stream()
+                            .sorted(Comparator.comparingLong(TotalPorNombre::totalCentavos).reversed()).toList());
         });
     }
 

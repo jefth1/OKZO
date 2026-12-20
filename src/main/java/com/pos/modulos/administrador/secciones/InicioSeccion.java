@@ -1,6 +1,7 @@
 package com.pos.modulos.administrador.secciones;
 
 import com.pos.app.Contenedor;
+import com.pos.core.model.DiasVisita;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Reportes;
 import com.pos.core.model.Reportes.ResumenInicio;
@@ -53,6 +54,9 @@ public class InicioSeccion extends VistaSeccion {
     /** Productos que dieron de alta los cajeros y esperan la aprobación del jefe (G3c). */
     private final VBox avisoPorAprobar = new VBox();
     private final Label tituloPorAprobar = new Label();
+    /** Proveedores a los que les toca venir hoy (según sus días de visita). */
+    private final VBox avisoVisitas = new VBox();
+    private final Label tituloVisitas = new Label();
 
     public InicioSeccion(PanelJefe panel) {
         super(panel, Seccion.INICIO);
@@ -95,7 +99,8 @@ public class InicioSeccion extends VistaSeccion {
         tituloPermisos.getStyleClass().add("mensaje-aviso");
         tituloPermisos.setWrapText(true);
         Label detallePermisos = new Label("Al actualizar, tus cajeros recibieron permiso para ver productos e "
-                + "inventario, registrar entradas de mercancía y agregar proveedores; los costos se permiten aparte. "
+                + "inventario, registrar entradas de mercancía, agregar proveedores y anotar las entradas y salidas de "
+                + "dinero de la caja; los costos se permiten aparte. "
                 + "Lo que puede hacer hoy cada uno se ve en Usuarios: elige al cajero y presiona «Permisos».");
         detallePermisos.getStyleClass().add("texto-suave");
         detallePermisos.setWrapText(true);
@@ -133,6 +138,15 @@ public class InicioSeccion extends VistaSeccion {
         avisoPorAprobar.getStyleClass().add("tarjeta");
         mostrarSi(avisoPorAprobar, false);
         contenido.getChildren().add(avisoPorAprobar);
+        tituloVisitas.getStyleClass().add("subtitulo");
+        tituloVisitas.setWrapText(true);
+        tituloVisitas.setMinHeight(Region.USE_PREF_SIZE);
+        Button verProveedores = new Button("Ver qué se les compra");
+        verProveedores.setOnAction(e -> panel.irA(Seccion.PROVEEDORES));
+        avisoVisitas.getChildren().addAll(tituloVisitas, verProveedores);
+        avisoVisitas.getStyleClass().add("tarjeta");
+        mostrarSi(avisoVisitas, false);
+        contenido.getChildren().add(avisoVisitas);
         if (panel.conTarjetas()) {
             tarjetas.getStyleClass().add("rejilla-tarjetas");
             for (Seccion s : Seccion.values()) {
@@ -238,6 +252,16 @@ public class InicioSeccion extends VistaSeccion {
             mostrarSi(avisoPorAprobar, n > 0);
         } catch (RuntimeException e) {
             mostrarSi(avisoPorAprobar, false); // Productos los marca «Por aprobar» de todos modos
+        }
+        try {
+            List<String> hoyVienen = Contenedor.proveedores().listar(false).stream()
+                    .filter(p -> DiasVisita.viene(p.diasVisita(), java.time.LocalDate.now(Contenedor.reloj())))
+                    .map(com.pos.core.model.Contacto::nombre).toList();
+            tituloVisitas.setText((hoyVienen.size() == 1 ? "Hoy te visita " : "Hoy te visitan ")
+                    + ProveedoresSeccion.enumerar(hoyVienen));
+            mostrarSi(avisoVisitas, !hoyVienen.isEmpty());
+        } catch (RuntimeException e) {
+            mostrarSi(avisoVisitas, false); // Proveedores también lo dice
         }
         // Ventas y stock por separado: si una lectura falla, la otra se sigue viendo y su aviso queda en su lugar
         fecha.setText(Fechas.fechaLarga(Contenedor.reportes().hoy().desde()));

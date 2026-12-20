@@ -19,4 +19,7 @@ public interface DirectorioDAO {
     long insertar(String nombre, String telefono, String notas);
 
     void actualizar(long id, String nombre, String telefono, String notas, boolean activo);
+
+    /** Días en que viene el proveedor ({@link com.pos.core.model.DiasVisita}). Solo el directorio de proveedores. */
+    void cambiarDias(long id, int dias);
 }

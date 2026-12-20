@@ -109,7 +109,7 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   Cambios de precio a bitácora.
 - **Categorías:** alta/edición.
 - **Inventario:** entradas (compra a proveedor con costo), ajustes (merma/conteo) con motivo; historial de movimientos.
-- **Proveedores** y **Clientes:** directorio (nombre, teléfono, notas).
+- **Clientes:** directorio (nombre, teléfono, notas). **Proveedores:** además, días de visita y compras (1.1.0).
 - **Usuarios:** alta de cajeros y jefes, desactivar, cambiar PIN/contraseña. No se puede desactivar al último jefe
   (validarlo dentro de la transacción). Pendientes heredados del Módulo 1: probar que un usuario desactivado entre
   la lectura y el login recibe "no está disponible" (`AuthService` → `NO_DISPONIBLE`).
@@ -321,6 +321,54 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
     vuelve 7.5E+12). Bitácora `IMPORTACION_INVENTARIO` con cuántos nuevos y entradas.
   - Pantalla: `ImportarDialogo` (ancho) con resumen, tabla Fila/Producto/Acción/Qué pasará y el detalle completo del
     renglón elegido (el primer error queda elegido).
+
+## Versión 1.1.0 · administrar la tienda
+
+Pedido del dueño: que Proveedores sirva para algo más que guardar contactos (qué días vienen, cuánto se les compra y qué
+productos, tomados del inventario) y que OKZO diga con claridad **cuánto se gana y cuánto se invierte**. Incluye las
+«Entradas y salidas» de dinero que el cliente ya usaba en su otro punto de venta.
+
+### Tres cosas que no se confunden (`core/model/Finanzas`)
+- **Invertido:** mercancía comprada. **No baja la ganancia**: se resta cuando se vende, como costo de lo vendido.
+- **Gasto:** dinero que se fue (luz, renta, bolsas). Sí baja la ganancia.
+- **Retiro del jefe y cambio o fondo:** dinero del dueño que cambia de lugar. No es gasto ni ganancia.
+
+Ganancia = ventas netas − costo de lo vendido − gastos + otros ingresos.
+
+### Entradas y salidas (`DineroService`, tabla `movimientos_dinero`)
+- Salidas: pago a proveedor, gasto (pide en qué), retiro del jefe. Entradas: cambio o fondo, otro ingreso (pide de qué).
+- En **Caja, F11**. Siempre es del cajón: entra al corte (esperado = fondo + efectivo − devoluciones + entradas −
+  salidas). No puede salir más de lo que hay según lo registrado.
+- Con `turno_id` NULL **no pasó por la caja** (el jefe pagó por transferencia): cuenta como gasto, pero en ningún corte.
+  Solo el jefe, desde la sección Dinero, o al registrar una compra.
+- Permiso nuevo del cajero **«Entradas y salidas de dinero»** (`MOVER_DINERO`), concedido por omisión; los cajeros que ya
+  existían lo reciben al actualizar e Inicio avisa al jefe.
+- **Anular** pide al jefe (`ANULAR_DINERO`) y solo se puede mientras no se haya hecho el corte de ese turno: **un corte
+  hecho nunca cambia**. Lo anulado se queda en la lista, marcado.
+
+### Compras (`CompraService`, tabla `compras`)
+- Una compra tiene total, forma de pago (**de la caja, con otro dinero, queda a deber**) y sus productos, que son las
+  entradas de `movimientos_inventario` con su `compra_id`. Todo en una transacción: existencias, costo y dinero.
+- La pantalla trae la lista de lo que se le compra a ese proveedor (proveedor habitual o ya hubo entradas de él) con su
+  último costo: solo se escribe cuánto llegó. Costo por unidad e importe se calculan entre sí. El total se suma solo,
+  y se puede corregir (descuentos). La forma de pago no viene elegida: una equivocada descuadra el corte.
+- **Sin contar dos veces:** en Caja se le puede pagar al proveedor sin detallar nada; esa compra queda «Faltan sus
+  productos». Se agregan después en Proveedores, o desde Inventario con la casilla «Es de la compra del…» (compras de
+  los últimos 7 días).
+- Una entrada de Inventario con costo y sin compra **también cuenta como invertido** (`importe_compra_centavos`). El
+  «Alta del producto» que hace el jefe no: es lo que ya había. Las entradas con costo de antes de la 1.1.0 se
+  reconocieron al migrar (V13).
+- **Anular** una compra saca sus productos del inventario y anula su pago (si ese corte sigue abierto). Anular solo el
+  pago de algo que se debía la deja otra vez por pagar. El costo del producto no se regresa.
+- Un cajero con «Proveedores» ve días, teléfonos y productos, pero **no montos** (sin «Cambiar precios y costos»).
+
+### Pantallas
+- **Proveedores:** quién viene hoy, próxima visita, última compra, comprado este mes y lo que se le debe; abajo, del
+  elegido, sus productos (con lo que hay y lo que falta) y sus compras. Días de visita: `proveedores.dias_visita`, un
+  bit por día (`DiasVisita`).
+- **Dinero** (solo el jefe): por periodo, ventas − costo − gastos = ganancia; aparte, lo invertido, lo que vale la
+  mercancía que hay hoy y lo que se debe. Listas de entradas y salidas, compras por proveedor y gastos. Excel.
+- **Inicio:** «Hoy te visitan…». **Corte** e historial de cortes: renglones de entradas y salidas si las hubo.
 
 ## Versión 1.0.1 · la que se vende a las tiendas
 
@@ -588,6 +636,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 | Ver productos e inventario | Sí | Productos, existencias y movimientos, **sin costos** |
 | Registrar entradas | Sí | Entrada de mercancía con proveedor y costo de la factura |
 | Proveedores | Sí | Ver y agregar proveedores (editar y desactivar: jefe) |
+| Entradas y salidas de dinero | Sí | Pagar a proveedores y gastos con dinero de la caja; todo queda en el corte (1.1.0) |
 | Alta y edición de productos | No | Proponer productos nuevos (el jefe los aprueba) y cambiar nombre, código, categoría, proveedor habitual y mínimo; marcar un producto como bebida alcohólica (quitar la marca: jefe), lo que lo bloquea de inmediato en Caja fuera del horario |
 | Ajustar existencias | No | Merma, conteo y correcciones, con motivo |
 | Cambiar precios y costos | No | Precio, costo y unidad de productos existentes; ver costos |

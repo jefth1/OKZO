@@ -10,9 +10,10 @@ public enum Seccion {
     PRODUCTOS("Productos", "Alta, precios y estado"),
     INVENTARIO("Inventario", "Entradas y ajustes"),
     CATEGORIAS("Categorías", "Agrupa tus productos"),
-    PROVEEDORES("Proveedores", "Directorio de proveedores"),
+    PROVEEDORES("Proveedores", "Visitas, compras y productos"),
     CLIENTES("Clientes", "Directorio de clientes"),
     USUARIOS("Usuarios", "Cajeros y jefes"),
+    DINERO("Dinero", "Lo que ganas, gastas e inviertes"),
     REPORTES("Reportes", "Día, semana, mes y más vendidos"),
     CORTES("Cortes de caja", "Historial con diferencias"),
     CONFIGURACION("Configuración", "Tienda y horario de alcohol");

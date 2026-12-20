@@ -70,7 +70,7 @@ lugar de borrarla.
   inventario sin costos, registrar entradas, agregar proveedores, dar de alta y editar productos, ajustar existencias,
   cambiar precios). En Caja, «Productos  F5». Lo que da de alta un cajero no se vende hasta que el jefe lo aprueba.
 - **Respaldos** automáticos y manuales, y restauración.
-- **No imprime tickets** (ni en la 1.0.1): la venta se cobra y se registra igual. El folio de cada venta se ve en
+- **No imprime tickets** (todavía): la venta se cobra y se registra igual. El folio de cada venta se ve en
   Caja, en «Ventas del turno».
 
 ## Para desarrolladores

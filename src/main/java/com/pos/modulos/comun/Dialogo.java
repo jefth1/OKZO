@@ -98,7 +98,11 @@ public abstract class Dialogo<T> {
         desplazable.setMinHeight(0); // si no, su mínimo calculado anula el límite de altura de la tarjeta
         // El ScrollPane calcula su altura preferida sin ancho (los textos con salto de línea cuentan como una
         // sola línea) y recortaría diálogos cortos. Se le da la altura real del contenido ya acomodado.
-        cuerpo.heightProperty().addListener((o, antes, ahora) -> desplazable.setPrefViewportHeight(ahora.doubleValue()));
+        cuerpo.heightProperty().addListener((o, antes, ahora) -> {
+            desplazable.setPrefViewportHeight(ahora.doubleValue());
+            // Si el cuerpo creció a mitad de un acomodo (aparecieron campos), la tarjeta no se entera: se acomoda otra vez
+            javafx.application.Platform.runLater(tarjeta::requestLayout);
+        });
         VBox.setVgrow(desplazable, Priority.SOMETIMES);
         tarjeta.getChildren().addAll(etiqueta, desplazable, mensaje, botones);
 

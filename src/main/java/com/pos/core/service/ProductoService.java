@@ -185,7 +185,8 @@ public class ProductoService {
                 // El costo que confirmó el jefe (el formulario le muestra el del alta); vacío: la entrada va sin costo
                 Long costo = d.costoCentavos() > 0 ? Long.valueOf(d.costoCentavos()) : null;
                 productos.moverExistencia(id, cantidad, TipoMovimiento.ENTRADA, "Alta del producto (la registró "
-                        + alta.propuestoPor() + ")", alta.usuarioId(), Fechas.marca(reloj), costo, d.proveedorId());
+                        + alta.propuestoPor() + ")", alta.usuarioId(), Fechas.marca(reloj), costo, d.proveedorId(),
+                        costo == null ? null : pagado(d.unidad().importe(costo, cantidad)), null);
             }
             productos.aprobar(id);
             bitacora.registrar(jefe.id(), Evento.PRODUCTO_APROBADO, guardado.nombre() + " a "
@@ -193,6 +194,11 @@ public class ProductoService {
                     + alta.propuestoPor() + (cantidad > 0 ? "; entraron " + conUnidad(d.unidad(), cantidad) : "") + ")");
             return exigir(id);
         });
+    }
+
+    /** Lo que llegó con el alta de un cajero fue una compra (no inventario que ya había); 0 = no se sabe. */
+    private static Long pagado(long importe) {
+        return importe > 0 ? Long.valueOf(importe) : null;
     }
 
     /**

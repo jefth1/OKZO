@@ -10,6 +10,9 @@ import com.pos.core.db.ConexionBD;
 import com.pos.core.model.Caja.MetodoPago;
 import com.pos.core.model.Caja.Turno;
 import com.pos.core.model.Evento;
+import com.pos.core.model.Finanzas.MovimientoDinero;
+import com.pos.core.model.Finanzas.ResumenDinero;
+import com.pos.core.model.Finanzas.TotalPorNombre;
 import com.pos.core.model.Inventario.Categoria;
 import com.pos.core.model.Inventario.FiltroProductos;
 import com.pos.core.model.Inventario.Movimiento;
@@ -215,6 +218,40 @@ public class ExcelService {
             }
         });
         return hecha.conRegistros(cortes.size());
+    }
+
+    /** Lo que se ganó e invirtió en el periodo, como lo está viendo el jefe. @return cuántas entradas y salidas */
+    public Exportacion exportarDinero(ResumenDinero r, Destino destino) {
+        Exportacion hecha = exportar(destino, "Dinero " + rango(r.periodo()), libro -> {
+            libro.hoja("Resumen", "Concepto", "Valor");
+            libro.fila("Periodo", rango(r.periodo()));
+            libro.fila("Ventas (sin devoluciones)", new Pesos(r.ventasNetasCentavos()));
+            libro.fila("Costo de lo vendido", new Pesos(r.costoVendidoCentavos()));
+            libro.fila("Gastos", new Pesos(r.gastosCentavos()));
+            libro.fila("Otros ingresos", new Pesos(r.otrosIngresosCentavos()));
+            libro.fila("Ganancia", new Pesos(r.gananciaCentavos()));
+            libro.fila("Invertido en mercancía", new Pesos(r.invertidoCentavos()));
+            libro.fila("Mercancía que hay hoy en la tienda (a su costo)", new Pesos(r.enMercanciaCentavos()));
+            libro.fila("Retiros del jefe", new Pesos(r.retirosCentavos()));
+            libro.fila("Se debe hoy a proveedores", new Pesos(r.porPagarCentavos()));
+            libro.fila("Productos vendidos sin costo registrado", r.productosSinCosto());
+            libro.hoja("Entradas y salidas", "Fecha", "Motivo", "Detalle", "Entrada", "Salida", "De dónde", "Quién", "Anulado");
+            for (MovimientoDinero m : r.movimientos()) {
+                boolean entra = m.conSigno() > 0;
+                libro.fila(new Momento(m.fecha()), m.concepto().etiqueta(), m.descripcion(),
+                        entra ? new Pesos(m.montoCentavos()) : null, entra ? null : new Pesos(m.montoCentavos()),
+                        m.deCaja() ? "Caja" : "Otro dinero", m.usuario(), m.anulado());
+            }
+            libro.hoja("Por proveedor", "Proveedor", "Días que se compró", "Invertido");
+            for (TotalPorNombre t : r.porProveedor()) {
+                libro.fila(t.nombre(), t.veces(), new Pesos(t.totalCentavos()));
+            }
+            libro.hoja("Por gasto", "Gasto", "Veces", "Total");
+            for (TotalPorNombre t : r.porGasto()) {
+                libro.fila(t.nombre(), t.veces(), new Pesos(t.totalCentavos()));
+            }
+        });
+        return hecha.conRegistros(r.movimientos().size());
     }
 
     // ---------- Apoyo ----------

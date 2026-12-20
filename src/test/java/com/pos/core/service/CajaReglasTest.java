@@ -489,7 +489,8 @@ class CajaReglasTest {
                 () -> caja.turnos.cerrar(visto, 52_950));
         ResumenCorte otroTurno = new ResumenCorte(visto.turnoId() + 1, visto.fondoCentavos(), visto.numeroVentas(),
                 visto.totalVendidoCentavos(), visto.efectivoNetoCentavos(), visto.tarjetaCentavos(),
-                visto.transferenciaCentavos(), visto.devolucionesCentavos(), visto.esperadoCentavos());
+                visto.transferenciaCentavos(), visto.devolucionesCentavos(), visto.entradasCentavos(),
+                visto.salidasCentavos(), visto.esperadoCentavos());
         assertThrows(ValidacionException.class, () -> caja.turnos.cerrar(otroTurno, 52_950));
         ResumenCorte actual = caja.turnos.resumen();
         assertEquals(0, caja.turnos.cerrar(actual, 52_950).diferenciaCentavos());

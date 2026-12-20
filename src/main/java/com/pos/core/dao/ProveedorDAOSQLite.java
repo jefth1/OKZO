@@ -13,7 +13,7 @@ import java.util.Optional;
 /** Implementación SQLite de {@link ProveedorDAO}. */
 public class ProveedorDAOSQLite implements ProveedorDAO {
 
-    private static final String COLUMNAS = "id, nombre, telefono, notas, activo";
+    private static final String COLUMNAS = "id, nombre, telefono, notas, activo, dias_visita";
 
     private final ConexionBD bd;
 
@@ -50,6 +50,6 @@ public class ProveedorDAOSQLite implements ProveedorDAO {
 
     private static Proveedor mapear(ResultSet rs) throws SQLException {
         return new Proveedor(rs.getLong("id"), rs.getString("nombre"), rs.getString("telefono"),
-                rs.getString("notas"), rs.getInt("activo") == 1);
+                rs.getString("notas"), rs.getInt("activo") == 1, rs.getInt("dias_visita"));
     }
 }

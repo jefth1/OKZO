@@ -1,6 +1,7 @@
 package com.pos.modulos.administrador.dialogos;
 
 import com.pos.app.Contenedor;
+import com.pos.core.model.Finanzas.Compra;
 import com.pos.core.model.Inventario.CambioExistencia;
 import com.pos.core.model.Inventario.Proveedor;
 import com.pos.core.model.Producto;
@@ -14,6 +15,7 @@ import com.pos.modulos.comun.Dialogo;
 import java.util.List;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -33,6 +35,9 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
     private final TextField nota = new TextField();
     private final Label queda = new Label();
     private final Label referencia = new Label();
+    /** Al proveedor ya se le anotó una compra sin productos (p. ej. se le pagó en la caja): esta entrada es parte de ella. */
+    private final CheckBox deLaCompra = new CheckBox();
+    private Compra compra;
     private final Button usarCatalogo = new Button("Usar último costo y proveedor");
     private final Label etiquetaCosto = new Label();
     /** Un cajero sin «Cambiar precios y costos» captura el costo de la factura, pero no ve el del catálogo. */
@@ -52,6 +57,10 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
         proveedores.forEach(p -> proveedor.getItems().add(new Elegible(p.id(), p.nombre())));
         proveedor.setMaxWidth(Double.MAX_VALUE);
         proveedor.getSelectionModel().select(0);
+        deLaCompra.setWrapText(true);
+        deLaCompra.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+        proveedor.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> buscarCompra());
+        buscarCompra();
         queda.getStyleClass().add("texto-suave");
         referencia.getStyleClass().add("texto-suave");
         referencia.setWrapText(true);
@@ -72,11 +81,33 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
         cuerpo.getChildren().addAll(que,
                 Campos.campo("Cantidad que llegó", cantidad, queda),
                 campoCosto,
-                Campos.campo("Proveedor", proveedor),
+                Campos.campo("Proveedor", proveedor), deLaCompra,
                 referencia, usarCatalogo,
                 Campos.campo("Nota", nota));
         botonCancelar();
         boton("Registrar entrada  Enter", true, this::guardar);
+    }
+
+    /** Si la mercancía es de una compra ya anotada, su costo no debe contar otra vez como dinero invertido. */
+    private void buscarCompra() {
+        Elegible p = proveedor.getValue();
+        compra = null;
+        if (p != null && p.id() != null) {
+            try {
+                compra = Contenedor.compras().sinDetallar(p.id()).orElse(null);
+            } catch (RuntimeException e) {
+                e.printStackTrace(); // sin la pregunta, la entrada se registra como siempre
+            }
+        }
+        if (compra != null) {
+            String f = compra.fecha();
+            deLaCompra.setText("Es de la compra del " + f.substring(8, 10) + "/" + f.substring(5, 7)
+                    + (veCostos ? " por " + Dinero.formato(compra.totalCentavos()) : "")
+                    + ", ya anotada sin sus productos (no se cuenta otro gasto)");
+        }
+        deLaCompra.setSelected(compra != null);
+        deLaCompra.setVisible(compra != null);
+        deLaCompra.setManaged(compra != null);
     }
 
     /** Pone en pantalla el producto (al abrir o al refrescarlo porque cambió). */
@@ -136,8 +167,11 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
             }
             long c = Campos.leerCantidad(cantidad, producto.unidad(), "la cantidad que llegó");
             Long costoCentavos = costo.getText().isBlank() ? null : Campos.leerMonto(costo, "el costo", null);
-            aceptar(Contenedor.inventario().entrada(producto.id(), producto.unidad(), c, costoCentavos,
-                    proveedor.getValue().id(), nota.getText()));
+            aceptar(compra != null && deLaCompra.isSelected()
+                    ? Contenedor.compras().entradaDeCompra(compra.id(), producto.id(), producto.unidad(), c, costoCentavos,
+                            nota.getText())
+                    : Contenedor.inventario().entrada(producto.id(), producto.unidad(), c, costoCentavos,
+                            proveedor.getValue().id(), nota.getText()));
         } catch (CampoInvalido e) {
             error(e.getMessage());
             e.campo.requestFocus();

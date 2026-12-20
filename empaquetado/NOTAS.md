@@ -1,4 +1,4 @@
-## OKZO 1.0.1 · Punto de venta
+## OKZO 1.1.0 · Punto de venta
 
 Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java): no hay que instalar nada más.
 
@@ -16,32 +16,29 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 
 ### Qué hay de nuevo
 
-- **Tus datos, más seguros:**
-  - respaldo automático en cada corte y antes de actualizar;
-  - «Respaldar en otra carpeta…» para guardar una copia en una memoria USB;
-  - restaurar un respaldo;
-  - OKZO no se abre dos veces en la misma computadora.
-- **El cajero cuida los productos cuando no estás:**
-  - en **Usuarios → Permisos** eliges qué puede hacer cada cajero: ver inventario (sin costos), registrar entradas,
-    agregar proveedores, dar de alta y editar productos, ajustar existencias, cambiar precios;
-  - en Caja abre «Productos» con **F5**;
-  - lo que da de alta un cajero no se vende hasta que lo apruebas; Inicio te dice cuántos hay.
-- **Caja:**
-  - el jefe también vende en su caja;
-  - el corte compara el resumen completo;
-  - se pide confirmar un cambio grande;
-  - al reanudar una venta se avisa si cambió un precio.
-- **Inventario:** lo agotado se marca para resurtir aunque no tenga mínimo.
+OKZO ahora también **administra la tienda**: cuánto ganas, en qué se va el dinero y cuánto inviertes.
 
-### Al actualizar desde la 1.0.0
+- **Entradas y salidas de dinero:** en Caja, con **F11**, anota lo que sale (pagar a un proveedor, la luz, lo que se
+  lleva el jefe) y lo que entra (cambio, otros ingresos). El corte ya lo toma en cuenta: pagarle a un proveedor con
+  dinero de la caja deja de verse como faltante.
+- **Proveedores:**
+  - qué días viene cada uno (Inicio te dice quién te visita hoy) y cuándo es su próxima visita;
+  - qué productos le compras, cuántos quedan y a cuánto te los dio la última vez;
+  - cuánto le has comprado este mes y en total, y cuánto le debes;
+  - **Registrar compra:** sus productos ya salen en la lista; escribes cuántos llegaron y entran solos al inventario.
+- **Dinero** (nueva sección del jefe): ventas, costo, gastos y **ganancia** del día, la semana, el mes o las fechas que
+  elijas; aparte, lo **invertido en mercancía**. Se exporta a Excel.
 
-Tus datos se conservan: OKZO los mueve a `.okzo/datos` y antes guarda un respaldo.
+### Al actualizar
 
-- **Confirma el horario de alcohol:** Caja no vende bebidas alcohólicas hasta que entres a **Configuración → Venta de
-  alcohol**, revises el horario y lo guardes (aunque dejes las mismas horas). Inicio te lo recuerda.
-- **Revisa los permisos:** tus cajeros reciben los de omisión (ver inventario, registrar entradas y agregar
-  proveedores). Inicio te lo recuerda.
-- **Volver a la 1.0.0** solo es posible antes de vender con la 1.0.1: ver el README del proyecto.
+Tus datos se conservan y antes se guarda un respaldo. Las entradas de mercancía que ya tenías con costo cuentan como
+compras desde el primer día.
+
+- **Revisa los permisos:** tus cajeros reciben «Entradas y salidas de dinero». Inicio te lo recuerda; se cambia en
+  **Usuarios → Permisos**.
+- **Anota los días** de tus proveedores en **Proveedores → Editar**.
+- Si vienes de la 1.0.0, Caja no vende alcohol hasta que confirmes el horario en **Configuración → Venta de alcohol**.
+- Después de actualizar, las versiones anteriores ya no abren esos datos.
 
 ### Respalda fuera de la computadora
 
