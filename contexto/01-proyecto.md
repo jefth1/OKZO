@@ -38,8 +38,9 @@ Canasta básica mexicana (leche, huevo, tortillas, frijol, arroz, aceite…), sn
 8. El logo real lo entrega el dueño después; mientras tanto se usa la palabra "OKZO".
 9. Exportación a Excel con Apache POI.
 10. Idioma de la interfaz y del código (nombres y comentarios): **español**.
+11. OKZO no es solo el punto de venta: es el **administrador completo de la tienda**. Debe decir con claridad cuánto se
+    gana, en qué se va el dinero y cuánto se invierte en mercancía (1.1.0).
 
 ## Preguntas abiertas para el dueño
 - Horario permitido de venta de alcohol en Tampico (se dejó 10:00 a 22:00 provisional).
 - ¿Se fía a clientes ("fiado")? La sección Clientes existe; por ahora es solo un directorio.
-- ¿Retiros parciales de efectivo durante el turno (para no acumular dinero en caja)?

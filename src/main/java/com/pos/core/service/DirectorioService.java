@@ -46,6 +46,11 @@ public class DirectorioService {
     }
 
     public Contacto crear(String nombre, String telefono, String notas) {
+        return crear(nombre, telefono, notas, com.pos.core.model.DiasVisita.NINGUNO);
+    }
+
+    /** @param dias días de visita del proveedor ({@link com.pos.core.model.DiasVisita}); 0 en clientes */
+    public Contacto crear(String nombre, String telefono, String notas, int dias) {
         Datos d = validar(nombre, telefono, notas);
         return bd.enTransaccion(c -> {
             com.pos.core.model.Usuario quien = exigirVerYAgregar();
@@ -57,7 +62,11 @@ public class DirectorioService {
                 });
             }
             exigirNombreLibre(d.nombre(), null);
-            return directorio.buscarPorId(directorio.insertar(d.nombre(), d.telefono(), d.notas())).orElseThrow();
+            long id = directorio.insertar(d.nombre(), d.telefono(), d.notas());
+            if (dias != com.pos.core.model.DiasVisita.NINGUNO) {
+                directorio.cambiarDias(id, dias);
+            }
+            return directorio.buscarPorId(id).orElseThrow();
         });
     }
 
@@ -69,6 +78,11 @@ public class DirectorioService {
      * @throws ContactoDesactualizadoException si cambió desde que se abrió el formulario
      */
     public Contacto editar(long id, Contacto original, String nombre, String telefono, String notas) {
+        return editar(id, original, nombre, telefono, notas, original.diasVisita());
+    }
+
+    /** Como {@link #editar(long, Contacto, String, String, String)}, con los días de visita del proveedor. */
+    public Contacto editar(long id, Contacto original, String nombre, String telefono, String notas, int dias) {
         Datos d = validar(nombre, telefono, notas);
         return bd.enTransaccion(c -> {
             permisos.exigirJefe();
@@ -83,11 +97,17 @@ public class DirectorioService {
             if (!actual.notas().equals(original.notas())) {
                 cambios.add("las notas");
             }
+            if (actual.diasVisita() != original.diasVisita()) {
+                cambios.add("los días de visita");
+            }
             if (!cambios.isEmpty()) {
                 throw new ContactoDesactualizadoException(singular, cambios, actual);
             }
             exigirNombreLibre(d.nombre(), id);
             directorio.actualizar(id, d.nombre(), d.telefono(), d.notas(), actual.activo());
+            if (dias != actual.diasVisita()) {
+                directorio.cambiarDias(id, dias);
+            }
             return exigir(id);
         });
     }

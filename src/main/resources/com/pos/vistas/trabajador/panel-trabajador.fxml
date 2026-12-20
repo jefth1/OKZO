@@ -75,6 +75,9 @@
                                     GridPane.columnIndex="0" GridPane.rowIndex="3"/>
                             <Button text="Corte  F10" maxWidth="Infinity" onAction="#corte" focusTraversable="false"
                                     GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+                            <Button fx:id="botonDinero" text="Entrada / Salida de dinero  F11" maxWidth="Infinity"
+                                    onAction="#dinero" focusTraversable="false" GridPane.columnIndex="0"
+                                    GridPane.rowIndex="4" GridPane.columnSpan="2"/>
                         </GridPane>
                         <Label fx:id="aviso" styleClass="texto-suave" wrapText="true"/>
                     </VBox>
@@ -93,6 +96,7 @@
                         <Label text="F8 Cancelar"/>
                         <Label text="F9 Devolución"/>
                         <Label text="F10 Corte"/>
+                        <Label text="F11 Entrada / Salida"/>
                         <Label text="F12 Cobrar"/>
                     </FlowPane>
                 </bottom>

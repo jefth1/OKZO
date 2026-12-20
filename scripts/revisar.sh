@@ -25,7 +25,7 @@ extra="${4:-}"
 raiz="$(cd "$(dirname "$0")/.." && pwd)"
 
 case "$revisor" in
-  astra) modelo="gpt-6.2-astra"; prompt="$raiz/contexto/prompts/astra-ui.md" ;;
+  astra) modelo="gpt-6.3-astra"; prompt="$raiz/contexto/prompts/astra-ui.md" ;;
   sol)   modelo="gpt-6.2-sol";   prompt="$raiz/contexto/prompts/sol-ux-seguridad.md" ;;
   *) echo "Revisor desconocido: $revisor (usa astra o sol)" >&2; exit 1 ;;
 esac

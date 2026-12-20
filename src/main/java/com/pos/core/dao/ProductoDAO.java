@@ -42,6 +42,16 @@ public interface ProductoDAO {
     void moverExistencia(long productoId, long delta, TipoMovimiento tipo, String referencia, int usuarioId,
                          String fecha, Long costoUnitarioCentavos, Long proveedorId);
 
+    /**
+     * Igual, para mercancía que se compró: guarda además lo que se pagó por ella y su compra.
+     *
+     * @param importeCompraCentavos lo pagado por toda la cantidad, o null si no se sabe (o no fue una compra)
+     * @param compraId              la compra de la que es parte, o null si la entrada es suelta
+     */
+    void moverExistencia(long productoId, long delta, TipoMovimiento tipo, String referencia, int usuarioId,
+                         String fecha, Long costoUnitarioCentavos, Long proveedorId, Long importeCompraCentavos,
+                         Long compraId);
+
     // ---------- Administración (jefe) ----------
 
     /** Producto con ese código, activo o no (el código es único en todo el catálogo). */

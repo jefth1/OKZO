@@ -149,4 +149,29 @@ class MigracionesTest {
         nueva.usar(c -> c.createStatement().executeUpdate("INSERT INTO tienda (id, nombre) VALUES (1, 'Nueva')"));
         assertEquals(32, entero(nueva, "SELECT length(identificador) FROM tienda"));
     }
+
+    @Test
+    void unaTiendaEn101ConservaSusEntradasComoCompras() {
+        ConexionBD bd = new ConexionBD(carpeta.resolve("v12.db"));
+        Migraciones.aplicarHasta(bd, 12);
+        bd.usar(c -> {
+            var s = c.createStatement();
+            s.executeUpdate("INSERT INTO usuarios (nombre, rol, hash_secreto) VALUES ('Beto', 'ADMINISTRADOR', 'x'), "
+                    + "('Ana', 'TRABAJADOR', 'y')");
+            s.executeUpdate("INSERT INTO proveedores (nombre) VALUES ('Lala')");
+            s.executeUpdate("INSERT INTO productos (codigo_barras, nombre, unidad, precio_centavos, existencia) "
+                    + "VALUES ('7501', 'Leche', 'PIEZA', 2950, 22000)");
+            s.executeUpdate("INSERT INTO movimientos_inventario (producto_id, tipo, cantidad, referencia, usuario_id, fecha, "
+                    + "costo_unitario_centavos, proveedor_id) VALUES "
+                    + "(1, 'ENTRADA', 10000, 'Alta del producto', 1, '2026-11-01 08:00:00', 2000, 1), "
+                    + "(1, 'ENTRADA', 12000, 'Entrada: factura 3', 1, '2026-11-20 08:00:00', 2100, 1)");
+            return null;
+        });
+        new com.pos.core.dao.TiendaDAOSQLite(bd).guardarNombre("Abarrotes Mary");
+        Migraciones.aplicar(bd);
+        assertEquals(25_200, entero(bd, "SELECT SUM(importe_compra_centavos) FROM movimientos_inventario"));
+        assertEquals(0, entero(bd, "SELECT dias_visita FROM proveedores"));
+        assertEquals(1, entero(bd, "SELECT COUNT(*) FROM permisos_usuario WHERE permiso = 'MOVER_DINERO'"));
+        assertEquals(1, entero(bd, "SELECT revisar_permisos FROM tienda"));
+    }
 }

@@ -1,5 +1,6 @@
 package com.pos.modulos.administrador.secciones;
 
+import com.pos.app.Actualizaciones;
 import com.pos.app.Contenedor;
 import com.pos.core.dao.ReglaAlcoholDAO.DiaLeySeca;
 import com.pos.core.dao.ReglaAlcoholDAO.Horario;
@@ -13,6 +14,7 @@ import com.pos.core.util.Controles;
 import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.administrador.dialogos.ActualizarDialogo;
 import com.pos.modulos.comun.Archivos;
 import com.pos.modulos.comun.CampoFecha;
 import com.pos.modulos.comun.ConfirmacionDialogo;
@@ -66,6 +68,8 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private final Label mensajeRespaldo = mensaje();
     private final Button respaldarAhora = new Button("Respaldar ahora");
     private final Button respaldarEnCarpeta = new Button("Respaldar en otra carpeta…");
+    private final Button buscarVersion = new Button("Buscar versión nueva");
+    private final Label mensajeVersion = mensaje();
     private final Button restaurarRespaldo = new Button("Restaurar un respaldo…");
     /** Hay un respaldo en curso: el resultado no se borra al volver a la sección. */
     private boolean respaldando;
@@ -147,7 +151,16 @@ public class ConfiguracionSeccion extends VistaSeccion {
                         + "actuales). Hay que haber hecho el corte de caja.", false),
                 restaurarRespaldo);
 
-        getChildren().addAll(tienda, alcohol, leySeca, respaldos);
+        // --- Versión ---
+        buscarVersion.setOnAction(e -> buscarVersion());
+        VBox version = tarjeta("Versión de OKZO", texto(Actualizaciones.activas()
+                        ? "Tienes la versión " + Actualizaciones.version() + ". OKZO busca versiones nuevas al abrirse y te avisa "
+                                + "en Inicio."
+                        : "Esta es una copia de desarrollo: solo se actualiza un OKZO instalado.", false),
+                buscarVersion, mensajeVersion);
+        mostrarSi(buscarVersion, Actualizaciones.activas());
+
+        getChildren().addAll(tienda, alcohol, leySeca, respaldos, version);
     }
 
     // ---------- Armado ----------
@@ -219,10 +232,29 @@ public class ConfiguracionSeccion extends VistaSeccion {
 
     // ---------- Comportamiento ----------
 
+    private void buscarVersion() {
+        buscarVersion.setDisable(true);
+        decir(mensajeVersion, "Buscando…", false);
+        Actualizaciones.buscar(hay -> {
+            buscarVersion.setDisable(false);
+            if (!hay) {
+                decir(mensajeVersion, "Ya tienes la versión más reciente.", false);
+                return;
+            }
+            Controles.mostrarMensaje(mensajeVersion, null);
+            if (getScene() != null) { // si ya se fue a otra sección, lo verá en Inicio
+                panel.mostrar(new ActualizarDialogo(Actualizaciones.disponible().get()), x -> { });
+            }
+        }, e -> {
+            buscarVersion.setDisable(false);
+            decir(mensajeVersion, "No se pudo buscar. Revisa que la computadora tenga internet y vuelve a intentarlo.", true);
+        });
+    }
+
     @Override
     public void alMostrar() {
         // Los valores se vuelven a cargar: los avisos de la visita anterior ya no aplican
-        for (Label m : new Label[] {mensajeTienda, mensajeHorario, mensajeLeySeca}) {
+        for (Label m : new Label[] {mensajeTienda, mensajeHorario, mensajeLeySeca, mensajeVersion}) {
             Controles.mostrarMensaje(m, null);
         }
         if (!respaldando && !resultadoSinVer) {

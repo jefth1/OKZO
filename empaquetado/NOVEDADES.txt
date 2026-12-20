@@ -1,0 +1,6 @@
+1.1.0
+Caja: con F11 anotas el dinero que entra o sale (pagar a un proveedor, la luz, el cambio) y el corte ya lo toma en cuenta.
+Proveedores: qué días vienen, qué productos les compras, cuánto llevas gastado y cuánto les debes.
+Registrar compra: escribes cuánto llegó y entra solo al inventario con su costo.
+Dinero: cuánto ganas, en qué se va y cuánto inviertes en mercancía, por día, semana o mes.
+OKZO te avisa cuando hay una versión nueva y se actualiza solo.

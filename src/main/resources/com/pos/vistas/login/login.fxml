@@ -64,6 +64,8 @@
 
             <Label fx:id="mensaje" styleClass="mensaje-error" wrapText="true"/>
             <Label fx:id="avisoRestauracion" styleClass="mensaje-aviso" wrapText="true" managed="false" visible="false"/>
+            <!-- Hay una versión nueva de OKZO: la instala el jefe desde Inicio -->
+            <Label fx:id="avisoVersion" styleClass="texto-suave" wrapText="true" managed="false" visible="false"/>
         </VBox>
     </ScrollPane>
 </GridPane>

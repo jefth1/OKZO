@@ -37,5 +37,14 @@ public enum Evento {
     /** Un cajero cambió datos de un producto (nombre, código, marca de alcohol...) con su permiso (G3c). */
     PRODUCTO_EDITADO,
     /** El jefe aprobó un producto que dio de alta un cajero: Caja ya lo vende (G3c). */
-    PRODUCTO_APROBADO
+    PRODUCTO_APROBADO,
+    // Compras y dinero (1.1.0)
+    /** Entró o salió dinero sin ser una venta: pago a proveedor, gasto, retiro, cambio… */
+    MOVIMIENTO_DINERO,
+    /** Se anuló una entrada o salida de dinero, con la autorización del jefe. */
+    DINERO_ANULADO,
+    COMPRA,
+    COMPRA_ANULADA,
+    /** El jefe instaló una versión nueva de OKZO desde la aplicación (1.1.0). */
+    ACTUALIZACION
 }

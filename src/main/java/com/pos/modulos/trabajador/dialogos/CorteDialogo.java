@@ -73,9 +73,16 @@ public class CorteDialogo extends Dialogo<Turno> {
         fila(3, "Tarjeta", r.tarjetaCentavos());
         fila(4, "Transferencia", r.transferenciaCentavos());
         fila(5, "Devoluciones en efectivo", -r.devolucionesCentavos());
+        int n = 6;
+        if (r.entradasCentavos() > 0) {
+            fila(n++, "Entradas de dinero", r.entradasCentavos());
+        }
+        if (r.salidasCentavos() > 0) {
+            fila(n++, "Salidas de dinero (proveedores, gastos, retiros)", -r.salidasCentavos());
+        }
         Label esperado = new Label(Dinero.formato(r.esperadoCentavos()));
         esperado.getStyleClass().add("cifra-grande");
-        cifras.addRow(6, new Label("Efectivo esperado"), esperado);
+        cifras.addRow(n, new Label("Efectivo esperado"), esperado);
         resumen = r; // solo con todas las cifras a la vista se puede confirmar contra ellas
         mostrarDiferencia();
     }

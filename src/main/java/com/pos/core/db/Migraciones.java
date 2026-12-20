@@ -33,7 +33,8 @@ public final class Migraciones {
             "V9__tienda_identificador_folios.sql",
             "V10__busqueda_y_alcohol.sql",
             "V11__permisos_usuario.sql",
-            "V12__altas_por_aprobar.sql"
+            "V12__altas_por_aprobar.sql",
+            "V13__compras_y_dinero.sql"
     );
 
     /** Versión que agregó {@code productos.nombre_busqueda}. */

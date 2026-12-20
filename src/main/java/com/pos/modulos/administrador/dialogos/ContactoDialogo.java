@@ -1,13 +1,20 @@
 package com.pos.modulos.administrador.dialogos;
 
 import com.pos.core.model.Contacto;
+import com.pos.core.model.DiasVisita;
 import com.pos.core.service.DirectorioService;
 import com.pos.modulos.comun.Dialogo;
+import java.time.DayOfWeek;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import javafx.scene.Node;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.layout.FlowPane;
 
-/** Alta o edición de un proveedor o cliente: nombre, teléfono y notas. */
+/** Alta o edición de un proveedor o cliente: nombre, teléfono y notas; del proveedor, también los días que viene. */
 public class ContactoDialogo extends Dialogo<Contacto> {
 
     private final DirectorioService servicio;
@@ -17,6 +24,8 @@ public class ContactoDialogo extends Dialogo<Contacto> {
     private final TextField nombre = new TextField();
     private final TextField telefono = new TextField();
     private final TextField notas = new TextField();
+    /** Un botón por día, de lunes a domingo; vacío en clientes. */
+    private final Map<DayOfWeek, ToggleButton> dias = new EnumMap<>(DayOfWeek.class);
 
     /**
      * @param singular "proveedor" o "cliente"
@@ -29,7 +38,9 @@ public class ContactoDialogo extends Dialogo<Contacto> {
         this.original = actual;
         nombre.setPromptText(singular.equals("proveedor") ? "Por ejemplo: Distribuidora del Golfo" : "Por ejemplo: Doña Lupe");
         telefono.setPromptText("Opcional, por ejemplo 833 123 4567");
-        notas.setPromptText("Opcional: días de visita, dirección, lo que sirva");
+        boolean esProveedor = singular.equals("proveedor");
+        notas.setPromptText(esProveedor ? "Opcional: nombre del vendedor, horario, lo que sirva"
+                : "Opcional: dirección, lo que sirva");
         limitar(nombre, DirectorioService.MAX_NOMBRE);
         limitar(telefono, DirectorioService.MAX_TELEFONO);
         limitar(notas, DirectorioService.MAX_NOTAS);
@@ -41,8 +52,22 @@ public class ContactoDialogo extends Dialogo<Contacto> {
         for (TextField campo : List.of(nombre, telefono, notas)) {
             campo.setOnAction(e -> guardar());
         }
-        cuerpo.getChildren().addAll(Campos.campo("Nombre", nombre), Campos.campo("Teléfono", telefono),
-                Campos.campo("Notas", notas));
+        cuerpo.getChildren().addAll(Campos.campo("Nombre", nombre), Campos.campo("Teléfono", telefono));
+        if (esProveedor) {
+            tarjeta.getStyleClass().add("dialogo-ancho"); // los siete días en un renglón
+            FlowPane botones = new FlowPane();
+            botones.getStyleClass().add("opciones");
+            for (DayOfWeek d : DayOfWeek.values()) {
+                ToggleButton b = new ToggleButton(DiasVisita.corto(d));
+                b.getStyleClass().add("chip");
+                dias.put(d, b);
+                botones.getChildren().add(b);
+            }
+            mostrarDias(actual == null ? DiasVisita.NINGUNO : actual.diasVisita());
+            cuerpo.getChildren().add(Campos.campo("¿Qué días viene?", botones,
+                    new Label("Opcional. OKZO te avisa en Inicio el día que le toca.")));
+        }
+        cuerpo.getChildren().add(Campos.campo("Notas", notas));
         botonCancelar();
         boton("Guardar  Enter", true, this::guardar);
     }
@@ -52,12 +77,21 @@ public class ContactoDialogo extends Dialogo<Contacto> {
                 c.getControlNewText().length() <= maximo ? c : null));
     }
 
+    private int diasElegidos() {
+        return DiasVisita.de(dias.entrySet().stream().filter(e -> e.getValue().isSelected()).map(Map.Entry::getKey).toList());
+    }
+
+    private void mostrarDias(int valor) {
+        dias.forEach((dia, boton) -> boton.setSelected(DiasVisita.dias(valor).contains(dia)));
+    }
+
     private void guardar() {
         try {
             limpiarError();
             aceptar(actual == null
-                    ? servicio.crear(nombre.getText(), telefono.getText(), notas.getText())
-                    : servicio.editar(actual.id(), original, nombre.getText(), telefono.getText(), notas.getText()));
+                    ? servicio.crear(nombre.getText(), telefono.getText(), notas.getText(), diasElegidos())
+                    : servicio.editar(actual.id(), original, nombre.getText(), telefono.getText(), notas.getText(),
+                            diasElegidos()));
         } catch (DirectorioService.ContactoDesactualizadoException e) {
             // Lo que el jefe no tocó toma el valor nuevo; lo que tocó se conserva para que lo revise
             Contacto vigente = e.vigente();
@@ -65,6 +99,13 @@ public class ContactoDialogo extends Dialogo<Contacto> {
             sincronizar(nombre, original.nombre(), vigente.nombre(), "el nombre", ambos);
             sincronizar(telefono, original.telefono(), vigente.telefono(), "el teléfono", ambos);
             sincronizar(notas, original.notas(), vigente.notas(), "las notas", ambos);
+            if (vigente.diasVisita() != original.diasVisita()) {
+                if (diasElegidos() == original.diasVisita()) {
+                    mostrarDias(vigente.diasVisita());
+                } else {
+                    ambos.add("los días de visita");
+                }
+            }
             original = vigente;
             error(e.getMessage() + (ambos.isEmpty()
                     ? " El formulario ya muestra esos cambios. Después guarda otra vez."

@@ -65,6 +65,18 @@ public class InventarioService {
      */
     public CambioExistencia entrada(long productoId, Unidad unidadCapturada, long cantidad, Long costoUnitario,
                                     Long proveedorId, String nota) {
+        return entrada(productoId, unidadCapturada, cantidad, costoUnitario, null, proveedorId, nota, null);
+    }
+
+    /**
+     * Como {@link #entrada(long, Unidad, long, Long, Long, String)}, para la mercancía de una compra
+     * ({@link CompraService}, que ya comprobó que la compra es de ese proveedor y sigue vigente).
+     *
+     * @param importeCompra lo que se pagó por toda la cantidad; null = cantidad por costo
+     * @param compraId      la compra de la que es parte, o null si es una entrada suelta
+     */
+    CambioExistencia entrada(long productoId, Unidad unidadCapturada, long cantidad, Long costoUnitario,
+                             Long importeCompra, Long proveedorId, String nota, Long compraId) {
         String limpia = normalizarNota(nota);
         Long costo = costoUnitario == null || costoUnitario == 0 ? null : costoUnitario;
         if (costo != null && (costo < 0 || costo > ProductoService.MAX_PRECIO_CENTAVOS)) {
@@ -93,7 +105,7 @@ public class InventarioService {
                 referencia += ": " + limpia;
             }
             productos.moverExistencia(p.id(), cantidad, TipoMovimiento.ENTRADA, referencia, jefe.id(),
-                    Fechas.marca(reloj), costo, proveedorId);
+                    Fechas.marca(reloj), costo, proveedorId, importePagado(p, cantidad, costo, importeCompra), compraId);
             // El costo de la factura queda en el movimiento; el del catálogo solo lo cambia quien puede cambiar costos
             if (veCostos && costo != null && costo != p.costoCentavos()) {
                 productos.cambiarCosto(p.id(), costo);
@@ -102,6 +114,22 @@ public class InventarioService {
             }
             return new CambioExistencia(p.existencia(), p.existencia() + cantidad, p.unidad());
         });
+    }
+
+    /** Lo que se pagó por la mercancía; null si no se sabe (sin costo, o unos gramos que no llegan a un centavo). */
+    private static Long importePagado(Producto p, long cantidad, Long costo, Long importe) {
+        long pagado = importe != null ? importe : costo == null ? 0 : p.unidad().importe(costo, cantidad);
+        return pagado > 0 ? Long.valueOf(pagado) : null;
+    }
+
+    /** Saca del inventario lo que había entrado con una compra que el jefe anuló ({@link CompraService#anular}). */
+    void sacarPorCompraAnulada(int jefeId, long productoId, long cantidad, String proveedor) {
+        Producto p = exigir(productoId);
+        String referencia = "Compra anulada de " + proveedor;
+        productos.moverExistencia(productoId, -cantidad, TipoMovimiento.AJUSTE, referencia, jefeId, Fechas.marca(reloj));
+        bitacora.registrar(jefeId, Evento.AJUSTE_INVENTARIO, p.nombre() + ": -" + p.unidad().formato(cantidad) + " ("
+                + referencia + "); existencia " + p.unidad().formato(p.existencia()) + " → "
+                + p.unidad().formato(p.existencia() - cantidad));
     }
 
     /**

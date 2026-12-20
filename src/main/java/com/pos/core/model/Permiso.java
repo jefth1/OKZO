@@ -19,6 +19,9 @@ public enum Permiso {
             "registrar entradas de mercancía", true, true),
     PROVEEDORES("Proveedores", "Ver y agregar proveedores. Editarlos y desactivarlos sigue siendo tuyo.",
             "ver o agregar proveedores", true, false),
+    MOVER_DINERO("Entradas y salidas de dinero", "Pagar a proveedores y gastos con dinero de la caja, y anotar el cambio "
+            + "que entra o lo que te llevas. Todo queda a su nombre y en el corte.",
+            "registrar entradas o salidas de dinero", true, false),
     ALTA_PRODUCTOS("Alta y edición de productos",
             "Proponer productos nuevos (tú los apruebas), cambiar nombre, código, categoría, proveedor y mínimo, y "
                     + "marcar un producto como bebida alcohólica (quitar la marca sigue siendo tuyo).",

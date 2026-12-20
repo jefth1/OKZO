@@ -110,7 +110,9 @@ public final class Caja {
      * Cifras del corte de caja.
      *
      * @param efectivoNetoCentavos efectivo que se quedó en caja por ventas (entregado − cambio)
-     * @param esperadoCentavos     fondo + efectivo neto − devoluciones en efectivo
+     * @param entradasCentavos     dinero que entró al cajón sin ser venta (cambio, otro ingreso)
+     * @param salidasCentavos      dinero que salió del cajón sin ser devolución (proveedores, gastos, retiros)
+     * @param esperadoCentavos     fondo + efectivo neto − devoluciones en efectivo + entradas − salidas
      */
     public record ResumenCorte(
             long turnoId,
@@ -121,6 +123,8 @@ public final class Caja {
             long tarjetaCentavos,
             long transferenciaCentavos,
             long devolucionesCentavos,
+            long entradasCentavos,
+            long salidasCentavos,
             long esperadoCentavos) {
     }
 

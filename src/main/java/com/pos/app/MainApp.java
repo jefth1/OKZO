@@ -31,7 +31,8 @@ public class MainApp extends Application {
             alerta.show();
         });
 
-        java.util.Optional<java.nio.file.Path> comprobacion = archivoDeComprobacion();
+        java.util.Optional<java.nio.file.Path> actualizacion = archivoDeComprobacion("--comprobar-actualizacion=");
+        java.util.Optional<java.nio.file.Path> comprobacion = archivoDeComprobacion("--comprobar-arranque=").or(() -> actualizacion);
         if (comprobacion.isPresent() && (System.getProperty("okzo.db") != null || java.nio.file.Files.exists(
                 java.nio.file.Path.of(System.getProperty("user.home"), ".okzo")))) {
             // La prueba solo corre en una carpeta de datos vacía y sin base elegida (-Dokzo.db): nunca traslada ni
@@ -42,12 +43,17 @@ public class MainApp extends Application {
         }
         Navegador.iniciar(stage);
         PuestaEnMarcha.iniciar(stage);
-        comprobacion.ifPresent(MainApp::comprobarArranque);
+        if (actualizacion.isPresent()) {
+            comprobarActualizacion(actualizacion.get());
+        } else if (comprobacion.isPresent()) {
+            comprobarArranque(comprobacion.get());
+        } else {
+            Actualizaciones.vigilar(getHostServices()::showDocument);
+        }
     }
 
-    /** El archivo de {@code --comprobar-arranque=<archivo>}, si se pidió la prueba del paquete. */
-    private java.util.Optional<java.nio.file.Path> archivoDeComprobacion() {
-        String prefijo = "--comprobar-arranque=";
+    /** El archivo donde va el resultado, si se pidió esa prueba del paquete ({@code <prefijo><archivo>}). */
+    private java.util.Optional<java.nio.file.Path> archivoDeComprobacion(String prefijo) {
         return getParameters().getRaw().stream().filter(a -> a.startsWith(prefijo)).findFirst()
                 .map(a -> java.nio.file.Path.of(a.substring(prefijo.length())));
     }
@@ -69,11 +75,29 @@ public class MainApp extends Application {
     }
 
     /**
+     * {@code --comprobar-actualizacion=<archivo>}: busca, descarga y deja instalándose la versión que ofrezca
+     * {@code -Dokzo.actualizaciones} (un servidor de esta misma computadora), escribe «OK versión» y cierra. Que después
+     * se instaló y se volvió a abrir lo dice {@code actualizaciones.log}.
+     */
+    private static void comprobarActualizacion(java.nio.file.Path archivo) {
+        com.pos.modulos.comun.SegundoPlano.ejecutar(() -> {
+            try {
+                return Actualizaciones.comprobar();
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }, version -> terminarComprobacion(archivo, "OK " + version, 0), e -> {
+            e.printStackTrace();
+            terminarComprobacion(archivo, "FALLA " + e.getMessage(), 2);
+        });
+    }
+
+    /**
      * Escribe el resultado en un archivo NUEVO (nunca sobrescribe: si por error se indicara una base o un respaldo,
      * queda intacto) y cierra. Si el archivo ya existe o no se puede escribir, lo dice en la consola y sale con 4.
      */
     private static void terminarComprobacion(java.nio.file.Path archivo, String resultado, int codigo) {
-        System.out.println("Comprobación de arranque: " + resultado);
+        System.out.println("Comprobación del paquete: " + resultado);
         try {
             java.nio.file.Files.writeString(archivo, resultado + System.lineSeparator(),
                     java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
@@ -81,7 +105,11 @@ public class MainApp extends Application {
             System.err.println("No se pudo crear el archivo de resultado (debe ser nuevo): " + archivo);
             System.exit(4);
         }
-        System.exit(codigo);
+        if (codigo == 0) {
+            javafx.application.Platform.exit(); // como al cerrar la ventana: si algo dejara vivo el proceso, se nota aquí
+        } else {
+            System.exit(codigo);
+        }
     }
 
     public static void main(String[] args) {

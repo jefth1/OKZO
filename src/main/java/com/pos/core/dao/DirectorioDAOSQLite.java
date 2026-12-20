@@ -13,28 +13,31 @@ import java.util.Optional;
 /** Implementación SQLite de {@link DirectorioDAO} sobre la tabla "proveedores" o "clientes". */
 public class DirectorioDAOSQLite implements DirectorioDAO {
 
-    private static final String COLUMNAS = "id, nombre, telefono, notas, activo";
-
     private final ConexionBD bd;
     private final String tabla;
+    /** Solo los proveedores tienen días de visita. */
+    private final boolean conDias;
+    private final String columnas;
 
-    private DirectorioDAOSQLite(ConexionBD bd, String tabla) {
+    private DirectorioDAOSQLite(ConexionBD bd, String tabla, boolean conDias) {
         this.bd = bd;
         this.tabla = tabla;
+        this.conDias = conDias;
+        this.columnas = "id, nombre, telefono, notas, activo, " + (conDias ? "dias_visita" : "0 AS dias_visita");
     }
 
     public static DirectorioDAOSQLite proveedores(ConexionBD bd) {
-        return new DirectorioDAOSQLite(bd, "proveedores");
+        return new DirectorioDAOSQLite(bd, "proveedores", true);
     }
 
     public static DirectorioDAOSQLite clientes(ConexionBD bd) {
-        return new DirectorioDAOSQLite(bd, "clientes");
+        return new DirectorioDAOSQLite(bd, "clientes", false);
     }
 
     @Override
     public List<Contacto> listar(boolean incluirInactivos) {
         return bd.usar(c -> {
-            String sql = "SELECT " + COLUMNAS + " FROM " + tabla
+            String sql = "SELECT " + columnas + " FROM " + tabla
                     + (incluirInactivos ? "" : " WHERE activo = 1") + " ORDER BY nombre COLLATE NOCASE";
             try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(sql)) {
                 List<Contacto> lista = new ArrayList<>();
@@ -49,7 +52,7 @@ public class DirectorioDAOSQLite implements DirectorioDAO {
     @Override
     public Optional<Contacto> buscarPorId(long id) {
         return bd.usar(c -> {
-            try (PreparedStatement ps = c.prepareStatement("SELECT " + COLUMNAS + " FROM " + tabla + " WHERE id = ?")) {
+            try (PreparedStatement ps = c.prepareStatement("SELECT " + columnas + " FROM " + tabla + " WHERE id = ?")) {
                 ps.setLong(1, id);
                 try (ResultSet rs = ps.executeQuery()) {
                     return rs.next() ? Optional.of(mapear(rs)) : Optional.empty();
@@ -99,8 +102,22 @@ public class DirectorioDAOSQLite implements DirectorioDAO {
         });
     }
 
+    @Override
+    public void cambiarDias(long id, int dias) {
+        if (!conDias) {
+            throw new IllegalStateException("«" + tabla + "» no tiene días de visita");
+        }
+        bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("UPDATE " + tabla + " SET dias_visita = ? WHERE id = ?")) {
+                ps.setInt(1, dias);
+                ps.setLong(2, id);
+                return ps.executeUpdate();
+            }
+        });
+    }
+
     private static Contacto mapear(ResultSet rs) throws SQLException {
         return new Contacto(rs.getLong("id"), rs.getString("nombre"), rs.getString("telefono"), rs.getString("notas"),
-                rs.getInt("activo") == 1);
+                rs.getInt("activo") == 1, rs.getInt("dias_visita"));
     }
 }
