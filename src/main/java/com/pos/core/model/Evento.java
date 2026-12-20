@@ -44,5 +44,7 @@ public enum Evento {
     /** Se anuló una entrada o salida de dinero, con la autorización del jefe. */
     DINERO_ANULADO,
     COMPRA,
-    COMPRA_ANULADA
+    COMPRA_ANULADA,
+    /** El jefe instaló una versión nueva de OKZO desde la aplicación (1.1.0). */
+    ACTUALIZACION
 }

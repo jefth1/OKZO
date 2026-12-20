@@ -1,5 +1,6 @@
 # Construye los instaladores de OKZO (Windows y Linux) y los publica como un "Release" de GitHub.
-# Antes corre todas las pruebas y, con cada paquete, una prueba de arranque: si algo falla, no se publica nada.
+# Antes corre todas las pruebas y, con cada paquete, una de arranque y otra de actualización: si algo falla, no se
+# publica nada. Al publicarse, los OKZO instalados (1.1.0 en adelante) ofrecen la versión nueva.
 # Se dispara al subir una etiqueta de versión:   git tag v1.0.1 && git push origin v1.0.1
 # (o a mano desde la pestaña Actions → "Lanzamiento" → Run workflow, indicando una etiqueta que ya exista).
 name: Lanzamiento
@@ -43,6 +44,11 @@ jobs:
           echo "Etiqueta $ETIQUETA · pom.xml $version · commit $(git rev-parse HEAD)"
           test "$ETIQUETA" = "v$version"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # Lo que OKZO mostrará en las tiendas al ofrecer esta versión: si no se escribió, se sabe desde ahora
+      - name: Novedades de esta versión
+        run: |
+          echo "NOVEDADES.txt es de la $(head -n 1 empaquetado/NOVEDADES.txt)"
+          test "$ETIQUETA" = "v$(head -n 1 empaquetado/NOVEDADES.txt)"
 
   pruebas:
     needs: version
@@ -50,94 +56,15 @@ jobs:
     with:
       ref: ${{ needs.version.outputs.sha }}
 
-  linux:
+  # Arma los paquetes y los prueba: que abren y que se actualizan solos a una versión más nueva
+  paquetes:
     needs: [version, pruebas]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.version.outputs.sha }}
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "25"
-          cache: maven
-      - name: Herramientas para el .deb y pantalla virtual
-        run: sudo apt-get update && sudo apt-get install -y fakeroot xvfb
-      - name: Empaquetar
-        run: bash empaquetado/empaquetar.sh "$ETIQUETA"
-      # El portable tal como lo descarga una tienda: con su Java incluido, abre en una carpeta de datos vacía
-      # (user.home temporal) y debe llegar a la configuración inicial. Se exigen las dos señales: código 0 y el
-      # archivo de resultado (nuevo) con «OK CONFIGURACION_INICIAL»
-      - name: Prueba de arranque del paquete
-        run: |
-          prueba="$(mktemp -d)"
-          mkdir -p "$prueba/casa" "$prueba/app"
-          tar -xzf target/paquete/OKZO-*-linux.tar.gz -C "$prueba/app"
-          codigo=0
-          JAVA_TOOL_OPTIONS="-Duser.home=$prueba/casa" timeout -k 10 120 \
-            xvfb-run -a "$prueba/app/OKZO/bin/OKZO" --comprobar-arranque="$prueba/resultado.txt" || codigo=$?
-          echo "Código de salida: $codigo"
-          cat "$prueba/resultado.txt" 2>/dev/null || true
-          test "$codigo" -eq 0
-          grep -qx "OK CONFIGURACION_INICIAL" "$prueba/resultado.txt"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: okzo-linux
-          path: target/paquete/*
-
-  windows:
-    needs: [version, pruebas]
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.version.outputs.sha }}
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "25"
-          cache: maven
-      - name: WiX Toolset (para el instalador .exe)
-        shell: pwsh
-        run: |
-          choco install wixtoolset --no-progress -y
-          $bin = Get-ChildItem "C:\Program Files (x86)" -Directory -Filter "WiX Toolset*" |
-                 Sort-Object Name -Descending | Select-Object -First 1
-          "$($bin.FullName)\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-      - name: Empaquetar
-        shell: pwsh
-        run: .\empaquetado\empaquetar.ps1 -Version $env:ETIQUETA
-      - name: Comprobar que salió el instalador
-        shell: pwsh
-        run: if (-not (Test-Path "target\paquete\*-windows-instalador.exe")) { throw "No se generó el instalador" }
-      # El portable tal como lo descarga una tienda: abre en una carpeta de datos vacía y llega a la configuración
-      # inicial. Se exigen código 0 y el archivo de resultado (nuevo) con «OK CONFIGURACION_INICIAL»
-      - name: Prueba de arranque del paquete
-        shell: pwsh
-        run: |
-          $prueba = Join-Path $env:RUNNER_TEMP "okzo-prueba"
-          New-Item -ItemType Directory -Force -Path "$prueba\casa" | Out-Null
-          $zip = Get-ChildItem "target\paquete\*-windows-portable.zip" | Select-Object -First 1
-          Expand-Archive -Path $zip.FullName -DestinationPath "$prueba\app"
-          # Entre comillas: una ruta con espacios no parte la opción
-          $env:JAVA_TOOL_OPTIONS = "`"-Duser.home=$prueba\casa`""
-          $p = Start-Process -FilePath "$prueba\app\OKZO\OKZO.exe" -ArgumentList "`"--comprobar-arranque=$prueba\resultado.txt`"" -PassThru
-          $null = $p.Handle # guarda el handle: así ExitCode se puede leer al terminar
-          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "OKZO no terminó la prueba de arranque" }
-          $resultado = (Get-Content "$prueba\resultado.txt" -ErrorAction SilentlyContinue | Select-Object -First 1)
-          Write-Host "Código de salida: $($p.ExitCode) · Resultado: $resultado"
-          if ($p.ExitCode -ne 0) { throw "La prueba de arranque terminó con código $($p.ExitCode)" }
-          if ($resultado -ne "OK CONFIGURACION_INICIAL") { throw "La prueba de arranque falló" }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: okzo-windows
-          path: target/paquete/*
+    uses: ./.github/workflows/paquetes.yml
+    with:
+      ref: ${{ needs.version.outputs.sha }}
 
   publicar:
-    needs: [version, linux, windows]
+    needs: [version, paquetes]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -150,6 +77,9 @@ jobs:
           path: paquetes
           pattern: okzo-*
           merge-multiple: true
+      # Lo que leen los OKZO ya instalados para ofrecer esta versión
+      - name: Manifiesto de actualización
+        run: EXIGIR_TODOS=si bash empaquetado/manifiesto.sh "$ETIQUETA" paquetes
       - name: Crear o actualizar el Release
         env:
           GH_TOKEN: ${{ github.token }}

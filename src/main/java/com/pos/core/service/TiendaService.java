@@ -61,6 +61,15 @@ public class TiendaService {
         });
     }
 
+    /** Deja en la bitácora qué jefe instaló la versión nueva. Se llama justo antes de cerrar OKZO para instalarla. */
+    public void anotarActualizacion(String desde, String hasta) {
+        bd.enTransaccion(c -> {
+            Usuario jefe = permisos.exigirJefe();
+            bitacora.registrar(jefe.id(), Evento.ACTUALIZACION, "OKZO " + desde + " → " + hasta);
+            return null;
+        });
+    }
+
     public Horario horarioAlcohol() {
         permisos.exigirJefe();
         return alcohol.horario();

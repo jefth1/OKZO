@@ -1,5 +1,6 @@
 package com.pos.modulos.administrador.secciones;
 
+import com.pos.app.Actualizaciones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.DiasVisita;
 import com.pos.core.model.Producto;
@@ -12,6 +13,7 @@ import com.pos.core.session.Sesion;
 import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.administrador.dialogos.ActualizarDialogo;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import javafx.geometry.Pos;
@@ -54,6 +56,12 @@ public class InicioSeccion extends VistaSeccion {
     /** Productos que dieron de alta los cajeros y esperan la aprobación del jefe (G3c). */
     private final VBox avisoPorAprobar = new VBox();
     private final Label tituloPorAprobar = new Label();
+    /** Hay una versión nueva de OKZO. */
+    private final VBox avisoVersion = new VBox();
+    private final Label tituloVersion = new Label();
+    /** En un campo: Actualizaciones solo lo recuerda mientras exista esta pantalla. */
+    private final javafx.beans.value.ChangeListener<com.pos.core.actualizacion.VersionDisponible> alHaberVersion =
+            (o, antes, ahora) -> mostrarVersionNueva(ahora);
     /** Proveedores a los que les toca venir hoy (según sus días de visita). */
     private final VBox avisoVisitas = new VBox();
     private final Label tituloVisitas = new Label();
@@ -66,6 +74,16 @@ public class InicioSeccion extends VistaSeccion {
 
         VBox contenido = new VBox(new VBox(saludo, fecha));
         contenido.getStyleClass().add("grupo");
+        tituloVersion.getStyleClass().add("mensaje-aviso");
+        tituloVersion.setWrapText(true);
+        Button actualizar = new Button("Ver qué trae y actualizar");
+        actualizar.getStyleClass().add("primario");
+        actualizar.setOnAction(e -> panel.mostrar(new ActualizarDialogo(Actualizaciones.disponible().get()), x -> { }));
+        avisoVersion.getChildren().addAll(tituloVersion, actualizar);
+        avisoVersion.getStyleClass().add("tarjeta");
+        contenido.getChildren().add(avisoVersion);
+        Actualizaciones.disponible().addListener(new javafx.beans.value.WeakChangeListener<>(alHaberVersion));
+        mostrarVersionNueva(Actualizaciones.disponible().get());
         if (Contenedor.otraBaseAnterior()) {
             // Una copia de una versión anterior de OKZO creó otra base en esta computadora (ver contexto/05-modulos.md)
             Label titulo = new Label("Hay otra base de una versión anterior en esta computadora");
@@ -227,6 +245,11 @@ public class InicioSeccion extends VistaSeccion {
             error("No se pudo guardar. Intenta de nuevo; si sigue, reinicia la aplicación.");
         }
         return false;
+    }
+
+    private void mostrarVersionNueva(com.pos.core.actualizacion.VersionDisponible v) {
+        tituloVersion.setText(v == null ? "" : "Hay una versión nueva de OKZO: " + v.version());
+        mostrarSi(avisoVersion, v != null);
     }
 
     private void mostrarAvisoAlcohol(boolean visible) {

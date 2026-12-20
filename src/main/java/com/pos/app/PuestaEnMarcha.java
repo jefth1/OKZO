@@ -49,6 +49,7 @@ public final class PuestaEnMarcha {
                         "Ya hay una ventana de OKZO abierta en esta computadora. Búscala en la barra de tareas y "
                                 + "sigue trabajando ahí.");
             } else {
+                Actualizaciones.alArrancar();
                 int version = Migraciones.versionMasReciente();
                 if (personalizada != null) {
                     Path base = Path.of(personalizada).toAbsolutePath();

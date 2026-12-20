@@ -8,6 +8,9 @@
 #   - OKZO-<version>-linux.tar.gz   portable: descomprimir y abrir OKZO/bin/OKZO
 #   - okzo_<version>_amd64.deb      instalador para Ubuntu/Debian/Mint (si hay dpkg-deb)
 #
+# Cada paquete lleva -Dokzo.paquete=<cuál es>: así OKZO sabe cómo actualizarse (core/actualizacion).
+# Variables, solo para probar la actualización: DEST (otra carpeta) y SIN_COMPILAR=si (usa target/libs tal como está).
+#
 # Los datos NO van en el paquete: cada equipo crea su base vacía en ~/.okzo/datos/okzo.db
 # la primera vez que abre OKZO (configuración inicial: se crea al jefe).
 # ============================================================
@@ -16,12 +19,14 @@ cd "$(dirname "$0")/.."
 
 VERSION="${1:-$(mvn -q help:evaluate -Dexpression=project.version -DforceStdout)}"
 VERSION="${VERSION#v}"
-DEST=target/paquete
+DEST="${DEST:-target/paquete}"
 # Módulos de Java que usa OKZO (calculados con jdeps) + idiomas (es-MX) y juegos de caracteres
 MODULOS=java.base,java.desktop,java.logging,java.management,java.naming,java.prefs,java.scripting,java.security.jgss,java.sql,java.xml,java.xml.crypto,jdk.charsets,jdk.jfr,jdk.localedata,jdk.unsupported,jdk.zipfs
 
-mvn -q -DskipTests clean package
-cp target/okzo.jar target/libs/
+if [ "${SIN_COMPILAR:-no}" != "si" ]; then
+  mvn -q -DskipTests clean package
+  cp target/okzo.jar target/libs/
+fi
 rm -rf "$DEST"
 mkdir -p "$DEST"
 
@@ -41,14 +46,14 @@ comunes=(
 )
 
 echo "→ Imagen de la aplicación (con Java incluido)…"
-jpackage --type app-image "${comunes[@]}"
+jpackage --type app-image "${comunes[@]}" --java-options "-Dokzo.paquete=linux-portable"
 
 echo "→ Portable .tar.gz…"
 tar -C "$DEST" -czf "$DEST/OKZO-$VERSION-linux.tar.gz" OKZO
 
 if command -v dpkg-deb >/dev/null && command -v fakeroot >/dev/null; then
   echo "→ Instalador .deb…"
-  jpackage --type deb "${comunes[@]}" \
+  jpackage --type deb "${comunes[@]}" --java-options "-Dokzo.paquete=linux-deb" \
     --linux-package-name okzo --linux-shortcut --linux-menu-group "Office" --linux-app-category office \
     --linux-deb-maintainer "okzo@localhost"
 else

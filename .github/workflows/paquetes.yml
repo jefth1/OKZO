@@ -1,0 +1,128 @@
+# Arma los paquetes de Windows y Linux y los prueba como los usa una tienda: que abren en una computadora nueva y que se
+# actualizan solos a una versión más nueva. No publica nada; lo usa el lanzamiento, y corre en los pull requests que
+# tocan algo de esto (los paquetes quedan una semana en la página de esa corrida, para probarlos antes de publicar).
+name: Paquetes
+
+on:
+  pull_request:
+    paths:
+      - "empaquetado/**"
+      - ".github/workflows/paquetes.yml"
+      - "pom.xml"
+      - "src/main/java/com/pos/app/**"
+      - "src/main/java/com/pos/core/actualizacion/**"
+      - "src/main/java/com/pos/core/datos/**"
+  workflow_call:
+    inputs:
+      ref:
+        description: "Qué versión empaquetar (commit)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Herramientas para el .deb y pantalla virtual
+        run: sudo apt-get update && sudo apt-get install -y fakeroot xvfb
+      - name: Empaquetar
+        run: bash empaquetado/empaquetar.sh
+      # El portable tal como lo descarga una tienda: con su Java incluido, abre en una carpeta de datos vacía
+      # (user.home temporal) y debe llegar a la configuración inicial. Se exigen las dos señales: código 0 y el
+      # archivo de resultado (nuevo) con «OK CONFIGURACION_INICIAL»
+      - name: Prueba de arranque del paquete
+        run: |
+          prueba="$(mktemp -d)"
+          mkdir -p "$prueba/casa" "$prueba/app"
+          tar -xzf target/paquete/OKZO-*-linux.tar.gz -C "$prueba/app"
+          codigo=0
+          JAVA_TOOL_OPTIONS="-Duser.home=$prueba/casa" timeout -k 10 120 \
+            xvfb-run -a "$prueba/app/OKZO/bin/OKZO" --comprobar-arranque="$prueba/resultado.txt" || codigo=$?
+          echo "Código de salida: $codigo"
+          cat "$prueba/resultado.txt" 2>/dev/null || true
+          test "$codigo" -eq 0
+          grep -qx "OK CONFIGURACION_INICIAL" "$prueba/resultado.txt"
+      # Estos paquetes se actualizan solos a una versión más nueva. Si esto fallara en una versión publicada, las tiendas
+      # ya no podrían recibir la siguiente
+      - name: Prueba de actualización · portable
+        run: xvfb-run -a bash empaquetado/probar-actualizacion.sh portable
+      # Aquí no hay quien escriba la clave en la ventana de pkexec: se sustituye por sudo, que en GitHub no la pide
+      - name: Prueba de actualización · .deb
+        run: |
+          printf '#!/bin/sh\nexec sudo "$@"\n' > "$RUNNER_TEMP/pkexec"
+          sudo install -m 755 "$RUNNER_TEMP/pkexec" /usr/bin/pkexec
+          xvfb-run -a bash empaquetado/probar-actualizacion.sh deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: okzo-linux
+          path: target/paquete/*
+          retention-days: 7
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: WiX Toolset (para el instalador .exe)
+        shell: pwsh
+        run: |
+          choco install wixtoolset --no-progress -y
+          $bin = Get-ChildItem "C:\Program Files (x86)" -Directory -Filter "WiX Toolset*" |
+                 Sort-Object Name -Descending | Select-Object -First 1
+          "$($bin.FullName)\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Empaquetar
+        shell: pwsh
+        run: .\empaquetado\empaquetar.ps1
+      - name: Comprobar que salió el instalador
+        shell: pwsh
+        run: if (-not (Test-Path "target\paquete\*-windows-instalador.exe")) { throw "No se generó el instalador" }
+      # El portable tal como lo descarga una tienda: abre en una carpeta de datos vacía y llega a la configuración
+      # inicial. Se exigen código 0 y el archivo de resultado (nuevo) con «OK CONFIGURACION_INICIAL»
+      - name: Prueba de arranque del paquete
+        shell: pwsh
+        run: |
+          $prueba = Join-Path $env:RUNNER_TEMP "okzo-prueba"
+          New-Item -ItemType Directory -Force -Path "$prueba\casa" | Out-Null
+          $zip = Get-ChildItem "target\paquete\*-windows-portable.zip" | Select-Object -First 1
+          Expand-Archive -Path $zip.FullName -DestinationPath "$prueba\app"
+          # Entre comillas: una ruta con espacios no parte la opción
+          $env:JAVA_TOOL_OPTIONS = "`"-Duser.home=$prueba\casa`""
+          $p = Start-Process -FilePath "$prueba\app\OKZO\OKZO.exe" -ArgumentList "`"--comprobar-arranque=$prueba\resultado.txt`"" -PassThru
+          $null = $p.Handle # guarda el handle: así ExitCode se puede leer al terminar
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "OKZO no terminó la prueba de arranque" }
+          $resultado = (Get-Content "$prueba\resultado.txt" -ErrorAction SilentlyContinue | Select-Object -First 1)
+          Write-Host "Código de salida: $($p.ExitCode) · Resultado: $resultado"
+          if ($p.ExitCode -ne 0) { throw "La prueba de arranque terminó con código $($p.ExitCode)" }
+          if ($resultado -ne "OK CONFIGURACION_INICIAL") { throw "La prueba de arranque falló" }
+      # Estos paquetes se actualizan solos a una versión más nueva. Si esto fallara en una versión publicada, las tiendas
+      # ya no podrían recibir la siguiente
+      - name: Prueba de actualización · portable
+        shell: pwsh
+        run: .\empaquetado\probar-actualizacion.ps1 -Tipo portable
+      - name: Prueba de actualización · instalador
+        shell: pwsh
+        run: .\empaquetado\probar-actualizacion.ps1 -Tipo instalador
+      - uses: actions/upload-artifact@v4
+        with:
+          name: okzo-windows
+          path: target/paquete/*
+          retention-days: 7

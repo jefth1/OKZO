@@ -1,5 +1,6 @@
 package com.pos.modulos.login;
 
+import com.pos.app.Actualizaciones;
 import com.pos.app.Contenedor;
 import com.pos.app.Navegador;
 import com.pos.app.PuestaEnMarcha;
@@ -51,6 +52,10 @@ public class LoginController {
     @FXML private PasswordField campoContrasena;
     @FXML private Label mensaje;
     @FXML private Label avisoRestauracion;
+    @FXML private Label avisoVersion;
+    /** Guardado en un campo: la lista de Actualizaciones solo lo recuerda mientras exista esta pantalla. */
+    private final javafx.beans.value.ChangeListener<com.pos.core.actualizacion.VersionDisponible> alHaberVersion =
+            (o, antes, ahora) -> mostrarVersionNueva(ahora);
 
     private final AuthService auth = Contenedor.auth();
     private final AparienciaService apariencias = Contenedor.apariencia();
@@ -76,11 +81,21 @@ public class LoginController {
         List<String> avisos = new ArrayList<>();
         PuestaEnMarcha.tomarRestauracionInstalada().map(PuestaEnMarcha::avisoDeRestauracion).ifPresent(avisos::add);
         Navegador.tomarAvisoParaElLogin().ifPresent(avisos::add);
+        Actualizaciones.tomarAviso().ifPresent(avisos::add);
         if (!avisos.isEmpty()) {
             avisoRestauracion.setText(String.join("\n\n", avisos));
             avisoRestauracion.setVisible(true);
             avisoRestauracion.setManaged(true);
         }
+        Actualizaciones.disponible().addListener(new javafx.beans.value.WeakChangeListener<>(alHaberVersion));
+        mostrarVersionNueva(Actualizaciones.disponible().get());
+    }
+
+    private void mostrarVersionNueva(com.pos.core.actualizacion.VersionDisponible v) {
+        avisoVersion.setText(v == null ? "" : "Hay una versión nueva de OKZO (" + v.version() + "). El jefe la instala "
+                + "desde Inicio.");
+        avisoVersion.setVisible(v != null);
+        avisoVersion.setManaged(v != null);
     }
 
     /** Campo de PIN invisible (recibe el teclado) + cuatro puntos que muestran el avance. */
