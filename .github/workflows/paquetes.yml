@@ -58,9 +58,11 @@ jobs:
       # ya no podrían recibir la siguiente
       - name: Prueba de actualización · portable
         run: xvfb-run -a bash empaquetado/probar-actualizacion.sh portable
-      # Aquí no hay quien escriba la clave en la ventana de pkexec: se sustituye por sudo, que en GitHub no la pide
+      # Aquí no hay quien escriba la clave en la ventana de pkexec: se sustituye por sudo, que en GitHub no la pide. Y el
+      # servidor no tiene escritorio: se crea la carpeta de menús donde el .deb deja su acceso (Ubuntu y Mint ya la traen)
       - name: Prueba de actualización · .deb
         run: |
+          sudo mkdir -p /usr/share/desktop-directories
           printf '#!/bin/sh\nexec sudo "$@"\n' > "$RUNNER_TEMP/pkexec"
           sudo install -m 755 "$RUNNER_TEMP/pkexec" /usr/bin/pkexec
           xvfb-run -a bash empaquetado/probar-actualizacion.sh deb

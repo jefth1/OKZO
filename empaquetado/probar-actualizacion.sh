@@ -37,7 +37,7 @@ SERVIDOR=$!
 sleep 1
 
 if [ "$TIPO" = deb ]; then
-  sudo apt-get install -y ./target/paquete/okzo_*_amd64.deb >/dev/null
+  sudo apt-get install -y ./target/paquete/okzo_*_amd64.deb
   PROGRAMA=/opt/okzo/bin/OKZO
 else
   tar -xzf target/paquete/OKZO-*-linux.tar.gz -C "$PRUEBA/app con espacios"

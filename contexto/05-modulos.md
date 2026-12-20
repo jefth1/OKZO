@@ -370,6 +370,30 @@ Ganancia = ventas netas − costo de lo vendido − gastos + otros ingresos.
   mercancía que hay hoy y lo que se debe. Listas de entradas y salidas, compras por proveedor y gastos. Excel.
 - **Inicio:** «Hoy te visitan…». **Corte** e historial de cortes: renglones de entradas y salidas si las hubo.
 
+### OKZO se actualiza solo (`core/actualizacion`, `app/Actualizaciones`)
+Pedido del dueño: que cada versión que publique se les ofrezca a quienes ya tienen OKZO instalado.
+- Al abrir y cada seis horas lee `okzo-actualizacion.properties` del último Release de GitHub (dirección fija
+  `releases/latest/download/…`, sin servidor propio). **No envía nada de la tienda.** Sin internet no dice nada y OKZO
+  trabaja igual.
+- Si hay una más nueva: línea en el login, tarjeta en **Inicio** y, a petición, **Configuración → Versión de OKZO**.
+  **La instala el jefe cuando quiera**; nunca se instala sola ni a media venta. Queda en la bitácora (`ACTUALIZACION`).
+- Se descarga con OKZO abierto y se comprueba su tamaño y su SHA-256. Después OKZO se cierra por el mismo camino que la
+  X (la venta en pantalla queda en pausa) y un **ayudante** (script del sistema, `Ayudante`) espera a que termine, instala
+  y lo vuelve a abrir. Si algo falla, queda la versión que había y el login lo dice. Registro:
+  `~/.okzo/actualizaciones/actualizaciones.log`.
+- Cada paquete se actualiza a su manera (`-Dokzo.paquete`, lo ponen los scripts de `empaquetado/`): el instalador de
+  Windows corre el nuevo `.exe` (en la carpeta de siempre, sin preguntas); el `.deb`, con `pkexec apt-get` (pide la clave
+  de la computadora); los portables cambian su carpeta completa, y solo si dentro no hay archivos del usuario. Lo que no
+  se puede actualizar solo ofrece abrir la página de descarga.
+- **Al publicar:** escribir `empaquetado/NOVEDADES.txt` (primera línea, la versión; después, un punto por línea para quien
+  atiende la tienda) además de `NOTAS.md`. Si la versión no coincide, el lanzamiento se detiene.
+- **Un actualizador roto no se puede arreglar a distancia:** por eso `.github/workflows/paquetes.yml` arma los paquetes,
+  los instala y los actualiza de verdad a una versión 99.0.0 de mentira en Windows y Linux
+  (`empaquetado/probar-actualizacion.*`), en los PR que tocan esto y antes de cada lanzamiento.
+- Condiciones: el repositorio sigue siendo público y con el mismo nombre. Quien controle la cuenta de GitHub puede
+  mandar una versión a todas las tiendas: la cuenta debe tener verificación en dos pasos.
+- La 1.0.0 y la 1.0.1 no tienen esto: la 1.1.0 se instala a mano una vez.
+
 ## Versión 1.0.1 · la que se vende a las tiendas
 
 **Decisión del dueño (2026-12-06):** la 1.0.1 es la versión que se venderá a las tiendas: sin errores, con el mismo

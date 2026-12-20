@@ -3,7 +3,7 @@
 # OKZO · Punto de venta
 
 Punto de venta para tienda de abarrotes, hecho en Java + JavaFX, con base de datos local (SQLite).
-Funciona en **Windows y Linux**, sin internet.
+Funciona en **Windows y Linux**, sin internet (solo lo usa para buscar versiones nuevas).
 
 ## Descargar e instalar
 
@@ -28,6 +28,13 @@ trabajadores, proveedores y clientes.
 
 Los datos quedan en el equipo, en la carpeta `.okzo` del usuario: `C:\Users\<usuario>\.okzo\datos\okzo.db`
 (Windows) o `~/.okzo/datos/okzo.db` (Linux). Al instalar una versión nueva, los datos se conservan.
+
+### Actualizar OKZO
+
+Desde la 1.1.0, OKZO busca versiones nuevas al abrirse y las ofrece en **Inicio**: dice qué traen y, con **«Actualizar
+ahora»**, se descarga, se instala y se vuelve a abrir solo. La instala el jefe, cuando quiera. También en **Configuración →
+Versión de OKZO**. No envía ningún dato de la tienda. Si tienes la 1.0.1 o anterior, descarga la nueva de la página de
+versiones e instálala encima, con OKZO cerrado.
 
 ### Respaldos
 
@@ -88,10 +95,16 @@ En Windows: `.\empaquetado\empaquetar.ps1` (para el instalador `.exe` hace falta
 Cada push corre las pruebas en GitHub Actions (`.github/workflows/pruebas.yml`).
 
 **Publicar una versión:** sube una etiqueta. GitHub Actions corre todas las pruebas, construye los instaladores de
-Windows y Linux, prueba que cada paquete arranque y, solo si todo pasa, crea el Release:
+Windows y Linux, prueba que cada paquete arranque y se actualice solo y, si todo pasa, crea el Release. Desde ese momento
+los OKZO instalados (1.1.0 o más nuevos) la ofrecen.
+
+1. Cambia la versión en `pom.xml`.
+2. Escribe qué trae en `empaquetado/NOVEDADES.txt` (lo que se lee dentro de OKZO; la primera línea es la versión) y en
+   `empaquetado/NOTAS.md` (la página de descarga).
+3. Con todo en `main`, sube la etiqueta:
 
 ```bash
-git tag v1.0.1 && git push origin v1.0.1
+git tag v1.1.0 && git push origin v1.1.0
 ```
 
 La arquitectura, las reglas de negocio y las decisiones de diseño están en [`contexto/`](contexto/).

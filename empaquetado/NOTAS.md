@@ -28,8 +28,13 @@ OKZO ahora también **administra la tienda**: cuánto ganas, en qué se va el di
   - **Registrar compra:** sus productos ya salen en la lista; escribes cuántos llegaron y entran solos al inventario.
 - **Dinero** (nueva sección del jefe): ventas, costo, gastos y **ganancia** del día, la semana, el mes o las fechas que
   elijas; aparte, lo **invertido en mercancía**. Se exporta a Excel.
+- **OKZO se actualiza solo:** cuando salga una versión nueva, Inicio te avisa, te dice qué trae y la instala con un
+  botón. Tú decides cuándo.
 
 ### Al actualizar
+
+**Esta vez descárgala de aquí e instálala encima de la que tienes, con OKZO cerrado.** Las siguientes ya te las ofrece
+OKZO.
 
 Tus datos se conservan y antes se guarda un respaldo. Las entradas de mercancía que ya tenías con costo cuentan como
 compras desde el primer día.

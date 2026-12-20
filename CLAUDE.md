@@ -21,12 +21,13 @@ Claude Opus actúa como **desarrollador principal especializado en puntos de ven
 - `./mvnw javafx:run` · ejecutar la app
 - `scripts/revisar.sh astra <seccion> 1` · revisión de UI/UX con Codex (solo si hace falta)
 - `empaquetado/empaquetar.sh` (Linux) · `empaquetado\empaquetar.ps1` (Windows) · instaladores con Java incluido en `target/paquete/`
-- `git tag vX.Y.Z && git push origin vX.Y.Z` · GitHub Actions (`.github/workflows/lanzamiento.yml`) corre las pruebas, construye Windows y Linux, prueba que cada paquete arranque y crea el Release
+- `git tag vX.Y.Z && git push origin vX.Y.Z` · GitHub Actions (`.github/workflows/lanzamiento.yml`) corre las pruebas, construye Windows y Linux, prueba que cada paquete arranque y se actualice solo, y crea el Release; los OKZO instalados (1.1.0+) lo ofrecen. Antes: versión en `pom.xml`, `empaquetado/NOVEDADES.txt` y `NOTAS.md`
 - Probar un paquete a mano: `JAVA_TOOL_OPTIONS=-Duser.home=<carpeta vacía> OKZO --comprobar-arranque=<archivo>` (cambiar `HOME` no basta: tocaría el `~/.okzo` real)
+- `empaquetado/probar-actualizacion.sh portable` (después de empaquetar) · instala, actualiza a una versión falsa y comprueba que se reabrió
 
 ## Estado
 - [x] Módulo 1: Login (configuración inicial, login PIN/contraseña, apariencia por trabajador)
 - [x] Módulo 2: Caja (venta, cobro, pausas, devoluciones, cancelación, apertura y corte; impresión de ticket pendiente)
 - [x] Módulo 3: Jefe — [x] sección C (productos, categorías, inventario) · [x] D (usuarios, proveedores, clientes, configuración) · [x] E1 (inicio, reportes, cortes) · [x] E2 (Excel: exportar e importar inventario)
 - [x] Versión 1.0.1 (rama `version-1.0.1`, PR #1, plan en `contexto/05-modulos.md`): G1 datos seguros · G2 caja · G3 permisos del cajero · G4 pulido, limpieza y lanzamiento. Publicada el 2026-12-07. Sin impresión de tickets.
-- [x] Versión 1.1.0 (rama `proveedores-y-dinero`): administrar la tienda — días de visita y compras a proveedores, entradas y salidas de dinero, sección Dinero (ver «Versión 1.1.0» en `contexto/05-modulos.md`). Falta: fusionar el PR y subir la etiqueta `v1.1.0` (lo decide el dueño).
+- [x] Versión 1.1.0 (rama `proveedores-y-dinero`): administrar la tienda — días de visita y compras a proveedores, entradas y salidas de dinero, sección Dinero; OKZO se actualiza solo (ver «Versión 1.1.0» en `contexto/05-modulos.md`). Falta: fusionar el PR y subir la etiqueta `v1.1.0` (lo decide el dueño).

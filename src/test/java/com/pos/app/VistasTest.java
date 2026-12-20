@@ -2758,6 +2758,70 @@ class VistasTest {
         return true;
     }
 
+    /** Hay una versión nueva: el login lo dice, Inicio la ofrece con lo que trae y, si la descarga falla, OKZO sigue igual. */
+    @Test
+    void versionNuevaDeOkzo(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        java.nio.file.Path programa = java.nio.file.Files.createDirectories(dir.resolve("app/OKZO/bin")).resolve("OKZO");
+        java.nio.file.Files.writeString(programa, "");
+        var instalada = new com.pos.core.actualizacion.Instalacion(com.pos.core.actualizacion.Paquete.LINUX_PORTABLE,
+                new com.pos.core.actualizacion.Version(1, 1, 0), programa);
+        // Puerto 1 de esta computadora: nadie contesta, como si no hubiera internet
+        var actualizador = new com.pos.core.actualizacion.Actualizador(instalada, java.net.URI.create("http://127.0.0.1:1/"),
+                dir.resolve("actualizaciones"));
+        var nueva = new com.pos.core.actualizacion.VersionDisponible(new com.pos.core.actualizacion.Version(1, 2, 0),
+                "OKZO-1.2.0-linux.tar.gz", "0".repeat(64), 83_820_711, List.of(
+                "Caja: ahora imprime el ticket de cada venta en la impresora térmica, y puedes repetir el último cuando se atore.",
+                "Reportes: compara este mes con el anterior."));
+        com.pos.modulos.comun.SegundoPlano.usarSincrono(true);
+        java.util.concurrent.atomic.AtomicReference<String> visto = new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            Actualizaciones.simular(actualizador, nueva);
+            capturar(Vista.LOGIN, Apariencia.PREDETERMINADA, "22a-login-version-nueva", raiz ->
+                    visto.set(((Label) raiz.lookup("#avisoVersion")).getText()));
+            assertEquals("Hay una versión nueva de OKZO (1.2.0). El jefe la instala desde Inicio.", visto.get());
+            Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "22b-inicio-version-nueva", raiz -> { });
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "22c-actualizar", raiz -> {
+                boton(raiz, "Ver qué trae y actualizar").fire();
+                raiz.applyCss();
+                raiz.layout();
+                sinRecortes(raiz.lookup(".dialogo"));
+            });
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "22d-actualizar-sin-internet", raiz -> {
+                boton(raiz, "Ver qué trae y actualizar").fire();
+                Parent dialogo = (Parent) raiz.lookup(".dialogo");
+                boton(dialogo, "Actualizar ahora").fire();
+                visto.set(dialogo.lookupAll(".label").stream().map(n -> ((Label) n).getText())
+                        .filter(t -> t != null && t.startsWith("No se pudo descargar")).findFirst().orElse("nada")
+                        + boton(dialogo, "Actualizar ahora").isDisabled() + boton(dialogo, "Más tarde").isDisabled());
+            });
+            assertTrue(visto.get().endsWith("OKZO sigue funcionando igual.falsefalse"), visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "22e-configuracion-version", raiz -> {
+                navegar(raiz, "Configuración");
+                raiz.applyCss();
+                raiz.layout();
+                Button buscar = boton(raiz, "Buscar versión nueva");
+                buscar.fire();
+                for (Node n = buscar; n != null; n = n.getParent()) {
+                    if (n instanceof javafx.scene.control.ScrollPane sp) {
+                        sp.setVvalue(sp.getVmax());
+                    }
+                }
+            });
+            // Con algo del usuario en la carpeta no la toca: manda a la página de descarga
+            java.nio.file.Files.writeString(dir.resolve("app/OKZO/lista de precios.txt"), "");
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "22f-actualizar-a-mano", raiz -> {
+                boton(raiz, "Ver qué trae y actualizar").fire();
+                visto.set(boton((Parent) raiz.lookup(".dialogo"), "Abrir la página").getText());
+            });
+            assertEquals("Abrir la página de descarga", visto.get());
+        } finally {
+            Actualizaciones.simular(null, null);
+            com.pos.modulos.comun.SegundoPlano.usarSincrono(false);
+        }
+    }
+
     /** 1.1.0: compras a proveedores, entradas y salidas de dinero y la sección Dinero, de punta a punta. */
     @Test
     void comprasAProveedoresYDinero() throws Exception {
