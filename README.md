@@ -77,7 +77,8 @@ lugar de borrarla.
   inventario sin costos, registrar entradas, agregar proveedores, dar de alta y editar productos, ajustar existencias,
   cambiar precios). En Caja, «Productos  F5». Lo que da de alta un cajero no se vende hasta que el jefe lo aprueba.
 - **Respaldos** automáticos y manuales, y restauración.
-- **Ticket impreso** (térmica de 80 o 58 mm, o impresora normal): se elige en Configuración → Ticket.
+- **Ticket impreso** (térmica de 80 o 58 mm, o impresora normal): se elige en Configuración → Ticket, con
+  el logo de la tienda si se quiere.
 - **Fiado:** a quién, hasta cuánto, cuánto debe y sus abonos.
 - **Por pieza, six, caja o cajetilla**, todo del mismo inventario.
 
@@ -105,7 +106,7 @@ los OKZO instalados (1.1.0 o más nuevos) la ofrecen.
 3. Con todo en `main`, sube la etiqueta:
 
 ```bash
-git tag v1.2.0 && git push origin v1.2.0
+git tag v1.2.1 && git push origin v1.2.1
 ```
 
 La arquitectura, las reglas de negocio y las decisiones de diseño están en [`contexto/`](contexto/).

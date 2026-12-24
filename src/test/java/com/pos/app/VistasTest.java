@@ -3035,6 +3035,24 @@ class VistasTest {
                     "Calle 5"), true, 30_000L).id();
             Contenedor.fiado().guardarCliente(() -> Contenedor.clientes().crear("Luis de la tortillería", "", ""), true, null);
 
+            com.pos.modulos.comun.Archivos.Elector logoElegido = new com.pos.modulos.comun.Archivos.Elector() {
+                final java.nio.file.Path imagen = com.pos.LogoPrueba.escribir(carpeta.resolve("logo.png"));
+
+                @Override
+                public java.nio.file.Path guardar(javafx.stage.Window ventana, String titulo, String nombreSugerido) {
+                    return null;
+                }
+
+                @Override
+                public java.nio.file.Path abrir(javafx.stage.Window ventana, String titulo) {
+                    return null;
+                }
+
+                @Override
+                public java.nio.file.Path imagen(javafx.stage.Window ventana, String titulo) {
+                    return imagen;
+                }
+            };
             // Configuración › Ticket: se elige la impresora y se ve cómo sale
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "24d-config-ticket", raiz -> {
                 navegar(raiz, "Configuración");
@@ -3044,6 +3062,8 @@ class VistasTest {
                 assertTrue(boton(raiz, "Imprimir prueba").isDisabled(), "Sin impresora no hay prueba");
                 impresoras.setValue(com.pos.ImpresoraPrueba.NOMBRE);
                 ((javafx.scene.control.TextArea) raiz.lookup(".text-area")).setText("Av. Hidalgo 123, Tampico\nTel. 833 123 4567");
+                com.pos.modulos.comun.Archivos.usar(logoElegido);
+                boton(raiz, "Elegir imagen").fire();
                 boton(raiz, "Imprimir prueba").fire();
                 boton(raiz, "Guardar ticket").fire();
                 refrescar(raiz);
@@ -3051,7 +3071,16 @@ class VistasTest {
             });
             assertEquals(1, impresora.tickets.size(), "La prueba");
             assertTrue(Contenedor.tickets().ajustes().hayImpresora());
+            assertEquals(Contenedor.tickets().ajustes().logo(), impresora.ultimo.logo(), "Se guardó el logo de la prueba");
 
+            // Al elegir el logo, la pantalla baja sola hasta el aviso y la muestra
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "24r-logo-recien-elegido", raiz -> {
+                navegar(raiz, "Configuración");
+                boton(raiz, "Quitar logo").fire();
+                visto.set(textos(raiz));
+                boton(raiz, "Elegir imagen").fire();
+            }, 1000, 640);
+            assertTrue(visto.get().contains("Se quitó el logo."), visto.get());
             // Caja: el six por su código o por nombre, y cobrar fiado
             Sesion.iniciar(cajera, Apariencia.PREDETERMINADA);
             Contenedor.turnos().abrir(50_000);
@@ -3215,9 +3244,11 @@ class VistasTest {
             capturar(Vista.PANEL_ADMINISTRADOR, grande, "25e-config-ticket-1000x640", raiz -> {
                 navegar(raiz, "Configuración");
                 refrescar(raiz);
-                bajarHasta(raiz, boton(raiz, "Buscar impresoras"));
+                bajarHasta(raiz, boton(raiz, "Quitar logo"));
+                assertEquals("Cambiar imagen…", boton(raiz, "Cambiar imagen").getText());
             }, 1000, 640);
         } finally {
+            com.pos.modulos.comun.Archivos.usar(null);
             com.pos.modulos.comun.SegundoPlano.usarSincrono(false);
             Sesion.cerrar();
             Contenedor.inicializar(bdConfigurada);

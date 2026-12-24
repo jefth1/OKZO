@@ -7,6 +7,7 @@ import com.pos.core.dao.VentaDAO;
 import com.pos.core.db.ConexionBD;
 import com.pos.core.impresion.Impresora;
 import com.pos.core.impresion.LineaTicket;
+import com.pos.core.impresion.Logo;
 import com.pos.core.model.AjustesTicket;
 import com.pos.core.model.AjustesTicket.Papel;
 import com.pos.core.model.Caja.LineaVendida;
@@ -16,9 +17,11 @@ import com.pos.core.model.Caja.VentaDetalle;
 import com.pos.core.model.Evento;
 import com.pos.core.model.Fiado.Movimiento;
 import com.pos.core.model.Fiado.Tipo;
+import com.pos.core.model.LogoTicket;
 import com.pos.core.model.Unidad;
 import com.pos.core.model.Usuario;
 import com.pos.core.util.Fechas;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
 
@@ -66,6 +69,12 @@ public class TicketService {
         return impresora.disponibles();
     }
 
+    /** La imagen que eligió el jefe, lista para usarse de logo; se guarda con los demás ajustes. Puede tardar. */
+    public LogoTicket leerLogo(Path archivo) {
+        permisos.exigirJefe();
+        return Logo.leer(archivo);
+    }
+
     public AjustesTicket guardar(AjustesTicket capturado) {
         AjustesTicket a = validar(capturado);
         return bd.enTransaccion(c -> {
@@ -74,7 +83,7 @@ public class TicketService {
                 tienda.guardarAjustesTicket(a);
                 bitacora.registrar(jefe.id(), Evento.CAMBIO_CONFIGURACION, "Ticket: " + (a.hayImpresora()
                         ? a.impresora() + ", " + a.papel().etiqueta().toLowerCase() + (a.automatico() ? ", al cobrar" : ", cuando se pide")
-                        : "sin impresora"));
+                        : "sin impresora") + (a.logo() == null ? "" : ", con logo"));
             }
             return a;
         });
@@ -83,7 +92,7 @@ public class TicketService {
     private static AjustesTicket validar(AjustesTicket a) {
         String nombre = a.impresora() == null || a.impresora().isBlank() ? null : a.impresora();
         return new AjustesTicket(nombre, a.papel(), a.automatico(), a.abreCajon() && a.papel() != Papel.HOJA,
-                a.sinAcentos() && a.papel() != Papel.HOJA, renglones(a.encabezado(), MAX_ENCABEZADO, "Los datos de la tienda"),
+                a.sinAcentos() && a.papel() != Papel.HOJA, a.logo(), a.conNombre() || a.logo() == null, renglones(a.encabezado(), MAX_ENCABEZADO, "Los datos de la tienda"),
                 renglones(a.pie(), MAX_PIE, "El mensaje final"));
     }
 

@@ -1,5 +1,5 @@
-1.2.0
-Ticket: Caja ya imprime el ticket de la venta. Elige tu impresora en Configuración, en «Ticket».
+1.2.1
+Logo: pon el logo de tu tienda arriba del ticket. Elige la imagen en Configuración, en «Ticket», y ahí mismo ves cómo sale.
+Si vienes de la 1.1.0, también es nuevo: Caja imprime el ticket de la venta.
 Fiado: tú decides a quién se le fía y hasta cuánto. En Caja, con F1 ves cuánto debe cada quien y recibes sus abonos.
 Six, cajas y sueltos: vende el paquete o la pieza, cada uno con su precio, y el inventario se descuenta solo.
-Al recibir mercancía puedes escribir 3x24 si llegaron 3 cajas de 24.

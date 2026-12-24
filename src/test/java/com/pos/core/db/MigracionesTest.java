@@ -152,6 +152,17 @@ class MigracionesTest {
     }
 
     @Test
+    void unaTiendaEn120ConservaSuTicketYEmpiezaSinLogo() {
+        ConexionBD bd = new ConexionBD(carpeta.resolve("v14.db"));
+        Migraciones.aplicarHasta(bd, 14);
+        bd.usar(c -> c.createStatement().executeUpdate("UPDATE ajustes_ticket SET impresora = 'EPSON', papel = 'MM58', "
+                + "encabezado = 'Tel. 833'"));
+        Migraciones.aplicar(bd);
+        assertEquals(new com.pos.core.model.AjustesTicket("EPSON", com.pos.core.model.AjustesTicket.Papel.MM58, true, false,
+                false, null, true, "Tel. 833", "¡Gracias por su compra!"), new com.pos.core.dao.TiendaDAOSQLite(bd).ajustesTicket());
+    }
+
+    @Test
     void unaTiendaEn110ConservaSusPagosYPuedeFiar() {
         ConexionBD bd = new ConexionBD(carpeta.resolve("v13.db"));
         Migraciones.aplicarHasta(bd, 13);

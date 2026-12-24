@@ -823,6 +823,10 @@
     -fx-alignment: center;
 }
 
+.vista-ticket .ticket-logo {
+    -fx-padding: 0 0 0.5em 0;
+}
+
 /* Cuadros de varios renglones (textos del ticket): el mismo aspecto que los campos de una línea */
 .text-area {
     -fx-background-color: -okzo-superficie;

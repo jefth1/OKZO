@@ -2,6 +2,7 @@ package com.pos.core.impresion;
 
 import com.pos.core.impresion.LineaTicket.Estilo;
 import com.pos.core.model.AjustesTicket.Papel;
+import com.pos.core.model.LogoTicket;
 import java.io.ByteArrayOutputStream;
 import java.text.Normalizer;
 import java.util.List;
@@ -28,7 +29,8 @@ final class EscPos {
     private EscPos() {
     }
 
-    static byte[] de(List<LineaTicket> lineas, Papel papel, boolean sinAcentos, boolean abrirCajon) {
+    /** @param logo va hasta arriba, centrado; null = sin logo */
+    static byte[] de(LogoTicket logo, List<LineaTicket> lineas, Papel papel, boolean sinAcentos, boolean abrirCajon) {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         poner(b, ESC, '@'); // borra lo que haya dejado otro programa
         if (abrirCajon) {
@@ -39,6 +41,13 @@ final class EscPos {
         }
         poner(b, FS, '.'); // las genéricas arrancan en modo chino y ahí los acentos salen como ideogramas
         poner(b, ESC, 't', 2); // página de códigos 850
+        if (logo != null) {
+            Logo.Puntos p = Logo.enPuntos(logo, papel);
+            int bytes = p.ancho() / 8;
+            poner(b, ESC, 'a', 1, GS, 'v', '0', 0, bytes % 256, bytes / 256, p.alto() % 256, p.alto() / 256);
+            b.writeBytes(p.datos());
+            poner(b, ESC, 'J', 16, ESC, 'a', 0); // 2 mm de aire antes de las letras
+        }
         for (LineaTicket l : lineas) {
             boolean titulo = l.estilo() == Estilo.TITULO;
             if (titulo) {

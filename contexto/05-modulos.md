@@ -350,6 +350,11 @@ Pedido del dueño después de comparar OKZO con otros puntos de venta: lo que le
 **Ticket** (`TicketService`, `core/impresion`, tabla `ajustes_ticket` en V14)
 - **Configuración → Ticket:** impresora, papel (térmica de 80 o 58 mm, o impresora normal), datos de la tienda, mensaje
   final, si sale en cada cobro, si abre el cajón y si va sin acentos. Muestra cómo queda y tiene «Imprimir prueba».
+- **Logo (1.2.1):** una imagen PNG o JPG hasta arriba de todo lo que se imprime (ticket, copia, recibo de abono y
+  prueba). `Logo` le pone fondo blanco, le recorta los bordes vacíos y la reduce (máximo 640×400); se guarda en la base
+  (`ajustes_ticket.logo`, V15), así va en los respaldos y no depende de un archivo. En térmica sale en puntos negros
+  (`GS v 0`), hasta 2/3 del ancho y 2.5 cm de alto; en impresora normal, a color. La muestra enseña el resultado real.
+  Como muchos logos ya traen el nombre, `con_nombre` permite quitar el que va en letras; sin logo, siempre va.
 - Sin impresora elegida, Caja no cambia. Con ella, **Ctrl+P** imprime el último ticket y «Ventas del turno» el de
   cualquier venta (dice COPIA). También hay recibo de abono.
 - Térmica: órdenes ESC/POS directas (`EscPos`), con corte de papel. Impresora normal: dibujado (`HojaTicket`).
