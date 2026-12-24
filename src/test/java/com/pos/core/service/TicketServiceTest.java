@@ -43,7 +43,7 @@ class TicketServiceTest {
     private void configurar(Papel papel, boolean automatico, boolean cajon) {
         Sesion.iniciar(caja.jefe, null);
         caja.tienda.cambiarNombre("Abarrotes Mary");
-        caja.tickets.guardar(new AjustesTicket(ImpresoraPrueba.NOMBRE, papel, automatico, cajon, false,
+        caja.tickets.guardar(new AjustesTicket(ImpresoraPrueba.NOMBRE, papel, automatico, cajon, false, null, true,
                 "Av. Hidalgo 123, Tampico\n\n  Tel. 833 123 4567  ", "¡Gracias por su compra!"));
         Sesion.iniciar(caja.ana, null);
     }
@@ -128,14 +128,38 @@ class TicketServiceTest {
 
     @Test
     void soloElJefeConfiguraYSeValidaLoEscrito() {
-        AjustesTicket a = new AjustesTicket(null, Papel.HOJA, true, true, true, "a\nb\nc\nd\ne", "");
+        AjustesTicket a = new AjustesTicket(null, Papel.HOJA, true, true, true, null, false, "a\nb\nc\nd\ne", "");
         assertThrows(ValidacionException.class, () -> caja.tickets.guardar(
-                new AjustesTicket(null, Papel.HOJA, true, true, true, "", "")), "Ana no es jefe");
+                new AjustesTicket(null, Papel.HOJA, true, true, true, null, false, "", "")), "Ana no es jefe");
         Sesion.iniciar(caja.jefe, null);
         assertThrows(ValidacionException.class, () -> caja.tickets.guardar(a), "Cinco renglones");
-        AjustesTicket guardado = caja.tickets.guardar(new AjustesTicket(" ", Papel.HOJA, true, true, true, "", ""));
+        AjustesTicket guardado = caja.tickets.guardar(new AjustesTicket(" ", Papel.HOJA, true, true, true, null, false, "", ""));
         assertFalse(guardado.hayImpresora());
+        assertTrue(guardado.conNombre(), "Sin logo, el nombre siempre va");
         assertFalse(guardado.abreCajon(), "Una impresora normal no abre el cajón");
         assertThrows(ValidacionException.class, () -> caja.tickets.imprimirPrueba(guardado), "Falta la impresora");
+    }
+
+    /** 1.2.1: el logo sale en todo lo que se imprime y puede ir en lugar del nombre. */
+    @Test
+    void elLogoVaEnLosTicketsYPuedeSustituirAlNombre() throws Exception {
+        Path imagen = com.pos.LogoPrueba.escribir(carpeta.resolve("logo.png"));
+        assertThrows(ValidacionException.class, () -> caja.tickets.leerLogo(imagen), "Ana no es jefe");
+        Sesion.iniciar(caja.jefe, null);
+        var logo = caja.tickets.leerLogo(imagen);
+        AjustesTicket a = new AjustesTicket(ImpresoraPrueba.NOMBRE, Papel.MM80, true, false, false, logo, false, "Tel. 833", "");
+        caja.tickets.guardar(a);
+        assertEquals(a, caja.tickets.ajustes(), "Se guarda completo en la base");
+        caja.tienda.cambiarNombre("Abarrotes Mary");
+        Sesion.iniciar(caja.ana, null);
+        caja.tickets.alCobrar(vender(MetodoPago.EFECTIVO, 12_200));
+        assertEquals(logo, caja.impresora.ultimo.logo());
+        assertFalse(caja.impresora.tickets.get(0).contains("Abarrotes Mary"), "El logo ya trae el nombre");
+
+        Sesion.iniciar(caja.jefe, null);
+        AjustesTicket sinLogo = caja.tickets.guardar(new AjustesTicket(ImpresoraPrueba.NOMBRE, Papel.MM80, true, false, false, null,
+                false, "", ""));
+        assertEquals(sinLogo, caja.tickets.ajustes());
+        assertTrue(caja.tickets.muestra(sinLogo).get(0).texto().contains("Abarrotes Mary"), "Al quitarlo regresa el nombre");
     }
 }

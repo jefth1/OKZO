@@ -55,10 +55,10 @@ public class ImpresoraSistema implements Impresora {
             Doc doc;
             if (a.papel() == Papel.HOJA) {
                 DocFlavor dibujado = DocFlavor.SERVICE_FORMATTED.PRINTABLE;
-                doc = new SimpleDoc(new HojaTicket(lineas, a.papel().letras()), dibujado, null);
+                doc = new SimpleDoc(new HojaTicket(a.logo(), lineas, a.papel()), dibujado, null);
                 aprovecharElPapel(servicio, dibujado, como);
             } else {
-                doc = new SimpleDoc(EscPos.de(lineas, a.papel(), a.sinAcentos(), abrirCajon),
+                doc = new SimpleDoc(EscPos.de(a.logo(), lineas, a.papel(), a.sinAcentos(), abrirCajon),
                         DocFlavor.BYTE_ARRAY.AUTOSENSE, null);
             }
             servicio.createPrintJob().print(doc, como);

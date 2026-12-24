@@ -9,7 +9,7 @@ import javafx.stage.FileChooser;
 import javafx.stage.Window;
 
 /**
- * Elegir dónde guardar un Excel o cuál abrir. La pantalla siempre pasa por aquí; las pruebas cambian el
+ * Elegir dónde guardar un Excel, o qué archivo o carpeta abrir. La pantalla siempre pasa por aquí; las pruebas cambian el
  * {@link Elector} para no abrir el diálogo del sistema.
  */
 public final class Archivos {
@@ -29,6 +29,11 @@ public final class Archivos {
 
         /** @return el respaldo (.db) elegido para restaurar, o null si se canceló */
         default Path respaldo(Window ventana, String titulo, Path carpetaInicial) {
+            return null;
+        }
+
+        /** @return la imagen elegida, o null si se canceló */
+        default Path imagen(Window ventana, String titulo) {
             return null;
         }
     }
@@ -72,6 +77,11 @@ public final class Archivos {
     /** Qué .xlsx abrir. null si se canceló. */
     public static Path abrirExcel(Node desde, String titulo) {
         return elector.abrir(ventana(desde), titulo);
+    }
+
+    /** Qué imagen usar (PNG o JPG). null si se canceló. */
+    public static Path abrirImagen(Node desde, String titulo) {
+        return elector.imagen(ventana(desde), titulo);
     }
 
     private static Window ventana(Node n) {
@@ -122,6 +132,17 @@ public final class Archivos {
             f.setTitle(titulo);
             f.getExtensionFilters().add(new FileChooser.ExtensionFilter("Respaldo de OKZO (*.db)", "*.db"));
             f.setInitialDirectory(inicial != null && Files.isDirectory(inicial) ? inicial.toFile() : carpetaInicial());
+            return recordar(f.showOpenDialog(ventana));
+        }
+
+        @Override
+        public Path imagen(Window ventana, String titulo) {
+            FileChooser f = new FileChooser();
+            f.setTitle(titulo);
+            // En Linux las mayúsculas cuentan: sin repetirlas, «LOGO.PNG» no aparecería
+            f.getExtensionFilters().add(new FileChooser.ExtensionFilter("Imagen (PNG o JPG)", "*.png", "*.jpg", "*.jpeg",
+                    "*.PNG", "*.JPG", "*.JPEG"));
+            f.setInitialDirectory(carpetaInicial());
             return recordar(f.showOpenDialog(ventana));
         }
 

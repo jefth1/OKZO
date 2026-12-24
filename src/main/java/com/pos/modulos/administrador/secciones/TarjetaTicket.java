@@ -3,23 +3,33 @@ package com.pos.modulos.administrador.secciones;
 import com.pos.app.Contenedor;
 import com.pos.core.impresion.LineaTicket;
 import com.pos.core.impresion.LineaTicket.Estilo;
+import com.pos.core.impresion.Logo;
 import com.pos.core.model.AjustesTicket;
 import com.pos.core.model.AjustesTicket.Papel;
+import com.pos.core.model.LogoTicket;
 import com.pos.core.service.TicketService;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
+import com.pos.modulos.comun.Archivos;
 import com.pos.modulos.comun.Impresion;
 import com.pos.modulos.comun.SegundoPlano;
+import java.nio.file.Path;
 import java.util.List;
+import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextFormatter;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.image.WritableImage;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /** Configuración › Ticket: qué impresora se usa, qué dice el ticket y cómo se verá en papel. */
@@ -32,12 +42,19 @@ class TarjetaTicket extends VBox {
     private final CheckBox automatico = new CheckBox("Imprimir el ticket al cobrar (si no, solo cuando se pide con Ctrl+P)");
     private final CheckBox cajon = new CheckBox("Abrir el cajón de dinero al recibir o entregar efectivo");
     private final CheckBox sinAcentos = new CheckBox("Imprimir sin acentos (si salen letras raras en la prueba)");
+    private final Button elegirLogo = new Button("Elegir imagen…");
+    private final Button quitarLogo = new Button("Quitar logo");
+    private final CheckBox conNombre = new CheckBox("Imprimir también el nombre de la tienda en letras");
     private final TextArea encabezado = new TextArea();
     private final TextArea pie = new TextArea();
     private final VBox vista = new VBox();
     private final Button probar = new Button("Imprimir prueba");
     private final Label mensaje = new Label();
     private boolean llenando;
+    private LogoTicket logo;
+    /** El logo ya dibujado para un papel: no se rehace con cada letra que se escribe. */
+    private StackPane vistaLogo;
+    private Papel papelDeLaVista;
 
     TarjetaTicket() {
         getStyleClass().addAll("tarjeta", "tarjeta-configuracion");
@@ -70,17 +87,27 @@ class TarjetaTicket extends VBox {
         probar.setOnAction(e -> probar());
         Button buscar = new Button("Buscar impresoras");
         buscar.setOnAction(e -> buscarImpresoras());
+        elegirLogo.setOnAction(e -> elegirLogo());
+        quitarLogo.setOnAction(e -> {
+            ponerLogo(null);
+            elegirLogo.requestFocus(); // el botón que tenía el foco se apagó
+            decir("Se quitó el logo. Presiona «Guardar ticket» para que ya no salga.", false);
+        });
+        conNombre.selectedProperty().addListener((o, a, n) -> actualizar());
         vista.getStyleClass().add("vista-ticket");
         vista.setMaxWidth(Region.USE_PREF_SIZE);
         mensaje.setWrapText(true);
         mensaje.setMinHeight(Region.USE_PREF_SIZE);
         Controles.mostrarMensaje(mensaje, null);
-        for (CheckBox c : new CheckBox[] {automatico, cajon, sinAcentos}) {
+        for (CheckBox c : new CheckBox[] {automatico, cajon, sinAcentos, conNombre}) {
             c.setWrapText(true);
             c.setMinHeight(Region.USE_PREF_SIZE);
         }
+        Label ayudaLogo = texto("PNG o JPG. Las térmicas solo imprimen en negro: se ve mejor un dibujo sencillo.");
+        ayudaLogo.getStyleClass().add("texto-suave");
         getChildren().addAll(titulo, texto("La impresora debe estar instalada en esta computadora. El ticket no es una "
                         + "factura."), fila(impresora, papel, buscar), automatico, cajon, sinAcentos,
+                campo("Logo, hasta arriba del ticket", fila(elegirLogo, quitarLogo)), ayudaLogo, conNombre,
                 campo("Datos de la tienda", encabezado), campo("Mensaje final", pie), fila(guardar, probar), mensaje,
                 texto("Así se verá:"), vista);
     }
@@ -138,6 +165,8 @@ class TarjetaTicket extends VBox {
             automatico.setSelected(a.automatico());
             cajon.setSelected(a.abreCajon());
             sinAcentos.setSelected(a.sinAcentos());
+            conNombre.setSelected(a.conNombre());
+            ponerLogo(a.logo());
             encabezado.setText(a.encabezado());
             pie.setText(a.pie());
         } finally {
@@ -175,10 +204,85 @@ class TarjetaTicket extends VBox {
         });
     }
 
+    private void elegirLogo() {
+        Path archivo = Archivos.abrirImagen(this, "Elegir el logo del ticket");
+        if (archivo == null) {
+            return;
+        }
+        elegirLogo.setDisable(true);
+        SegundoPlano.ejecutar(() -> Contenedor.tickets().leerLogo(archivo), (LogoTicket leido) -> {
+            elegirLogo.setDisable(false);
+            ponerLogo(leido);
+            decir("Así queda el logo, abajo en la muestra. Si te gusta, presiona «Guardar ticket».", false);
+            bajarHastaElMensaje();
+        }, e -> {
+            elegirLogo.setDisable(false);
+            if (!(e instanceof ValidacionException)) {
+                e.printStackTrace();
+            }
+            decir(e instanceof ValidacionException ? e.getMessage()
+                    : "No se pudo abrir esa imagen. Usa un archivo PNG o JPG.", true);
+            bajarHastaElMensaje();
+        });
+    }
+
+    /** El logo se elige arriba, y el aviso y la muestra quedan más abajo: sin esto parecería que no pasó nada. */
+    private void bajarHastaElMensaje() {
+        Platform.runLater(() -> {
+            for (Node n = getParent(); n != null; n = n.getParent()) {
+                if (n instanceof ScrollPane s) {
+                    s.applyCss();
+                    s.layout();
+                    Controles.desplazarHasta(s, mensaje);
+                    return;
+                }
+            }
+        });
+    }
+
+    private void ponerLogo(LogoTicket nuevo) {
+        logo = nuevo;
+        vistaLogo = null;
+        elegirLogo.setText(nuevo == null ? "Elegir imagen…" : "Cambiar imagen…");
+        quitarLogo.setDisable(nuevo == null);
+        conNombre.setDisable(nuevo == null); // sin logo, el nombre siempre va
+        if (nuevo == null) {
+            conNombre.setSelected(true);
+        }
+        actualizar();
+    }
+
+    /** El logo como saldrá en ese papel: en puntos negros si es térmica, y del tamaño que ocupa junto a las letras. */
+    private StackPane vistaLogo(Papel p) {
+        if (vistaLogo == null || papelDeLaVista != p) {
+            Logo.Vista v = Logo.vista(logo, p);
+            int ancho = v.imagen().getWidth();
+            int alto = v.imagen().getHeight();
+            WritableImage imagen = new WritableImage(ancho, alto);
+            imagen.getPixelWriter().setPixels(0, 0, ancho, alto, PixelFormat.getIntArgbInstance(),
+                    v.imagen().getRGB(0, 0, ancho, alto, null, 0, ancho), 0, ancho);
+            ImageView dibujo = new ImageView(imagen);
+            dibujo.setPreserveRatio(true);
+            dibujo.setSmooth(true);
+            // Un renglón lleno mide el ancho del papel: el logo guarda la misma proporción con cualquier tamaño de letra
+            Label renglon = new Label("-".repeat(p.letras()));
+            renglon.setMinWidth(Region.USE_PREF_SIZE);
+            renglon.setMinHeight(0);
+            renglon.setPrefHeight(0);
+            renglon.setVisible(false);
+            dibujo.fitWidthProperty().bind(renglon.widthProperty().multiply(v.parteDelAncho()));
+            vistaLogo = new StackPane(renglon, dibujo);
+            vistaLogo.getStyleClass().add("ticket-logo");
+            papelDeLaVista = p;
+        }
+        return vistaLogo;
+    }
+
     private AjustesTicket capturado() {
         String elegida = impresora.getValue();
         return new AjustesTicket(elegida == null || elegida.equals(SIN_IMPRESORA) ? null : elegida, papel.getValue(),
-                automatico.isSelected(), cajon.isSelected(), sinAcentos.isSelected(), encabezado.getText(), pie.getText());
+                automatico.isSelected(), cajon.isSelected(), sinAcentos.isSelected(), logo, conNombre.isSelected(),
+                encabezado.getText(), pie.getText());
     }
 
     /** Lo que no aplica se apaga, y la muestra se vuelve a dibujar. */
@@ -193,8 +297,12 @@ class TarjetaTicket extends VBox {
         sinAcentos.setDisable(!a.hayImpresora() || !termica);
         probar.setDisable(!a.hayImpresora());
         try {
+            List<LineaTicket> lineas = Contenedor.tickets().muestra(a);
             vista.getChildren().clear();
-            for (LineaTicket l : Contenedor.tickets().muestra(a)) {
+            if (logo != null) {
+                vista.getChildren().add(vistaLogo(a.papel()));
+            }
+            for (LineaTicket l : lineas) {
                 Label renglon = new Label(l.texto().isEmpty() ? " " : l.texto());
                 renglon.setMinWidth(Region.USE_PREF_SIZE);
                 if (l.estilo() != Estilo.NORMAL) {

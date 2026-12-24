@@ -102,7 +102,9 @@ final class TextoTicket {
     // ---------- Partes ----------
 
     private void encabezado(AjustesTicket a, String tienda) {
-        partir(tienda, ancho / 2).forEach(l -> lineas.add(new LineaTicket(l, Estilo.TITULO)));
+        if (a.conNombre()) {
+            partir(tienda, ancho / 2).forEach(l -> lineas.add(new LineaTicket(l, Estilo.TITULO)));
+        }
         a.encabezado().lines().forEach(this::centrado);
         raya();
     }

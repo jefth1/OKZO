@@ -7,11 +7,13 @@ package com.pos.core.model;
  * @param automatico imprimir al cobrar; si no, solo cuando el cajero lo pide
  * @param abreCajon  el cajón de dinero está conectado a la impresora y se abre al cobrar en efectivo
  * @param sinAcentos la impresora no imprime bien los acentos: se imprimen las letras sin ellos
+ * @param logo       imagen que va hasta arriba, o null
+ * @param conNombre  imprimir también el nombre de la tienda en letras (sin logo, siempre va)
  * @param encabezado dirección, teléfono, RFC… (hasta 4 renglones)
  * @param pie        mensaje al final del ticket
  */
 public record AjustesTicket(String impresora, Papel papel, boolean automatico, boolean abreCajon, boolean sinAcentos,
-                            String encabezado, String pie) {
+                            LogoTicket logo, boolean conNombre, String encabezado, String pie) {
 
     /** Se guarda por su nombre de enum: no renombrar las constantes. */
     public enum Papel {

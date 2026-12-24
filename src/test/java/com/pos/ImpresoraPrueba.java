@@ -15,6 +15,8 @@ public final class ImpresoraPrueba implements Impresora {
 
     /** Cada ticket impreso, como texto. */
     public final List<String> tickets = new ArrayList<>();
+    /** Con qué ajustes se imprimió lo último (papel, logo…). */
+    public AjustesTicket ultimo;
     public int vecesCajon;
     public boolean apagada;
 
@@ -29,6 +31,7 @@ public final class ImpresoraPrueba implements Impresora {
             throw new ValidacionException("La impresora no recibió el ticket.");
         }
         if (!lineas.isEmpty()) {
+            ultimo = ajustes;
             tickets.add(lineas.stream().map(LineaTicket::texto).collect(Collectors.joining("\n")));
         }
         vecesCajon += abrirCajon ? 1 : 0;

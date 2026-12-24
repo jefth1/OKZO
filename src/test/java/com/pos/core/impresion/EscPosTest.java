@@ -29,13 +29,13 @@ class EscPosTest {
 
     @Test
     void mandaLosComandosYLasLetrasDelEspanol() {
-        byte[] b = EscPos.de(List.of(new LineaTicket("Ñ", Estilo.TITULO), new LineaTicket("$1", Estilo.FUERTE)), Papel.MM80,
+        byte[] b = EscPos.de(null, List.of(new LineaTicket("Ñ", Estilo.TITULO), new LineaTicket("$1", Estilo.FUERTE)), Papel.MM80,
                 false, true);
         assertEquals("1b 40 1b 70 00 19 fa 1c 2e 1b 74 02 " // reinicio, cajón, sin modo chino, página 850
                 + "1b 61 01 1d 21 11 1b 45 01 a5 0a 1b 45 00 1d 21 00 1b 61 00 " // título doble y centrado
                 + "1b 45 01 24 31 0a 1b 45 00 " // negritas
                 + "1b 64 01 1d 56 42 00", HEX.formatHex(b)); // sube y corta
-        assertEquals("1b 40 1b 70 00 19 fa", HEX.formatHex(EscPos.de(List.of(), Papel.MM80, false, true)), "Solo el cajón");
+        assertEquals("1b 40 1b 70 00 19 fa", HEX.formatHex(EscPos.de(null, List.of(), Papel.MM80, false, true)), "Solo el cajón");
         assertArrayEquals(new byte[] {(byte) 0xA0, (byte) 0x82, (byte) 0xA1, (byte) 0xA2, (byte) 0xA3, (byte) 0xAD},
                 EscPos.texto("áéíóú¡", false));
         assertEquals("aeiouN!-\"x?", new String(EscPos.texto("áéíóúÑ!—«×漢", true), java.nio.charset.StandardCharsets.US_ASCII));
@@ -57,7 +57,7 @@ class EscPosTest {
         g.setColor(Color.WHITE);
         g.fillRect(0, 0, imagen.getWidth(), imagen.getHeight());
         g.scale(3, 3);
-        HojaTicket ticket = new HojaTicket(lineas, 48);
+        HojaTicket ticket = new HojaTicket(null, lineas, Papel.HOJA);
         assertEquals(Printable.PAGE_EXISTS, ticket.print(g, hoja, 0));
         File capturas = new File("target/capturas");
         capturas.mkdirs();
