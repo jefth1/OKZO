@@ -6,6 +6,8 @@ import com.pos.core.dao.DevolucionDAOSQLite;
 import com.pos.core.dao.DineroDAOSQLite;
 import com.pos.core.dao.DirectorioDAOSQLite;
 import com.pos.core.dao.TiendaDAOSQLite;
+import com.pos.core.dao.FiadoDAOSQLite;
+import com.pos.core.dao.PaqueteDAOSQLite;
 import com.pos.core.dao.ProductoDAO;
 import com.pos.core.dao.ProductoDAOSQLite;
 import com.pos.core.dao.ProveedorDAOSQLite;
@@ -25,6 +27,9 @@ import com.pos.core.service.ProductoService;
 import com.pos.core.service.CompraService;
 import com.pos.core.service.DevolucionService;
 import com.pos.core.service.DineroService;
+import com.pos.core.service.FiadoService;
+import com.pos.core.service.PaqueteService;
+import com.pos.core.service.TicketService;
 import com.pos.core.service.DirectorioService;
 import com.pos.core.service.ReporteService;
 import com.pos.core.service.TiendaService;
@@ -55,6 +60,13 @@ public final class CajaPrueba {
     public final DevolucionService devoluciones;
     public final DineroService dinero;
     public final CompraService compras;
+    public final PaqueteDAOSQLite paqueteDAO;
+    public final FiadoDAOSQLite fiadoDAO;
+    public final FiadoService fiado;
+    public final PaqueteService paquetes;
+    public final TicketService tickets;
+    /** Lo que se mandó a la impresora de mentira. */
+    public final ImpresoraPrueba impresora = new ImpresoraPrueba();
     // Jefe (Módulo 3)
     public final CategoriaService categorias;
     public final ProductoService productosJefe;
@@ -78,31 +90,39 @@ public final class CajaPrueba {
         DevolucionDAOSQLite devolucionDAO = new DevolucionDAOSQLite(datos.bd);
         DineroDAOSQLite dineroDAO = new DineroDAOSQLite(datos.bd);
         CompraDAOSQLite compraDAO = new CompraDAOSQLite(datos.bd);
+        paqueteDAO = new PaqueteDAOSQLite(datos.bd);
+        fiadoDAO = new FiadoDAOSQLite(datos.bd);
         auth = new AuthService(datos.bd, datos.usuarios, datos.bitacora, reloj);
-        catalogo = new CatalogoService(productos);
+        catalogo = new CatalogoService(productos, paqueteDAO);
         ReglaAlcoholService alcohol = new ReglaAlcoholService(new ReglaAlcoholDAOSQLite(datos.bd), reloj);
-        turnos = new TurnoService(datos.bd, new TurnoDAOSQLite(datos.bd), ventaDAO, devolucionDAO, dineroDAO,
+        turnos = new TurnoService(datos.bd, new TurnoDAOSQLite(datos.bd), ventaDAO, devolucionDAO, dineroDAO, fiadoDAO,
                 datos.permisos, datos.bitacora, reloj);
         dinero = new DineroService(datos.bd, dineroDAO, turnos, datos.permisos, datos.bitacora, reloj);
-        ventas = new VentaService(datos.bd, productos, ventaDAO, turnos, alcohol, datos.permisos, datos.bitacora, reloj);
-        devoluciones = new DevolucionService(datos.bd, ventaDAO, devolucionDAO, productos, turnos, datos.permisos,
+        fiado = new FiadoService(datos.bd, fiadoDAO, dinero, dineroDAO, turnos, datos.permisos, datos.bitacora, reloj);
+        ventas = new VentaService(datos.bd, productos, paqueteDAO, ventaDAO, turnos, fiado, alcohol, datos.permisos, datos.bitacora, reloj);
+        devoluciones = new DevolucionService(datos.bd, ventaDAO, devolucionDAO, productos, turnos, fiado, datos.permisos,
                 datos.bitacora, reloj);
+        tickets = new TicketService(datos.bd, new TiendaDAOSQLite(datos.bd), ventaDAO, fiadoDAO, datos.permisos,
+                datos.bitacora, impresora, reloj);
 
         CategoriaDAOSQLite categoriaDAO = new CategoriaDAOSQLite(datos.bd);
         ProveedorDAOSQLite proveedorDAO = new ProveedorDAOSQLite(datos.bd);
         categorias = new CategoriaService(datos.bd, categoriaDAO, datos.permisos);
-        productosJefe = new ProductoService(datos.bd, productos, categoriaDAO, proveedorDAO, datos.permisos,
+        productosJefe = new ProductoService(datos.bd, productos, paqueteDAO, categoriaDAO, proveedorDAO, datos.permisos,
                 datos.bitacora, reloj);
+        paquetes = new PaqueteService(datos.bd, paqueteDAO, productos, datos.permisos, datos.bitacora);
         inventario = new InventarioService(datos.bd, productos, proveedorDAO, datos.permisos, datos.bitacora, reloj);
         compras = new CompraService(datos.bd, compraDAO, dineroDAO, proveedorDAO, inventario, dinero, datos.permisos,
                 datos.bitacora, reloj);
         proveedoresJefe = new DirectorioService(datos.bd, DirectorioDAOSQLite.proveedores(datos.bd), datos.permisos, "proveedor",
-                com.pos.core.model.Permiso.PROVEEDORES);
-        clientes = new DirectorioService(datos.bd, DirectorioDAOSQLite.clientes(datos.bd), datos.permisos, "cliente", null);
+                com.pos.core.model.Permiso.PROVEEDORES, id -> { });
+        clientes = new DirectorioService(datos.bd, DirectorioDAOSQLite.clientes(datos.bd), datos.permisos, "cliente", null,
+                fiado::exigirSinDeuda);
         tienda = new TiendaService(datos.bd, new TiendaDAOSQLite(datos.bd), new ReglaAlcoholDAOSQLite(datos.bd),
                 datos.permisos, datos.bitacora, reloj);
-        reportes = new ReporteService(datos.bd, new ReporteDAOSQLite(datos.bd), compraDAO, dineroDAO, datos.permisos, reloj);
-        excel = new com.pos.core.service.ExcelService(datos.bd, productos, categoriaDAO, proveedorDAO, reportes,
+        reportes = new ReporteService(datos.bd, new ReporteDAOSQLite(datos.bd), compraDAO, dineroDAO, fiadoDAO,
+                datos.permisos, reloj);
+        excel = new com.pos.core.service.ExcelService(datos.bd, productos, categoriaDAO, proveedorDAO, paqueteDAO, reportes,
                 datos.permisos, datos.bitacora);
         importacion = new com.pos.core.service.ImportacionService(datos.bd, productos, categoriaDAO, productosJefe,
                 inventario, categorias, datos.permisos, datos.bitacora);
@@ -148,7 +168,7 @@ public final class CajaPrueba {
 
     /** Otra ejecución de la app (o otra ventana) sobre la misma base: un VentaService nuevo. */
     public VentaService otraEjecucion() {
-        return new VentaService(datos.bd, productos, new VentaDAOSQLite(datos.bd), turnos,
+        return new VentaService(datos.bd, productos, paqueteDAO, new VentaDAOSQLite(datos.bd), turnos, fiado,
                 new ReglaAlcoholService(new ReglaAlcoholDAOSQLite(datos.bd), reloj), datos.permisos, datos.bitacora, reloj);
     }
 

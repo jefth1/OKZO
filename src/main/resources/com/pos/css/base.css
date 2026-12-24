@@ -494,7 +494,7 @@
 }
 
 .teclas-caja {
-    -fx-hgap: 1.2em;
+    -fx-hgap: 0.95em;
     -fx-vgap: 0.3em;
     -fx-padding: 0.5em 0.9em;
     -fx-background-color: -okzo-superficie;
@@ -798,4 +798,50 @@
 /* Vista previa de la importación: alto en em (sigue a la letra del jefe) */
 .tabla-importacion {
     -fx-pref-height: 16em;
+}
+
+/* Configuración › Ticket: cómo se verá en papel (siempre papel blanco, también en tema oscuro) */
+.vista-ticket {
+    -fx-background-color: white;
+    -fx-border-color: #c9c9c9;
+    -fx-padding: 1.2em;
+}
+
+.vista-ticket .label {
+    -fx-font-family: "Monospaced";
+    -fx-font-size: 0.85em;
+    -fx-text-fill: #1a1a1a;
+}
+
+.vista-ticket .ticket-fuerte {
+    -fx-font-weight: bold;
+}
+
+.vista-ticket .ticket-titulo {
+    -fx-font-size: 1.7em;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+}
+
+/* Cuadros de varios renglones (textos del ticket): el mismo aspecto que los campos de una línea */
+.text-area {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 0.6em;
+    -fx-border-color: -okzo-linea;
+    -fx-border-radius: 0.6em;
+    -fx-text-fill: -okzo-texto;
+    -fx-prompt-text-fill: -okzo-texto-suave;
+    -fx-padding: 0.25em;
+}
+
+.text-area .content {
+    -fx-background-color: transparent;
+    -fx-padding: 0.35em 0.55em;
+}
+
+.text-area:focused {
+    -fx-border-color: -okzo-texto, -okzo-contorno;
+    -fx-border-width: 2, 2;
+    -fx-border-insets: -4, 0;
+    -fx-border-radius: 0.85em, 0.6em;
 }

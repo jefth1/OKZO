@@ -12,6 +12,9 @@ public enum Unidad {
     PIEZA("pza", "Pieza"),
     KG("kg", "Kg");
 
+    /** "3x24": tres cajas de veinticuatro. */
+    private static final java.util.regex.Pattern CAJAS = java.util.regex.Pattern.compile("(\\d{1,3})\\s*[xX×*]\\s*(\\d{1,3})");
+
     /** Milésimas en una unidad completa. */
     public static final long MIL = 1000;
 
@@ -43,13 +46,17 @@ public enum Unidad {
     }
 
     /**
-     * Convierte lo que escribe el cajero a milésimas: pieza = entero ("3" → 3000);
-     * kg = hasta 3 decimales ("0.35" → 350, "1" → 1000).
+     * Convierte lo que escribe el cajero a milésimas: pieza = entero ("3" → 3000) o cajas por piezas ("3x24" → 72
+     * piezas); kg = hasta 3 decimales ("0.35" → 350, "1" → 1000).
      *
      * @throws IllegalArgumentException si el texto no es una cantidad válida para la unidad
      */
     public long leer(String texto) {
         String limpio = texto == null ? "" : texto.trim();
+        java.util.regex.Matcher cajas = CAJAS.matcher(limpio);
+        if (this == PIEZA && cajas.matches()) {
+            return Long.parseLong(cajas.group(1)) * Long.parseLong(cajas.group(2)) * MIL;
+        }
         String patron = this == PIEZA ? "\\d{1,6}" : "\\d{1,6}(\\.\\d{1,3})?|\\.\\d{1,3}";
         if (!limpio.matches(patron)) {
             throw new IllegalArgumentException("Cantidad inválida: " + texto);

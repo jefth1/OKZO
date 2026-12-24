@@ -23,8 +23,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Devoluciones (F9): siempre con autorización del jefe; el producto regresa al inventario y el
- * dinero se reembolsa en efectivo del turno abierto (se descuenta en el corte).
+ * Devoluciones (F9): siempre con autorización del jefe; el producto regresa al inventario. Si la venta fue fiada, primero
+ * baja lo que debe el cliente; lo demás se reembolsa en efectivo del turno abierto (se descuenta en el corte).
  */
 public class DevolucionService {
 
@@ -33,17 +33,19 @@ public class DevolucionService {
     private final DevolucionDAO devoluciones;
     private final ProductoDAO productos;
     private final TurnoService turnos;
+    private final FiadoService fiado;
     private final Permisos permisos;
     private final BitacoraDAO bitacora;
     private final Clock reloj;
 
     public DevolucionService(ConexionBD bd, VentaDAO ventas, DevolucionDAO devoluciones, ProductoDAO productos,
-                             TurnoService turnos, Permisos permisos, BitacoraDAO bitacora, Clock reloj) {
+                             TurnoService turnos, FiadoService fiado, Permisos permisos, BitacoraDAO bitacora, Clock reloj) {
         this.bd = bd;
         this.ventas = ventas;
         this.devoluciones = devoluciones;
         this.productos = productos;
         this.turnos = turnos;
+        this.fiado = fiado;
         this.permisos = permisos;
         this.bitacora = bitacora;
         this.reloj = reloj;
@@ -57,19 +59,44 @@ public class DevolucionService {
     }
 
     /**
+     * Lo que se devuelve al cliente.
+     *
+     * @param aFiadoCentavos cuánto baja de lo que debe (el resto se entrega en efectivo)
+     * @param cliente        a quién se le había fiado, o null
+     */
+    public record Reembolso(long totalCentavos, long aFiadoCentavos, String cliente) {
+
+        public long efectivoCentavos() {
+            return totalCentavos - aFiadoCentavos;
+        }
+    }
+
+    /**
      * Importe que se reembolsaría, <b>sin guardar nada</b>: mismas validaciones y el mismo redondeo
      * acumulado que {@link #devolver}. La pantalla lo muestra al jefe antes de pedir su contraseña.
      *
      * @throws ValidacionException si alguna cantidad no es válida
      */
-    public long calcularReembolso(long folio, Map<Long, Long> cantidades) {
+    public Reembolso calcularReembolso(long folio, Map<Long, Long> cantidades) {
         validarEntrada(cantidades);
-        VentaDetalle venta = buscar(folio);
-        long total = 0;
-        for (Map.Entry<Long, Long> e : cantidades.entrySet()) {
-            total += importeADevolver(lineaDe(venta, e.getKey()), e.getValue());
-        }
-        return total;
+        return bd.enLectura(c -> {
+            VentaDetalle venta = buscar(folio);
+            long total = 0;
+            for (Map.Entry<Long, Long> e : cantidades.entrySet()) {
+                total += importeADevolver(lineaDe(venta, e.getKey()), e.getValue());
+            }
+            return repartir(venta.id(), total);
+        });
+    }
+
+    /**
+     * De una venta fiada, primero baja la deuda: hasta lo que se fió en esa venta (menos lo que ya bajó por otras
+     * devoluciones) y nunca más de lo que el cliente debe hoy. Si ya la pagó, se le entrega en efectivo.
+     */
+    private Reembolso repartir(long ventaId, long total) {
+        return fiado.deVenta(ventaId).map(f -> new Reembolso(total, Math.max(0, Math.min(total,
+                        Math.min(f.fiadoCentavos() - f.devueltoCentavos(), fiado.debe(f.clienteId())))), f.cliente()))
+                .orElseGet(() -> new Reembolso(total, 0, null));
     }
 
     private static void validarEntrada(Map<Long, Long> cantidades) {
@@ -95,21 +122,21 @@ public class DevolucionService {
      * Devuelve las cantidades indicadas de una venta, siempre que el reembolso sea el que el jefe revisó.
      *
      * @param cantidades       línea de venta → cantidad a devolver (en milésimas, como en la venta)
-     * @param importeRevisado  lo que se le mostró al jefe ({@link #calcularReembolso}); si otra devolución
+     * @param revisado         lo que se le mostró al jefe ({@link #calcularReembolso}); si otra devolución
      *                         lo cambió mientras tanto, no se guarda nada y la autorización no se gasta
-     * @return total reembolsado en efectivo, en centavos
+     * @return lo reembolsado: cuánto bajó de su cuenta y cuánto se entrega en efectivo
      * @throws ReembolsoDesactualizadoException si el importe ya no coincide
      */
-    public long devolver(long folio, Map<Long, Long> cantidades, long importeRevisado, Autorizacion autorizacion) {
-        return aplicar(folio, cantidades, importeRevisado, autorizacion);
+    public Reembolso devolver(long folio, Map<Long, Long> cantidades, Reembolso revisado, Autorizacion autorizacion) {
+        return aplicar(folio, cantidades, revisado, autorizacion);
     }
 
     /** Sin comparar importe: solo para las pruebas de reglas del servicio (mismo paquete). */
     long devolver(long folio, Map<Long, Long> cantidades, Autorizacion autorizacion) {
-        return aplicar(folio, cantidades, null, autorizacion);
+        return aplicar(folio, cantidades, null, autorizacion).totalCentavos();
     }
 
-    private long aplicar(long folio, Map<Long, Long> cantidades, Long importeRevisado, Autorizacion autorizacion) {
+    private Reembolso aplicar(long folio, Map<Long, Long> cantidades, Reembolso revisado, Autorizacion autorizacion) {
         validarEntrada(cantidades);
         return bd.enTransaccion(c -> {
             Usuario usuario = permisos.exigirUsuario();
@@ -126,23 +153,30 @@ public class DevolucionService {
                 total += importe;
             }
 
-            if (importeRevisado != null && importeRevisado != total) {
+            Reembolso reembolso = repartir(venta.id(), total);
+            if (revisado != null && !revisado.equals(reembolso)) { // también si cambió cuánto debe el cliente
                 throw new ReembolsoDesactualizadoException(total);
             }
             // Todo validado: se confirma al jefe y se gasta la autorización justo antes de escribir
             permisos.exigirJefeActivo(autorizacion);
             Usuario jefe = autorizacion.consumir(Operacion.DEVOLUCION, reloj.instant());
             String fecha = Fechas.marca(reloj);
-            devoluciones.guardar(venta.id(), turno.id(), usuario.id(), jefe.id(), fecha, total, lineas);
+            devoluciones.guardar(venta.id(), turno.id(), usuario.id(), jefe.id(), fecha, total,
+                    reembolso.aFiadoCentavos(), lineas);
             for (LineaDevuelta d : lineas) {
                 LineaVendida linea = venta.lineas().stream().filter(l -> l.lineaId() == d.ventaLineaId())
                         .findFirst().orElseThrow();
-                productos.moverExistencia(linea.productoId(), d.cantidad(), TipoMovimiento.DEVOLUCION,
+                productos.moverExistencia(linea.productoId(), d.cantidad() * linea.piezas(), TipoMovimiento.DEVOLUCION,
                         "Devolución folio " + folio, usuario.id(), fecha);
             }
-            bitacora.registrar(usuario.id(), jefe.id(), Evento.DEVOLUCION,
-                    "Folio " + folio + ": " + Dinero.formato(total) + " en efectivo" + autorizacion.notaBitacora());
-            return total;
+            if (reembolso.aFiadoCentavos() > 0) {
+                fiado.descontar(venta.id(), reembolso.aFiadoCentavos(), folio, usuario, turno.id(), fecha);
+            }
+            bitacora.registrar(usuario.id(), jefe.id(), Evento.DEVOLUCION, "Folio " + folio + ": "
+                    + Dinero.formato(reembolso.efectivoCentavos()) + " en efectivo" + (reembolso.aFiadoCentavos() == 0 ? ""
+                    : " y " + Dinero.formato(reembolso.aFiadoCentavos()) + " menos en la cuenta de " + reembolso.cliente())
+                    + autorizacion.notaBitacora());
+            return reembolso;
         });
     }
 
@@ -150,7 +184,7 @@ public class DevolucionService {
     public static class ReembolsoDesactualizadoException extends ValidacionException {
 
         public ReembolsoDesactualizadoException(long actualCentavos) {
-            super("Otra devolución cambió esta venta: el reembolso ahora sería " + Dinero.formato(actualCentavos)
+            super("Otra devolución o un abono cambió esta venta: el reembolso ahora sería " + Dinero.formato(actualCentavos)
                     + ". Revisa lo disponible y vuelve a pedir la autorización.");
         }
     }

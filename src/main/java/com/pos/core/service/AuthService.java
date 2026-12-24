@@ -209,7 +209,9 @@ public class AuthService {
         public enum Operacion {
             CANCELAR_VENTA, CANCELAR_PAUSADA, DEVOLUCION,
             /** Anular una entrada o salida de dinero, o una compra, que se capturó mal. */
-            ANULAR_DINERO;
+            ANULAR_DINERO,
+            /** Fiar aunque el cliente pase de su límite. */
+            FIAR_DE_MAS;
 
             /** El jefe en sesión puede confirmarla sin contraseña (lo que solo deshace algo: no sale efectivo). */
             public boolean confirmablePorElJefe() {

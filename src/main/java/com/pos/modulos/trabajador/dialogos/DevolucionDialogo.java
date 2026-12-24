@@ -5,9 +5,11 @@ import com.pos.core.service.ValidacionException;
 import com.pos.core.model.Caja.LineaVendida;
 import com.pos.core.model.Caja.VentaDetalle;
 import com.pos.core.service.AuthService.Autorizacion.Operacion;
+import com.pos.core.service.DevolucionService.Reembolso;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.ConfirmacionDialogo;
+import com.pos.modulos.comun.Impresion;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,7 +25,7 @@ import javafx.scene.layout.Priority;
 
 /**
  * Devolución (F9): se busca la venta por folio, se indica qué se devuelve de cada producto y el
- * jefe autoriza. Devuelve el importe reembolsado en efectivo.
+ * jefe autoriza. Entrega el aviso con lo que se le da al cliente (o lo que baja de lo que debe).
  */
 public class DevolucionDialogo extends Dialogo<String> {
 
@@ -148,7 +150,7 @@ public class DevolucionDialogo extends Dialogo<String> {
         }
         aRevisar = null; // todo validado: si el jefe cancela, el foco vuelve a la primera cantidad
         long folioVenta = venta.folio();
-        long importe;
+        Reembolso importe;
         try {
             limpiarError();
             // El jefe ve qué autoriza: productos, cantidades e importe (mismo cálculo que el servicio)
@@ -165,13 +167,16 @@ public class DevolucionDialogo extends Dialogo<String> {
                     resumen.append("\n•  ").append(l.nombre()).append(": ").append(l.unidad().formato(cantidad));
                 }
             }
-            resumen.append("\nSe entregan ").append(Dinero.formato(importe)).append(" en efectivo.");
+            resumen.append("\n").append(queSeEntrega(importe));
             new AutorizacionDialogo(Operacion.DEVOLUCION, resumen.toString())
                     .mostrar(capas(), autorizacion -> {
                         try {
                             limpiarError();
-                            aceptar(avisoReembolso(folioVenta,
-                                    Contenedor.devoluciones().devolver(folioVenta, elegidas, importe, autorizacion)));
+                            Reembolso hecho = Contenedor.devoluciones().devolver(folioVenta, elegidas, importe, autorizacion);
+                            if (hecho.efectivoCentavos() > 0) {
+                                Impresion.abrirCajon();
+                            }
+                            aceptar(avisoReembolso(folioVenta, hecho));
                         } catch (ValidacionException ex) {
                             // Importe o disponible cambiaron mientras el jefe revisaba: cifras al día y a corregir
                             recargar(ex.getMessage());
@@ -301,8 +306,21 @@ public class DevolucionDialogo extends Dialogo<String> {
                 .<Node>map(c -> c).orElse(folio);
     }
 
+    /** Lo que se autoriza: el efectivo que sale y, si fue fiado, lo que baja de su cuenta. */
+    private static String queSeEntrega(Reembolso r) {
+        String efectivo = "Se entregan " + Dinero.formato(r.efectivoCentavos()) + " en efectivo.";
+        if (r.aFiadoCentavos() == 0) {
+            return efectivo;
+        }
+        return "Se le fió a " + r.cliente() + ": debe " + Dinero.formato(r.aFiadoCentavos()) + " menos. "
+                + (r.efectivoCentavos() == 0 ? "No se entrega efectivo." : efectivo);
+    }
+
     /** Texto para avisar al cajero cuánto entregar, identificando la devolución. */
-    public static String avisoReembolso(long folio, long centavos) {
-        return "Devolución del folio " + folio + ": entrega " + Dinero.formato(centavos) + " en efectivo al cliente.";
+    public static String avisoReembolso(long folio, Reembolso r) {
+        String efectivo = "entrega " + Dinero.formato(r.efectivoCentavos()) + " en efectivo al cliente.";
+        return "Devolución del folio " + folio + ": " + (r.aFiadoCentavos() == 0 ? efectivo
+                : r.cliente() + " debe " + Dinero.formato(r.aFiadoCentavos()) + " menos"
+                        + (r.efectivoCentavos() == 0 ? ". No entregues efectivo." : "; " + efectivo));
     }
 }

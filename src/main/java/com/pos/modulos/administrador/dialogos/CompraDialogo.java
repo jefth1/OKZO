@@ -167,7 +167,8 @@ public class CompraDialogo extends Dialogo<Compra> {
     }
 
     private void agregarOtro() {
-        new BusquedaDialogo().mostrar(capas(), p -> intentar(() -> {
+        new BusquedaDialogo(false).mostrar(capas(), a -> intentar(() -> {
+            Producto p = a.producto();
             Renglon r = renglones.stream().filter(x -> x.producto.id() == p.id()).findFirst().orElseGet(() -> {
                 // La búsqueda no trae el costo: se lee aparte (viene en 0 si quien captura no puede verlo)
                 Producto completo = Contenedor.productos().buscar(p.id());

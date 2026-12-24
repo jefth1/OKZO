@@ -88,7 +88,7 @@ Cada quien la cambia después con el botón **«Apariencia»** de la barra super
 - Las preferencias del puesto (tema, letra, pantalla) se guardan en un archivo local y los datos del negocio en la BD.
 - La base de datos es **SQLite** y se accede detrás de interfaces DAO, para poder cambiar a MySQL o PostgreSQL sin tocar la lógica.
 - Exportación a Excel con Apache POI.
-- La impresión de tickets no está incluida (ni en la 1.0.1): la venta se cobra y se registra igual, sin imprimir.
+- El ticket se imprime desde la 1.2.0 (`core/impresion`): la venta se guarda primero y la impresora nunca la detiene.
 
 ### Módulos
 - **Login:** tarjetas de usuarios; se elige uno y se escribe su PIN (cajeros, con teclado numérico en pantalla o el

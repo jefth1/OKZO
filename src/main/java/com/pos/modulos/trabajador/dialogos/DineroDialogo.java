@@ -15,6 +15,7 @@ import com.pos.modulos.administrador.dialogos.Campos;
 import com.pos.modulos.administrador.dialogos.Campos.CampoInvalido;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.Elegible;
+import com.pos.modulos.comun.Impresion;
 import java.time.LocalDate;
 import java.util.List;
 import javafx.scene.Node;
@@ -207,6 +208,7 @@ public class DineroDialogo extends Dialogo<String> {
             case RETIRO -> "Por ejemplo: para depositar al banco";
             case CAMBIO -> "Por ejemplo: monedas para cambio";
             case OTRO_INGRESO -> "Por ejemplo: venta de cartón";
+            case ABONO -> ""; // no se ofrece aquí: se recibe desde la cuenta del cliente
         });
         mostrarSaldo();
     }
@@ -304,6 +306,9 @@ public class DineroDialogo extends Dialogo<String> {
             e.printStackTrace(); // detalle técnico a la consola
             error("No se pudo registrar por un problema técnico; no se cambió nada. Vuelve a intentarlo.");
             return;
+        }
+        if (deLaCaja()) {
+            Impresion.abrirCajon();
         }
         aceptar(aviso); // fuera del try: ya quedó registrado
     }

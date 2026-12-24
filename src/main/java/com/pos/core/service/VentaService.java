@@ -1,10 +1,12 @@
 package com.pos.core.service;
 
 import com.pos.core.dao.BitacoraDAO;
+import com.pos.core.dao.PaqueteDAO;
 import com.pos.core.dao.ProductoDAO;
 import com.pos.core.dao.ProductoDAO.TipoMovimiento;
 import com.pos.core.dao.VentaDAO;
 import com.pos.core.db.ConexionBD;
+import com.pos.core.model.Articulo;
 import com.pos.core.model.Caja.EstadoCobro;
 import com.pos.core.model.Caja.MetodoPago;
 import com.pos.core.model.Caja.Pago;
@@ -14,6 +16,7 @@ import com.pos.core.model.Caja.Turno;
 import com.pos.core.model.Caja.VentaCobrada;
 import com.pos.core.model.Caja.VentaPausada;
 import com.pos.core.model.Evento;
+import com.pos.core.model.Paquete;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Unidad;
 import com.pos.core.model.Usuario;
@@ -25,6 +28,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -47,14 +51,18 @@ public class VentaService {
     private final VentaDAO ventas;
     private final TurnoService turnos;
     private final ReglaAlcoholService alcohol;
+    private final PaqueteDAO paquetes;
+    private final FiadoService fiado;
     private final Permisos permisos;
     private final BitacoraDAO bitacora;
     private final Clock reloj;
 
-    public VentaService(ConexionBD bd, ProductoDAO productos, VentaDAO ventas, TurnoService turnos,
-                        ReglaAlcoholService alcohol, Permisos permisos, BitacoraDAO bitacora, Clock reloj) {
+    public VentaService(ConexionBD bd, ProductoDAO productos, PaqueteDAO paquetes, VentaDAO ventas, TurnoService turnos,
+                        FiadoService fiado, ReglaAlcoholService alcohol, Permisos permisos, BitacoraDAO bitacora, Clock reloj) {
         this.bd = bd;
         this.productos = productos;
+        this.paquetes = paquetes;
+        this.fiado = fiado;
         this.ventas = ventas;
         this.turnos = turnos;
         this.alcohol = alcohol;
@@ -64,17 +72,18 @@ public class VentaService {
     }
 
     /**
-     * Agrega un producto al ticket. Por pieza: {@code cantidad} = piezas × 1000. A granel: gramos.
-     * El producto se relee del catálogo: si lo desactivaron, lo reclasificaron como alcohol o le
+     * Agrega un producto, o un paquete de él, al ticket. Por pieza: {@code cantidad} = piezas (o paquetes) × 1000. A
+     * granel: gramos. El producto se relee del catálogo: si lo desactivaron, lo reclasificaron como alcohol o le
      * cambiaron el precio desde la búsqueda, manda lo vigente.
      *
      * @return índice del renglón agregado o actualizado (para resaltarlo en pantalla)
      */
-    public int agregar(Ticket ticket, Producto producto, long cantidad) {
+    public int agregar(Ticket ticket, Articulo articulo, long cantidad) {
         permisos.exigirUsuario();
+        Producto producto = articulo.producto();
         // Toma y turno en UNA transacción, la toma primero: una copia que otra ventana ya recuperó
         // (aunque además cobró y cerró la caja) se descarta con su aviso, sin intervalos
-        record Listo(Turno turno, Producto vigente) {
+        record Listo(Turno turno, Articulo vigente) {
         }
         Listo listo = conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
             exigirTomaVigente(ticket);
@@ -83,10 +92,17 @@ public class VentaService {
             // La cantidad se capturó con la unidad que tenía el producto al escanearlo o buscarlo
             exigirMismaUnidad(vigente, producto.unidad(), producto.nombre(), "vuelve a escanearlo");
             alcohol.validar(vigente.esAlcohol(), vigente.nombre());
-            return new Listo(turno, vigente);
+            Paquete paquete = articulo.paquete() == null ? null : paqueteALaVenta(articulo.paqueteId(), vigente.id(),
+                    articulo.piezas(), articulo.nombre(), "vuelve a escanearlo");
+            return new Listo(turno, new Articulo(vigente, paquete));
         }));
         vincularAlTurno(ticket, listo.turno());
         return ticket.agregar(listo.vigente(), cantidad);
+    }
+
+    /** El producto tal cual (la pieza o el kilo). */
+    public int agregar(Ticket ticket, Producto producto, long cantidad) {
+        return agregar(ticket, Articulo.de(producto), cantidad);
     }
 
     /** Cambia la cantidad de un renglón (F3). Reducirla queda en la bitácora antes de aplicarse. */
@@ -106,6 +122,7 @@ public class VentaService {
             if (cantidad > antes.cantidad()) {
                 Producto vigente = productoALaVenta(antes.productoId(), antes.nombre());
                 exigirMismaUnidad(vigente, antes.unidad(), antes.nombre(), "quítalo del ticket y vuelve a agregarlo");
+                exigirPaqueteVigente(antes);
                 alcohol.validar(vigente.esAlcohol() || antes.esAlcohol(), antes.nombre());
             }
             if (reduce) {
@@ -265,11 +282,15 @@ public class VentaService {
         for (int i = 0; i < renglones.size(); i++) {
             Renglon r = renglones.get(i);
             Producto vigente = productos.buscarPorId(r.productoId()).orElse(null);
-            if (vigente == null || !vigente.aLaVenta() || vigente.unidad() != r.unidad()) {
+            Paquete paquete = r.dePaquete() ? paqueteDe(r).orElse(null) : null;
+            if (vigente == null || !vigente.aLaVenta() || vigente.unidad() != r.unidad()
+                    || (r.dePaquete() && paquete == null)) {
                 noDisponibles.add(i);
-            } else if (vigente.precioCentavos() != r.precioUnitarioCentavos()) {
-                cambios.add(new CambioPrecio(r.nombre(), r.precioUnitarioCentavos(), vigente.precioCentavos(),
-                        r.unidad() == Unidad.KG));
+                continue;
+            }
+            long precio = paquete == null ? vigente.precioCentavos() : paquete.precioCentavos();
+            if (precio != r.precioUnitarioCentavos()) {
+                cambios.add(new CambioPrecio(r.nombre(), r.precioUnitarioCentavos(), precio, r.unidad() == Unidad.KG));
             }
         }
         return new Reanudacion(List.copyOf(cambios), List.copyOf(noDisponibles));
@@ -349,13 +370,18 @@ public class VentaService {
      * <ul>
      *   <li>Tarjeta y transferencia no pueden pasar del saldo restante en ese momento (no dan cambio).</li>
      *   <li>El efectivo puede pasar: la diferencia es el cambio.</li>
+     *   <li>Lo fiado queda en la cuenta de un cliente autorizado por el jefe; si pasa de su límite, el jefe autoriza.</li>
      *   <li>Un ticket de $0.00 se cierra sin pagos.</li>
      *   <li>Se revisa otra vez el catálogo (producto activo, clasificación de alcohol) y la regla de alcohol.</li>
      * </ul>
      * Venta, renglones, pagos, folio, existencias y la venta reanudada de origen se resuelven en una
      * sola transacción.
+     *
+     * @param clienteId    a quién se le fía, o null si no hay un pago fiado
+     * @param sobreLimite  autorización del jefe para pasar del límite del cliente, o null
+     * @throws FiadoService.LimiteFiadoException si pasa del límite y no hay autorización (no se guardó nada)
      */
-    public VentaCobrada cobrar(Ticket ticket, List<Pago> pagos) {
+    public VentaCobrada cobrar(Ticket ticket, List<Pago> pagos, Long clienteId, Autorizacion sobreLimite) {
         if (ticket.vacio()) {
             throw new ValidacionException("No hay productos para cobrar.");
         }
@@ -364,6 +390,10 @@ public class VentaService {
         // Una sola lista de pagos, ya revisada, para validar y para guardar
         List<Pago> lista = normalizarPagos(pagos);
         long cambio = calcularCambio(total, lista);
+        long fiando = lista.stream().filter(p -> p.metodo() == MetodoPago.FIADO).mapToLong(Pago::montoCentavos).sum();
+        if (fiando > 0 && clienteId == null) {
+            throw new ValidacionException("Elige a qué cliente se le fía.");
+        }
         List<Renglon> renglones = List.copyOf(ticket.renglones());
 
         VentaCobrada cobrada = conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
@@ -380,20 +410,30 @@ public class VentaService {
                 }
                 // Si el jefe le cambió la unidad, la cantidad del renglón se descontaría en otra unidad
                 exigirMismaUnidad(vigente, r.unidad(), r.nombre(), "quítalo del ticket y vuelve a agregarlo");
+                exigirPaqueteVigente(r);
                 alcohol.validar(vigente.esAlcohol() || r.esAlcohol(), r.nombre(), ahora);
             }
+            FiadoService.Fiar fiar = fiando == 0 ? null : fiado.exigirQueSePueda(usuario, clienteId, fiando, sobreLimite);
             String fecha = Fechas.marca(ahora);
             long folio = ventas.siguienteFolio();
             long id = ventas.guardarCobrada(folio, turno.id(), usuario.id(), fecha, total, cambio, renglones, lista);
             resolverReanudada(ticket);
             for (Renglon r : renglones) {
-                productos.moverExistencia(r.productoId(), -r.cantidad(), TipoMovimiento.VENTA, "Folio " + folio,
+                productos.moverExistencia(r.productoId(), -r.delInventario(), TipoMovimiento.VENTA, "Folio " + folio,
                         usuario.id(), fecha);
+            }
+            if (fiar != null) {
+                fiado.cargar(fiar, id, folio, turno.id(), fecha);
             }
             return new VentaCobrada(id, folio, total, cambio, fecha);
         }));
         ticket.limpiar();
         return cobrada;
+    }
+
+    /** Cobra sin fiar. */
+    public VentaCobrada cobrar(Ticket ticket, List<Pago> pagos) {
+        return cobrar(ticket, pagos, null, null);
     }
 
     /** Ventas cobradas del turno abierto (la más reciente primero). */
@@ -416,11 +456,17 @@ public class VentaService {
         }
         long restante = total;
         long pagado = 0;
+        boolean hayFiado = false;
         for (Pago p : lista) {
             validarPago(p);
+            if (p.metodo() == MetodoPago.FIADO && hayFiado) {
+                throw new ValidacionException("Ya hay una parte fiada en esta venta: quítala para cambiarla.");
+            }
+            hayFiado |= p.metodo() == MetodoPago.FIADO;
             if (p.metodo() != MetodoPago.EFECTIVO && p.montoCentavos() > restante) {
                 throw new ValidacionException(p.metodo().etiqueta() + " de " + Dinero.formato(p.montoCentavos())
-                        + " pasa de lo que falta (" + Dinero.formato(restante) + "): tarjeta y transferencia no dan cambio.");
+                        + " pasa de lo que falta (" + Dinero.formato(restante) + "): "
+                        + (p.metodo() == MetodoPago.FIADO ? "solo se fía lo que se llevó." : "tarjeta y transferencia no dan cambio."));
             }
             restante = Math.max(0, restante - p.montoCentavos());
             pagado += p.montoCentavos();
@@ -473,6 +519,7 @@ public class VentaService {
                     throw new ValidacionException("El pago en efectivo no lleva referencia.");
                 }
             }
+            case FIADO -> { } // la referencia es el nombre del cliente
         }
     }
 
@@ -495,6 +542,27 @@ public class VentaService {
             throw new ValidacionException(nombre + " ahora se vende por "
                     + (vigente.unidad() == Unidad.PIEZA ? "pieza" : "kilo") + ": " + queHacer + ".");
         }
+    }
+
+    /** El paquete del renglón, si sigue en el catálogo con las mismas piezas. */
+    private Optional<Paquete> paqueteDe(Renglon r) {
+        return r.paqueteId() == null ? Optional.empty() : paquetes.buscar(r.paqueteId())
+                .filter(p -> p.productoId() == r.productoId() && p.piezas() == r.piezas());
+    }
+
+    private void exigirPaqueteVigente(Renglon r) {
+        if (r.dePaquete()) {
+            paqueteDe(r).orElseThrow(() -> paqueteCambio(r.nombre(), "quítalo del ticket y vuelve a agregarlo"));
+        }
+    }
+
+    private Paquete paqueteALaVenta(long id, long productoId, int piezas, String nombre, String queHacer) {
+        return paquetes.buscar(id).filter(p -> p.productoId() == productoId && p.piezas() == piezas)
+                .orElseThrow(() -> paqueteCambio(nombre, queHacer));
+    }
+
+    private static ValidacionException paqueteCambio(String nombre, String queHacer) {
+        return new ValidacionException("El paquete «" + nombre + "» cambió o ya no se vende: " + queHacer + ".");
     }
 
     /** Producto vigente y activo del catálogo. */

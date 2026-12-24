@@ -2,6 +2,7 @@ package com.pos.core.service;
 
 import com.pos.core.dao.BitacoraDAO;
 import com.pos.core.dao.CategoriaDAO;
+import com.pos.core.dao.PaqueteDAO;
 import com.pos.core.dao.ProductoDAO;
 import com.pos.core.dao.ProductoDAO.TipoMovimiento;
 import com.pos.core.dao.ProveedorDAO;
@@ -51,16 +52,18 @@ public class ProductoService {
 
     private final ConexionBD bd;
     private final ProductoDAO productos;
+    private final PaqueteDAO paquetes;
     private final CategoriaDAO categorias;
     private final ProveedorDAO proveedores;
     private final Permisos permisos;
     private final BitacoraDAO bitacora;
     private final Clock reloj;
 
-    public ProductoService(ConexionBD bd, ProductoDAO productos, CategoriaDAO categorias, ProveedorDAO proveedores,
-                           Permisos permisos, BitacoraDAO bitacora, Clock reloj) {
+    public ProductoService(ConexionBD bd, ProductoDAO productos, PaqueteDAO paquetes, CategoriaDAO categorias,
+                           ProveedorDAO proveedores, Permisos permisos, BitacoraDAO bitacora, Clock reloj) {
         this.bd = bd;
         this.productos = productos;
+        this.paquetes = paquetes;
         this.categorias = categorias;
         this.proveedores = proveedores;
         this.permisos = permisos;
@@ -244,6 +247,10 @@ public class ProductoService {
                     + "pausa: no se puede cambiar de " + nombreUnidad(actual.unidad()) + " a "
                     + nombreUnidad(d.unidad()) + ". Desactívalo y da de alta uno nuevo con otro código.");
         }
+        if (d.unidad() == Unidad.KG && !paquetes.deProducto(id).isEmpty()) {
+            throw new ValidacionException("«" + actual.nombre() + "» se vende también en paquete, y los paquetes van por "
+                    + "pieza: quítalos antes de cambiarlo a kilo.");
+        }
         validarReferencias(d, actual);
         productos.actualizar(id, d);
         if (actual.precioCentavos() != d.precioCentavos()) {
@@ -387,6 +394,9 @@ public class ProductoService {
                                 + (otro.activo() ? "." : " (desactivado): reactívalo en lugar de darlo de alta otra vez."));
                     });
         }
+        if (d.codigoBarras() != null) {
+            exigirQueNoSeaDePaquete(paquetes, productos, d.codigoBarras(), null);
+        }
         if (d.categoriaId() != null) {
             Categoria categoria = categorias.buscarPorId(d.categoriaId())
                     .orElseThrow(() -> new ValidacionException("Esa categoría ya no existe. Elige otra."));
@@ -405,6 +415,24 @@ public class ProductoService {
         }
     }
 
+    /** Un código es de un solo artículo: tampoco puede ser el de un paquete. @param propio el paquete que se edita, o null */
+    static void exigirQueNoSeaDePaquete(PaqueteDAO paquetes, ProductoDAO productos, String codigo, Long propio) {
+        paquetes.buscarPorCodigo(codigo).filter(k -> propio == null || k.id() != propio).ifPresent(k -> {
+            throw new ValidacionException("El código " + codigo + " ya es de «" + k.nombre() + "» de «"
+                    + productos.buscarPorId(k.productoId()).map(Producto::nombre).orElse("otro producto") + "».");
+        });
+    }
+
+    /** El código sin espacios a los lados, o null si está vacío. */
+    static String limpiarCodigo(String capturado) {
+        String codigo = capturado == null ? "" : capturado.trim();
+        if (!codigo.isEmpty() && !CODIGO.matcher(codigo).matches()) {
+            throw new ValidacionException("El código puede tener hasta " + MAX_CODIGO
+                    + " letras o números, sin espacios. Si no tiene, déjalo vacío.");
+        }
+        return codigo.isEmpty() ? null : codigo;
+    }
+
     /** Limpia y valida lo capturado; devuelve los datos listos para guardar. */
     static DatosProducto normalizar(DatosProducto d) {
         if (d == null) {
@@ -417,11 +445,7 @@ public class ProductoService {
         if (nombre.length() > MAX_NOMBRE) {
             throw new ValidacionException("El nombre puede tener hasta " + MAX_NOMBRE + " letras.");
         }
-        String codigo = d.codigoBarras() == null ? "" : d.codigoBarras().trim();
-        if (!codigo.isEmpty() && !CODIGO.matcher(codigo).matches()) {
-            throw new ValidacionException("El código puede tener hasta " + MAX_CODIGO
-                    + " letras o números, sin espacios. Si no tiene, déjalo vacío.");
-        }
+        String codigo = limpiarCodigo(d.codigoBarras());
         if (d.unidad() == null) {
             throw new ValidacionException("Elige si se vende por pieza o por kilo.");
         }
@@ -435,7 +459,7 @@ public class ProductoService {
             throw new ValidacionException("El costo no puede ser negativo.");
         }
         validarCantidad(d.stockMinimo(), d.unidad(), "El stock mínimo", true);
-        return new DatosProducto(codigo.isEmpty() ? null : codigo, nombre, d.categoriaId(), d.proveedorId(), d.unidad(),
+        return new DatosProducto(codigo, nombre, d.categoriaId(), d.proveedorId(), d.unidad(),
                 d.precioCentavos(), d.costoCentavos(), d.stockMinimo(), d.esAlcohol());
     }
 

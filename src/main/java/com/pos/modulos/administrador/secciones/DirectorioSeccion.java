@@ -1,16 +1,23 @@
 package com.pos.modulos.administrador.secciones;
 
+import com.pos.app.Contenedor;
 import com.pos.core.model.Contacto;
+import com.pos.core.model.Fiado.Cuenta;
 import com.pos.core.service.DirectorioService;
+import com.pos.core.util.Dinero;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
 import com.pos.modulos.administrador.dialogos.ContactoDialogo;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Tablas;
+import com.pos.modulos.trabajador.dialogos.CuentaDialogo;
+import java.util.HashMap;
+import java.util.Map;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -20,8 +27,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
- * Directorio de proveedores o de clientes (misma pantalla): alta (Ctrl+N), edición (Enter o doble
- * clic) y desactivar o reactivar.
+ * Clientes: alta (Ctrl+N), edición (Enter o doble clic), si se les fía y hasta cuánto, su cuenta, y desactivar o
+ * reactivar.
  */
 public class DirectorioSeccion extends VistaSeccion {
 
@@ -33,6 +40,10 @@ public class DirectorioSeccion extends VistaSeccion {
     private final Button nuevo;
     private final Button editar = new Button("Editar  Enter");
     private final Button estado = new Button("Desactivar");
+    private final Button verCuenta = new Button("Ver su cuenta");
+    private final Label deben = new Label();
+    /** Quién tiene fiado o debe, por id de cliente. */
+    private final Map<Long, Cuenta> cuentas = new HashMap<>();
 
     /** @param singular "proveedor" o "cliente"; @param plural "proveedores" o "clientes" */
     public DirectorioSeccion(PanelJefe panel, Seccion seccion, DirectorioService servicio, String singular, String plural) {
@@ -46,12 +57,17 @@ public class DirectorioSeccion extends VistaSeccion {
         nuevo.setOnAction(e -> nuevo());
         editar.setOnAction(e -> editar());
         estado.setOnAction(e -> cambiarEstado());
+        verCuenta.setOnAction(e -> verCuenta());
+        deben.getStyleClass().add("texto-suave");
         desactivados.setOnAction(e -> recargar());
 
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Nombre", Contacto::nombre, false), 14));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Teléfono",
                 c -> c.telefono().isBlank() ? "—" : c.telefono(), false), 9));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Notas", Contacto::notas, false), 14));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Debe", c -> cuentas.containsKey(c.id())
+                && cuentas.get(c.id()).debeCentavos() > 0 ? Dinero.formato(cuentas.get(c.id()).debeCentavos()) : "—", true), 7));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Se le fía", c -> seLeFia(cuentas.get(c.id())), false), 9));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Notas", Contacto::notas, false), 12));
         if (jefe) { // un cajero solo ve los activos: el estado no le dice nada
             tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Estado", c -> c.activo() ? "Activo" : "Desactivado", false), 8));
         }
@@ -71,10 +87,10 @@ public class DirectorioSeccion extends VistaSeccion {
         }
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarBotones());
 
-        HBox arriba = new HBox(nuevo, desactivados);
+        HBox arriba = new HBox(nuevo, desactivados, deben);
         arriba.getStyleClass().add("fila");
         arriba.setAlignment(Pos.CENTER_LEFT);
-        HBox acciones = new HBox(editar, estado);
+        HBox acciones = new HBox(verCuenta, editar, estado);
         acciones.getStyleClass().add("fila");
         mostrarSi(desactivados, jefe);
         mostrarSi(acciones, jefe);
@@ -105,6 +121,10 @@ public class DirectorioSeccion extends VistaSeccion {
     private boolean recargar() {
         Contacto elegido = seleccionado();
         boolean bien = intentar(() -> {
+            cuentas.clear();
+            Contenedor.fiado().cuentas().forEach(c -> cuentas.put(c.clienteId(), c));
+            long total = cuentas.values().stream().mapToLong(Cuenta::debeCentavos).sum();
+            deben.setText(total == 0 ? "" : "Te deben " + Dinero.formato(total) + " en total.");
             tabla.getItems().setAll(servicio.listar(desactivados.isSelected()));
             Tablas.mensajeVacio(tabla, !jefe
                     ? "No hay " + plural + " activos. Da de alta uno con «Nuevo " + singular + "»."
@@ -133,6 +153,7 @@ public class DirectorioSeccion extends VistaSeccion {
     private void actualizarBotones() {
         Contacto c = seleccionado();
         editar.setDisable(c == null);
+        verCuenta.setDisable(c == null || !cuentas.containsKey(c.id()));
         estado.setDisable(c == null);
         estado.setText(c != null && !c.activo() ? "Reactivar" : "Desactivar");
     }
@@ -152,6 +173,31 @@ public class DirectorioSeccion extends VistaSeccion {
         }
         panel.mostrar(new ContactoDialogo(servicio, singular, c),
                 editado -> confirmar(recargar(), "Se guardaron los cambios de «" + editado.nombre() + "»."));
+    }
+
+    private static String seLeFia(Cuenta c) {
+        return c == null || !c.autorizado() ? "No" : c.limiteCentavos() == null ? "Sin límite"
+                : "Hasta " + Dinero.formato(c.limiteCentavos());
+    }
+
+    private void verCuenta() {
+        Contacto c = seleccionado();
+        if (c != null) {
+            viendoCuenta = true;
+            intentar(() -> panel.mostrar(new CuentaDialogo(c.id()), nada -> { }));
+        }
+    }
+
+    /** Al cerrar la cuenta la lista se vuelve a leer: pudo abonar o corregirse lo que debe. */
+    private boolean viendoCuenta;
+
+    @Override
+    public Node enfoqueTrasDialogo() {
+        if (viendoCuenta) {
+            viendoCuenta = false;
+            recargar();
+        }
+        return enfoqueInicial();
     }
 
     private void cambiarEstado() {

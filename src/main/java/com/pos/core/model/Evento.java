@@ -46,5 +46,10 @@ public enum Evento {
     COMPRA,
     COMPRA_ANULADA,
     /** El jefe instaló una versión nueva de OKZO desde la aplicación (1.1.0). */
-    ACTUALIZACION
+    ACTUALIZACION,
+    // Fiado (1.2.0)
+    /** Una venta fiada que pasó del límite del cliente, con la autorización del jefe. */
+    FIADO_SOBRE_LIMITE,
+    /** El jefe corrigió lo que debe un cliente (deuda anterior, un error, perdonar una parte). */
+    FIADO_AJUSTADO
 }

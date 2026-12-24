@@ -1,6 +1,5 @@
-1.1.0
-Caja: con F11 anotas el dinero que entra o sale (pagar a un proveedor, la luz, el cambio) y el corte ya lo toma en cuenta.
-Proveedores: qué días vienen, qué productos les compras, cuánto llevas gastado y cuánto les debes.
-Registrar compra: escribes cuánto llegó y entra solo al inventario con su costo.
-Dinero: cuánto ganas, en qué se va y cuánto inviertes en mercancía, por día, semana o mes.
-OKZO te avisa cuando hay una versión nueva y se actualiza solo.
+1.2.0
+Ticket: Caja ya imprime el ticket de la venta. Elige tu impresora en Configuración, en «Ticket».
+Fiado: tú decides a quién se le fía y hasta cuánto. En Caja, con F1 ves cuánto debe cada quien y recibes sus abonos.
+Six, cajas y sueltos: vende el paquete o la pieza, cada uno con su precio, y el inventario se descuenta solo.
+Al recibir mercancía puedes escribir 3x24 si llegaron 3 cajas de 24.

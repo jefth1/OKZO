@@ -65,6 +65,9 @@ public class DineroService {
         if (concepto == Concepto.PROVEEDOR) {
             throw new IllegalArgumentException("El pago a un proveedor se registra con CompraService");
         }
+        if (concepto == Concepto.ABONO) {
+            throw new IllegalArgumentException("Un abono de fiado se registra con FiadoService");
+        }
         validarMonto(montoCentavos, "El monto");
         String d = limpiar(detalle);
         if (concepto.exigeDetalle() && d.isEmpty()) {
@@ -145,6 +148,9 @@ public class DineroService {
             MovimientoDinero m = dinero.buscar(id).orElseThrow(() -> new ValidacionException("Ese movimiento ya no existe."));
             if (m.compraId() != null) {
                 throw new IllegalArgumentException("El pago de una compra se anula con CompraService");
+            }
+            if (m.concepto() == Concepto.ABONO) {
+                throw new IllegalArgumentException("Un abono de fiado se anula con FiadoService");
             }
             exigirAnulable(m);
             permisos.exigirJefeActivo(autorizacion);

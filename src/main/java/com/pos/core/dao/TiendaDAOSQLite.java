@@ -1,6 +1,8 @@
 package com.pos.core.dao;
 
 import com.pos.core.db.ConexionBD;
+import com.pos.core.model.AjustesTicket;
+import com.pos.core.model.AjustesTicket.Papel;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.Optional;
@@ -38,6 +40,36 @@ public class TiendaDAOSQLite implements TiendaDAO {
     public void permisosRevisados() {
         bd.usar(c -> {
             try (PreparedStatement ps = c.prepareStatement("UPDATE tienda SET revisar_permisos = 0 WHERE id = 1")) {
+                return ps.executeUpdate();
+            }
+        });
+    }
+
+    @Override
+    public AjustesTicket ajustesTicket() {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT impresora, papel, automatico, abre_cajon, sin_acentos, "
+                    + "encabezado, pie FROM ajustes_ticket WHERE id = 1");
+                 ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return new AjustesTicket(rs.getString(1), Papel.valueOf(rs.getString(2)), rs.getBoolean(3),
+                        rs.getBoolean(4), rs.getBoolean(5), rs.getString(6), rs.getString(7));
+            }
+        });
+    }
+
+    @Override
+    public void guardarAjustesTicket(AjustesTicket a) {
+        bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("UPDATE ajustes_ticket SET impresora = ?, papel = ?, "
+                    + "automatico = ?, abre_cajon = ?, sin_acentos = ?, encabezado = ?, pie = ? WHERE id = 1")) {
+                ps.setString(1, a.impresora());
+                ps.setString(2, a.papel().name());
+                ps.setInt(3, a.automatico() ? 1 : 0);
+                ps.setInt(4, a.abreCajon() ? 1 : 0);
+                ps.setInt(5, a.sinAcentos() ? 1 : 0);
+                ps.setString(6, a.encabezado());
+                ps.setString(7, a.pie());
                 return ps.executeUpdate();
             }
         });

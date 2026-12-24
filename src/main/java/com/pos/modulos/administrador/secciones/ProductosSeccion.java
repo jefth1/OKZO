@@ -8,6 +8,7 @@ import com.pos.core.model.Producto;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.administrador.dialogos.PaquetesDialogo;
 import com.pos.modulos.administrador.dialogos.ProductoDialogo;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Elegible;
@@ -67,6 +68,8 @@ public class ProductosSeccion extends VistaSeccion {
     private final TableView<Producto> tabla = Tablas.nueva("Aún no hay productos. Da de alta el primero con «Nuevo producto».");
     private final Button editar = new Button("Editar  Enter");
     private final Button estado = new Button("Desactivar");
+    /** El six, la caja, la cajetilla: otra forma de vender el mismo producto. */
+    private final Button paquetes = new Button("Paquetes (six, caja…)");
     private final Map<Long, String> nombresCategoria = new HashMap<>();
     /** Mientras se llena el filtro de categorías no se recarga la tabla en cada cambio. */
     private boolean llenando;
@@ -106,6 +109,7 @@ public class ProductosSeccion extends VistaSeccion {
         nuevo.setOnAction(e -> nuevo());
         editar.setOnAction(e -> editar());
         estado.setOnAction(e -> cambiarEstado());
+        paquetes.setOnAction(e -> paquetes());
 
         HBox busqueda = new HBox(buscar, nuevo);
         busqueda.getStyleClass().add("fila");
@@ -153,8 +157,9 @@ public class ProductosSeccion extends VistaSeccion {
         Button excel = new Button("Exportar a Excel");
         excel.setOnAction(e -> exportar("productos", destino -> com.pos.app.Contenedor.excel().exportarProductos(destino),
                 n -> n == 1 ? "Se exportó 1 producto." : "Se exportaron " + n + " productos."));
-        HBox acciones = new HBox(editar, estado, excel);
-        acciones.getStyleClass().add("fila");
+        FlowPane acciones = new FlowPane(editar, paquetes, estado, excel);
+        acciones.getStyleClass().add("opciones");
+        mostrarSi(paquetes, puede(Permiso.PRECIOS_Y_COSTOS));
         mostrarSi(nuevo, puedeDarDeAlta);
         mostrarSi(editar, puedeEditar);
         mostrarSi(estado, jefe);
@@ -291,6 +296,7 @@ public class ProductosSeccion extends VistaSeccion {
         editar.setText(jefe && p != null && p.porAprobar() && p.activo() ? "Revisar y aprobar  Enter" : "Editar  Enter");
         editar.setDisable(p == null);
         estado.setDisable(p == null);
+        paquetes.setDisable(p == null || p.esGranel()); // lo que va por kilo no lleva paquetes
         estado.setText(p != null && !p.activo() ? "Reactivar" : "Desactivar");
     }
 
@@ -329,6 +335,13 @@ public class ProductosSeccion extends VistaSeccion {
                         : "Se guardaron los cambios de «" + editado.nombre() + "».");
             });
         });
+    }
+
+    private void paquetes() {
+        Producto p = seleccionado();
+        if (p != null) {
+            intentar(() -> panel.mostrar(new PaquetesDialogo(p, veCostos()), nada -> { }));
+        }
     }
 
     private void cambiarEstado() {

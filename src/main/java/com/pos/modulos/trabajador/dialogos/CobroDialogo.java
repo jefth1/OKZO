@@ -5,6 +5,11 @@ import com.pos.core.model.Caja.EstadoCobro;
 import com.pos.core.model.Caja.MetodoPago;
 import com.pos.core.model.Caja.Pago;
 import com.pos.core.model.Caja.VentaCobrada;
+import com.pos.core.model.Fiado.Cuenta;
+import com.pos.core.model.Permiso;
+import com.pos.core.service.AuthService.Autorizacion;
+import com.pos.core.service.AuthService.Autorizacion.Operacion;
+import com.pos.core.service.FiadoService;
 import com.pos.core.service.Ticket;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.service.VentaService;
@@ -14,6 +19,7 @@ import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Dialogo;
 import java.util.ArrayList;
 import java.util.List;
+import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -52,6 +58,11 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
     private final Button agregar;
     /** Dice qué hará Enter en el estado actual (cambia con el método, el monto y los pagos). */
     private final Label ayudaEnter = new Label();
+    /** A quién se le fía (solo con el método Fiado): se elige al tocar «Fiado». */
+    private Cuenta cliente;
+    private final Label aQuien = new Label();
+    private final Button cambiarCliente = new Button("Cambiar");
+    private final HBox filaCliente = new HBox(aQuien, cambiarCliente);
 
     public CobroDialogo(Ticket ticket) {
         super("Cobrar");
@@ -65,6 +76,9 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         FlowPane fila = new FlowPane();
         fila.getStyleClass().add("opciones");
         for (MetodoPago m : MetodoPago.values()) {
+            if (m == MetodoPago.FIADO && !seFia()) {
+                continue; // la tienda no fía, o este cajero no tiene permiso
+            }
             ToggleButton b = new ToggleButton(m.etiqueta());
             b.getStyleClass().add("chip");
             b.setUserData(m);
@@ -76,7 +90,17 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         metodos.selectedToggleProperty().addListener((o, a, n) -> {
             prepararReferencia();
             actualizarAyuda();
+            if (n != null && metodo() == MetodoPago.FIADO && cliente == null) {
+                elegirCliente();
+            }
         });
+        aQuien.setWrapText(true);
+        aQuien.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(aQuien, Priority.ALWAYS);
+        filaCliente.getStyleClass().add("fila");
+        filaCliente.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        cambiarCliente.setMinWidth(Region.USE_PREF_SIZE);
+        cambiarCliente.setOnAction(e -> elegirCliente());
 
         monto.setPromptText("Monto (vacío = lo que falta)");
         monto.setOnAction(e -> agregar(true));
@@ -122,8 +146,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         restante.getStyleClass().add("cifra");
         cambio.getStyleClass().addAll("cifra", "cambio");
 
-        // Sin aviso de impresión: la 1.0.1 no imprime tickets (está en el README y en las notas de la versión)
-        cuerpo.getChildren().addAll(new Label("Total a cobrar"), totalEtiqueta, fila, filaMonto, ayudaEnter, referencia,
+        cuerpo.getChildren().addAll(new Label("Total a cobrar"), totalEtiqueta, fila, filaCliente, filaMonto, ayudaEnter, referencia,
                 lista, cifras);
         quitar = boton("Quitar último pago", false, this::quitarUltimo);
         botonCancelar();
@@ -135,12 +158,54 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         return (MetodoPago) metodos.getSelectedToggle().getUserData();
     }
 
-    /** La referencia solo aplica a tarjeta (4 dígitos) y transferencia (folio). */
+    /** ¿Se ofrece fiar? Solo con el permiso y si el jefe ya autorizó a algún cliente. */
+    private static boolean seFia() {
+        try {
+            return Contenedor.permisos().deLaSesion().contains(Permiso.FIADO)
+                    && Contenedor.fiado().cuentas().stream().anyMatch(Cuenta::sePuedeFiar);
+        } catch (RuntimeException e) {
+            e.printStackTrace(); // sin fiado se puede seguir cobrando
+            return false;
+        }
+    }
+
+    private void elegirCliente() {
+        try {
+            limpiarError();
+            // Si cierra sin elegir a nadie, no se queda en «Fiado» sin saber a quién
+            new CuentasDialogo(true).alCerrar(() -> Platform.runLater(() -> {
+                if (cliente == null) {
+                    metodos.selectToggle(metodos.getToggles().get(0));
+                }
+            })).mostrar(capas(), c -> {
+                cliente = c;
+                // Lo ya agregado sigue a nombre del cliente nuevo
+                pagos.replaceAll(p -> p.metodo() == MetodoPago.FIADO
+                        ? new Pago(MetodoPago.FIADO, p.montoCentavos(), c.nombre()) : p);
+                prepararReferencia();
+                actualizar();
+            });
+        } catch (ValidacionException e) {
+            error(e.getMessage());
+        }
+    }
+
+    /** La referencia solo aplica a tarjeta (4 dígitos) y transferencia (folio); fiado lleva al cliente. */
     private void prepararReferencia() {
         MetodoPago m = metodo();
         referencia.clear();
-        referencia.setVisible(m != MetodoPago.EFECTIVO);
-        referencia.setManaged(m != MetodoPago.EFECTIVO);
+        boolean conReferencia = m == MetodoPago.TARJETA || m == MetodoPago.TRANSFERENCIA;
+        referencia.setVisible(conReferencia);
+        referencia.setManaged(conReferencia);
+        boolean fiado = m == MetodoPago.FIADO && cliente != null;
+        filaCliente.setVisible(fiado);
+        filaCliente.setManaged(fiado);
+        if (fiado) {
+            aQuien.setText("Se le fía a " + cliente.nombre() + ". "
+                    + (cliente.debeCentavos() == 0 ? "No debe nada" : "Debe " + Dinero.formato(cliente.debeCentavos()))
+                    + (cliente.limiteCentavos() == null ? "."
+                            : " y se le puede fiar " + Dinero.formato(cliente.disponibleCentavos()) + "."));
+        }
         referencia.setPromptText(m == MetodoPago.TARJETA
                 ? "Últimos 4 dígitos de la tarjeta (opcional)" : "Folio de la transferencia (opcional)");
         monto.requestFocus();
@@ -172,8 +237,12 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
             long centavos = monto.getText().isBlank()
                     ? actual.restanteCentavos()
                     : Dinero.aCentavos(monto.getText());
+            if (metodo() == MetodoPago.FIADO && cliente == null) {
+                elegirCliente();
+                return;
+            }
             List<Pago> nuevos = new ArrayList<>(pagos);
-            nuevos.add(new Pago(metodo(), centavos, referencia.getText()));
+            nuevos.add(new Pago(metodo(), centavos, metodo() == MetodoPago.FIADO ? cliente.nombre() : referencia.getText()));
             VentaService.calcularCobro(total, nuevos); // valida con las reglas del servicio antes de aceptarlo
             pagos.add(nuevos.get(nuevos.size() - 1));
             monto.clear();
@@ -237,10 +306,10 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
                             + ". Revisa que el monto recibido esté bien escrito.", "Dar el cambio")
                     .conFocoEnCorregir()
                     .alCorregir(this::corregirUltimoPago)
-                    .mostrar(capas(), ok -> cobrar());
+                    .mostrar(capas(), ok -> cobrar(null));
             return;
         }
-        cobrar();
+        cobrar(null);
     }
 
     /**
@@ -258,7 +327,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         long c = quitado.montoCentavos();
         monto.setText(c / 100 + "." + String.format("%02d", c % 100));
         ayudaEnter.setText("Se quitó el pago de " + Dinero.formato(c) + ": escribe el monto correcto y presiona Enter.");
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             monto.requestFocus();
             monto.selectAll();
         });
@@ -267,7 +336,8 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
     /** Cambio a partir del cual se pide confirmar ($500.00). */
     static final long CAMBIO_GRANDE = 50_000;
 
-    private void cobrar() {
+    /** @param sobreLimite autorización del jefe para fiar más del límite, o null */
+    private void cobrar(Autorizacion sobreLimite) {
         VentaCobrada cobrada;
         try {
             limpiarError();
@@ -276,7 +346,12 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
                 error("El ticket cambió mientras cobrabas. Cierra y vuelve a abrir el cobro.");
                 return;
             }
-            cobrada = Contenedor.ventas().cobrar(ticket, List.copyOf(pagos));
+            cobrada = Contenedor.ventas().cobrar(ticket, List.copyOf(pagos), cliente == null ? null : cliente.clienteId(),
+                    sobreLimite);
+        } catch (FiadoService.LimiteFiadoException e) {
+            // Se le pasa del límite: el jefe decide aquí mismo; si no, se cambia el pago
+            new AutorizacionDialogo(Operacion.FIAR_DE_MAS, e.getMessage()).mostrar(capas(), this::cobrar);
+            return;
         } catch (VentaService.TomaPerdidaException e) {
             cerrarConAviso(e.getMessage()); // el ticket ya se descartó: nada que cobrar aquí
             return;

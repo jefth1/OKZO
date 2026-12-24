@@ -4,6 +4,7 @@ import com.pos.app.Contenedor;
 import com.pos.core.model.Caja.ResumenVenta;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
+import com.pos.modulos.comun.Impresion;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -37,6 +38,9 @@ public class VentasDelDiaDialogo extends Dialogo<Void> {
         });
         cuerpo.getChildren().add(tabla);
         boton("Ver detalle  Enter", false, this::verDetalle);
+        if (Impresion.hayImpresora()) {
+            boton("Imprimir ticket", false, this::imprimir);
+        }
         boton("Cerrar  Esc", true, this::cerrar);
     }
 
@@ -57,6 +61,16 @@ public class VentasDelDiaDialogo extends Dialogo<Void> {
             tabla.getItems().setAll(Contenedor.ventas().ventasDelTurno());
             tabla.getSelectionModel().selectFirst();
         });
+    }
+
+    private void imprimir() {
+        ResumenVenta v = tabla.getSelectionModel().getSelectedItem();
+        if (v == null) {
+            error("Elige una venta de la lista.");
+            return;
+        }
+        limpiarError();
+        Impresion.mandar(() -> Contenedor.tickets().imprimirVenta(v.folio(), true), () -> { }, this::error);
     }
 
     /** Detalle de solo lectura encima; al cerrarlo, el foco vuelve a la tabla con la misma venta elegida. */

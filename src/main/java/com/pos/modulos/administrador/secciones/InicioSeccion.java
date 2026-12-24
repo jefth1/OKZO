@@ -117,8 +117,8 @@ public class InicioSeccion extends VistaSeccion {
         tituloPermisos.getStyleClass().add("mensaje-aviso");
         tituloPermisos.setWrapText(true);
         Label detallePermisos = new Label("Al actualizar, tus cajeros recibieron permiso para ver productos e "
-                + "inventario, registrar entradas de mercancía, agregar proveedores y anotar las entradas y salidas de "
-                + "dinero de la caja; los costos se permiten aparte. "
+                + "inventario, registrar entradas de mercancía, agregar proveedores, anotar las entradas y salidas de "
+                + "dinero de la caja, y fiar solo a los clientes que tú autorices; los costos se permiten aparte. "
                 + "Lo que puede hacer hoy cada uno se ve en Usuarios: elige al cajero y presiona «Permisos».");
         detallePermisos.getStyleClass().add("texto-suave");
         detallePermisos.setWrapText(true);

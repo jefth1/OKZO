@@ -19,6 +19,7 @@ import com.pos.core.model.Unidad;
 import java.time.Clock;
 import com.pos.core.dao.CompraDAO;
 import com.pos.core.dao.DineroDAO;
+import com.pos.core.dao.FiadoDAO;
 import com.pos.core.model.Finanzas.Concepto;
 import com.pos.core.model.Finanzas.MovimientoDinero;
 import com.pos.core.model.Finanzas.ResumenDinero;
@@ -50,15 +51,17 @@ public class ReporteService {
     private final ReporteDAO dao;
     private final CompraDAO compras;
     private final DineroDAO dinero;
+    private final FiadoDAO fiado;
     private final Permisos permisos;
     private final Clock reloj;
 
-    public ReporteService(ConexionBD bd, ReporteDAO dao, CompraDAO compras, DineroDAO dinero, Permisos permisos,
-                          Clock reloj) {
+    public ReporteService(ConexionBD bd, ReporteDAO dao, CompraDAO compras, DineroDAO dinero, FiadoDAO fiado,
+                          Permisos permisos, Clock reloj) {
         this.bd = bd;
         this.dao = dao;
         this.compras = compras;
         this.dinero = dinero;
+        this.fiado = fiado;
         this.permisos = permisos;
         this.reloj = reloj;
     }
@@ -137,7 +140,7 @@ public class ReporteService {
                     .filter(x -> x.cantidad() != 0 || x.importeCentavos() != 0 || x.costoCentavos() != 0).toList();
             return new Reporte(p, ventas.size(), vendido, devuelto, ganancia, sinCosto,
                     porDia(p, ventas, devoluciones), porTrabajador(ventas, devoluciones),
-                    porMetodo(dao.pagos(desde, hasta), ventas, devuelto), productos);
+                    porMetodo(dao.pagos(desde, hasta), ventas, devoluciones), productos);
         });
     }
 
@@ -170,7 +173,7 @@ public class ReporteService {
                     totales.getOrDefault(Concepto.GASTO, 0L), totales.getOrDefault(Concepto.OTRO_INGRESO, 0L),
                     totales.getOrDefault(Concepto.RETIRO, 0L),
                     porProveedor.stream().mapToLong(TotalPorNombre::totalCentavos).sum(), compras.enMercancia(),
-                    compras.totalPorPagar(),
+                    compras.totalPorPagar(), fiado.totalPorCobrar(),
                     r.productosSinCosto(), movimientos, porProveedor, gastos.values().stream()
                             .sorted(Comparator.comparingLong(TotalPorNombre::totalCentavos).reversed()).toList());
         });
@@ -221,10 +224,11 @@ public class ReporteService {
     }
 
     /**
-     * Efectivo (entregado − cambio), tarjeta y transferencia, siempre los tres aunque estén en cero, y las
-     * devoluciones (en efectivo) con signo negativo si las hubo. La suma da el neto del periodo.
+     * Efectivo (entregado − cambio), tarjeta y transferencia, siempre los tres aunque estén en cero; lo fiado, si se
+     * fió algo, y las devoluciones con signo negativo si las hubo. La suma da el neto del periodo.
      */
-    private static List<TotalMetodo> porMetodo(List<PagoFila> pagos, List<VentaFila> ventas, long devuelto) {
+    private static List<TotalMetodo> porMetodo(List<PagoFila> pagos, List<VentaFila> ventas,
+                                               List<DevolucionFila> devoluciones) {
         Map<MetodoPago, Long> montos = new EnumMap<>(MetodoPago.class);
         for (MetodoPago m : MetodoPago.values()) {
             montos.put(m, 0L);
@@ -235,9 +239,18 @@ public class ReporteService {
         long cambio = ventas.stream().mapToLong(VentaFila::cambioCentavos).sum();
         montos.merge(MetodoPago.EFECTIVO, -cambio, Long::sum);
         List<TotalMetodo> lista = new ArrayList<>();
-        montos.forEach((m, monto) -> lista.add(new TotalMetodo(m.etiqueta(), monto)));
-        if (devuelto > 0) {
-            lista.add(new TotalMetodo("Devoluciones (efectivo)", -devuelto));
+        montos.forEach((m, monto) -> {
+            if (m != MetodoPago.FIADO || monto != 0) { // una tienda que no fía no necesita verlo
+                lista.add(new TotalMetodo(m.etiqueta(), monto));
+            }
+        });
+        long aFiado = devoluciones.stream().mapToLong(DevolucionFila::aFiadoCentavos).sum();
+        long enEfectivo = devoluciones.stream().mapToLong(DevolucionFila::totalCentavos).sum() - aFiado;
+        if (enEfectivo > 0) {
+            lista.add(new TotalMetodo("Devoluciones (efectivo)", -enEfectivo));
+        }
+        if (aFiado > 0) {
+            lista.add(new TotalMetodo("Devoluciones (de lo fiado)", -aFiado));
         }
         return lista;
     }

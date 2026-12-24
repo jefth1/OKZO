@@ -62,7 +62,7 @@
 - Efectivo puede exceder → **cambio**. Enter con el campo vacío = efectivo exacto.
 - Al finalizar (transacción): venta COBRADA con folio consecutivo, detalle, pagos, descuento de stock,
   movimiento de inventario. Se valida otra vez la regla de alcohol.
-- "Imprimir ticket" visible pero deshabilitado hasta conectar impresora (`ServicioImpresion`).
+- El ticket sale después de guardar la venta; si la impresora falla, la venta queda igual (1.2.0).
 
 ### Devolución (F9)
 - Buscar venta por folio. Elegir líneas y cantidades (≤ vendido − ya devuelto).
@@ -109,7 +109,7 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   Cambios de precio a bitácora.
 - **Categorías:** alta/edición.
 - **Inventario:** entradas (compra a proveedor con costo), ajustes (merma/conteo) con motivo; historial de movimientos.
-- **Clientes:** directorio (nombre, teléfono, notas). **Proveedores:** además, días de visita y compras (1.1.0).
+- **Clientes:** directorio (nombre, teléfono, notas), a quién se le fía, su límite y lo que debe (1.2.0). **Proveedores:** además, días de visita y compras (1.1.0).
 - **Usuarios:** alta de cajeros y jefes, desactivar, cambiar PIN/contraseña. No se puede desactivar al último jefe
   (validarlo dentro de la transacción). Pendientes heredados del Módulo 1: probar que un usuario desactivado entre
   la lectura y el login recibe "no está disponible" (`AuthService` → `NO_DISPONIBLE`).
@@ -321,6 +321,41 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
     vuelve 7.5E+12). Bitácora `IMPORTACION_INVENTARIO` con cuántos nuevos y entradas.
   - Pantalla: `ImportarDialogo` (ancho) con resumen, tabla Fila/Producto/Acción/Qué pasará y el detalle completo del
     renglón elegido (el primer error queda elegido).
+
+## Versión 1.2.0 · ticket, fiado y venta por caja
+
+Pedido del dueño después de comparar OKZO con otros puntos de venta: lo que le falta a una tienda de la esquina.
+
+**Paquetes** (`Paquete`, `PaqueteService`, tabla `paquetes` en V14)
+- Un producto por pieza puede tener paquetes (Six, Caja, Cajetilla): nombre, cuántas piezas trae, su precio y su
+  código de barras, distinto de los demás. Se agregan en **Productos → «Paquetes (six, caja…)»**.
+- **Una sola existencia, en piezas.** Vender un six descuenta 6 latas; no hay «inventario de six». Por eso el producto se da
+  de alta como la pieza más chica que se vende (la lata, el cigarro) y lo demás son paquetes.
+- Caja: el código del six agrega el six; F2 muestra la pieza y sus paquetes. La venta guarda cuántas piezas traía
+  (`venta_lineas.piezas`): cambiar o quitar el paquete después no altera ventas, devoluciones ni ganancia.
+- La mercancía se recibe por caja: en entradas y compras se puede escribir **3x24** (72 piezas).
+- Un producto a granel no tiene paquetes, y uno con paquetes no puede pasar a granel.
+
+**Fiado** (`FiadoService`, tabla `fiado` en V14: cada renglón suma o resta; lo que debe es la suma)
+- El jefe autoriza por cliente y le pone límite, o lo deja sin límite. El cajero necesita además «Fiar y recibir abonos».
+- En el cobro, «Fiado» es una forma de pago más y se combina con las otras; pide a quién. Pasarse del límite pide la
+  contraseña del jefe y queda en la bitácora.
+- **F1** en Caja: a quién se le fía, cuánto debe, su cuenta y «Recibir abono». El abono en efectivo entra al corte del
+  turno; con tarjeta o transferencia no. Un abono se anula con la contraseña del jefe, solo antes del corte.
+- Una devolución de algo fiado **primero baja la deuda**; solo lo que ya se había pagado se entrega en efectivo.
+- La venta fiada cuenta como venta y ganancia el día que se fía; el abono no se suma otra vez.
+- Lo que ya debían en la libreta lo anota el jefe en **Clientes → «Ver su cuenta»**, con motivo. No se puede desactivar
+  a un cliente que debe.
+
+**Ticket** (`TicketService`, `core/impresion`, tabla `ajustes_ticket` en V14)
+- **Configuración → Ticket:** impresora, papel (térmica de 80 o 58 mm, o impresora normal), datos de la tienda, mensaje
+  final, si sale en cada cobro, si abre el cajón y si va sin acentos. Muestra cómo queda y tiene «Imprimir prueba».
+- Sin impresora elegida, Caja no cambia. Con ella, **Ctrl+P** imprime el último ticket y «Ventas del turno» el de
+  cualquier venta (dice COPIA). También hay recibo de abono.
+- Térmica: órdenes ESC/POS directas (`EscPos`), con corte de papel. Impresora normal: dibujado (`HojaTicket`).
+- Se imprime **después** de guardar y en segundo plano: una impresora apagada nunca detiene ni deshace una venta.
+- El ticket dice «Este ticket no es una factura».
+- **Sin probar con una impresora física:** las pruebas revisan los bytes, el dibujo y el acomodo.
 
 ## Versión 1.1.0 · administrar la tienda
 
@@ -661,6 +696,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
 | Registrar entradas | Sí | Entrada de mercancía con proveedor y costo de la factura |
 | Proveedores | Sí | Ver y agregar proveedores (editar y desactivar: jefe) |
 | Entradas y salidas de dinero | Sí | Pagar a proveedores y gastos con dinero de la caja; todo queda en el corte (1.1.0) |
+| Fiar y recibir abonos | Sí | Fiar a los clientes que el jefe autorizó, hasta su límite, y recibir abonos (1.2.0) |
 | Alta y edición de productos | No | Proponer productos nuevos (el jefe los aprueba) y cambiar nombre, código, categoría, proveedor habitual y mínimo; marcar un producto como bebida alcohólica (quitar la marca: jefe), lo que lo bloquea de inmediato en Caja fuera del horario |
 | Ajustar existencias | No | Merma, conteo y correcciones, con motivo |
 | Cambiar precios y costos | No | Precio, costo y unidad de productos existentes; ver costos |

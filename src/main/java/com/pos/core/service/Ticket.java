@@ -1,5 +1,6 @@
 package com.pos.core.service;
 
+import com.pos.core.model.Articulo;
 import com.pos.core.model.Caja.Renglon;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Unidad;
@@ -7,6 +8,7 @@ import com.pos.core.util.Dinero;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Venta en curso en la caja (vive en memoria hasta cobrarse o pausarse).
@@ -47,7 +49,7 @@ public final class Ticket {
         return total;
     }
 
-    /** Piezas en el ticket (los productos a granel cuentan aparte). */
+    /** Piezas en el ticket: un six cuenta como una (los productos a granel cuentan aparte). */
     public long piezas() {
         return renglones.stream().filter(r -> r.unidad() == Unidad.PIEZA)
                 .mapToLong(r -> r.cantidad() / Unidad.MIL).sum();
@@ -83,20 +85,22 @@ public final class Ticket {
     }
 
     /**
-     * Agrega el producto con su precio actual (queda congelado en el renglón). Un producto por pieza
+     * Agrega el artículo con su precio actual (queda congelado en el renglón). Un producto por pieza (o un paquete)
      * que ya está en el ticket con el mismo precio suma la cantidad a su renglón.
      *
      * @return índice del renglón agregado o actualizado
      */
-    int agregar(Producto p, long cantidad) {
+    int agregar(Articulo a, long cantidad) {
+        Producto p = a.producto();
         validarCantidad(p.unidad(), cantidad); // antes de combinar: nunca se suma una cantidad inválida
-        validarImporte(p.unidad(), p.precioCentavos(), cantidad);
+        validarImporte(p.unidad(), a.precioCentavos(), cantidad);
         if (p.unidad() == Unidad.PIEZA) {
             for (int i = 0; i < renglones.size(); i++) {
                 Renglon r = renglones.get(i);
-                // Solo se combina con un renglón igual: mismo producto, precio y unidad
-                if (r.productoId() == p.id() && r.precioUnitarioCentavos() == p.precioCentavos()
-                        && r.unidad() == p.unidad()) {
+                // Solo se combina con un renglón igual: mismo producto, paquete, precio y unidad
+                if (r.productoId() == p.id() && r.precioUnitarioCentavos() == a.precioCentavos()
+                        && r.unidad() == p.unidad() && Objects.equals(r.paqueteId(), a.paqueteId())
+                        && r.piezas() == a.piezas()) {
                     long nueva = r.cantidad() + cantidad;
                     validarCantidad(r.unidad(), nueva);
                     int indice = i;
@@ -106,7 +110,8 @@ public final class Ticket {
             }
         }
         aplicarConLimite(() -> renglones.add(
-                new Renglon(p.id(), p.nombre(), p.unidad(), p.esAlcohol(), cantidad, p.precioCentavos())));
+                new Renglon(p.id(), a.nombre(), p.unidad(), p.esAlcohol(), cantidad, a.precioCentavos(), a.paqueteId(),
+                        a.piezas())));
         return renglones.size() - 1;
     }
 
@@ -200,6 +205,7 @@ public final class Ticket {
     }
 
     private static Renglon conCantidad(Renglon r, long cantidad) {
-        return new Renglon(r.productoId(), r.nombre(), r.unidad(), r.esAlcohol(), cantidad, r.precioUnitarioCentavos());
+        return new Renglon(r.productoId(), r.nombre(), r.unidad(), r.esAlcohol(), cantidad, r.precioUnitarioCentavos(),
+                r.paqueteId(), r.piezas());
     }
 }

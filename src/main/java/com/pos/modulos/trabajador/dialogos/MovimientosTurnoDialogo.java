@@ -1,6 +1,7 @@
 package com.pos.modulos.trabajador.dialogos;
 
 import com.pos.app.Contenedor;
+import com.pos.core.model.Finanzas.Concepto;
 import com.pos.core.model.Finanzas.MovimientoDinero;
 import com.pos.core.service.AuthService.Autorizacion;
 import com.pos.core.util.Dinero;
@@ -69,13 +70,16 @@ public class MovimientosTurnoDialogo extends Dialogo<Void> {
         return "Anular " + (m.conSigno() < 0 ? "la salida" : "la entrada") + " de " + Dinero.formato(m.montoCentavos())
                 + " (" + m.concepto().etiqueta().toLowerCase() + (m.descripcion().isBlank() ? "" : ": " + m.descripcion())
                 + ")." + (m.compraId() == null ? "" : " Si se pagó al registrar la compra, la compra también se anula y sus "
-                + "productos salen del inventario; si era algo que se debía, vuelve a quedar por pagar.");
+                + "productos salen del inventario; si era algo que se debía, vuelve a quedar por pagar.")
+                + (m.concepto() == Concepto.ABONO ? " El cliente vuelve a deber ese dinero." : "");
     }
 
-    /** Un pago a proveedor se anula junto con su compra. */
+    /** Un pago a proveedor se anula junto con su compra; un abono de fiado, junto con lo que bajó de la deuda. */
     public static void anular(MovimientoDinero m, Autorizacion autorizacion) {
         if (m.compraId() != null) {
             Contenedor.compras().anularPago(m.compraId(), autorizacion);
+        } else if (m.concepto() == Concepto.ABONO) {
+            Contenedor.fiado().anularAbono(m.id(), autorizacion);
         } else {
             Contenedor.dinero().anular(m.id(), autorizacion);
         }

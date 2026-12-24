@@ -211,6 +211,9 @@ public class CortesSeccion extends VistaSeccion {
             fila = renglon(fila, "Fondo inicial", Dinero.formato(r.fondoCentavos()));
             fila = renglon(fila, "+ Ventas en efectivo (recibido − cambio)", Dinero.formato(r.efectivoNetoCentavos()));
             fila = renglon(fila, "− Devoluciones en efectivo", Dinero.formato(r.devolucionesCentavos()));
+            if (r.abonosEfectivoCentavos() > 0) {
+                fila = renglon(fila, "+ Abonos de fiado en efectivo", Dinero.formato(r.abonosEfectivoCentavos()));
+            }
             if (r.entradasCentavos() > 0) {
                 fila = renglon(fila, "+ Entradas de dinero", Dinero.formato(r.entradasCentavos()));
             }
@@ -223,7 +226,13 @@ public class CortesSeccion extends VistaSeccion {
                 fila = renglon(fila, "Diferencia", textoDiferencia(t));
             }
             fila = renglon(fila, "Tarjeta (no entra al cajón)", Dinero.formato(r.tarjetaCentavos()));
-            renglon(fila, "Transferencia (no entra al cajón)", Dinero.formato(r.transferenciaCentavos()));
+            fila = renglon(fila, "Transferencia (no entra al cajón)", Dinero.formato(r.transferenciaCentavos()));
+            if (r.fiadoCentavos() > 0) {
+                fila = renglon(fila, "Fiado (no entró dinero)", Dinero.formato(r.fiadoCentavos()));
+            }
+            if (r.abonosOtrosCentavos() > 0) {
+                renglon(fila, "Abonos con tarjeta o transferencia (no entran al cajón)", Dinero.formato(r.abonosOtrosCentavos()));
+            }
         } catch (RuntimeException e) {
             if (!(e instanceof com.pos.core.service.ValidacionException)) {
                 e.printStackTrace();

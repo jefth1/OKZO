@@ -23,13 +23,17 @@ public class DirectorioService {
     /** Permiso con el que un cajero ve y agrega (proveedores); null = solo el jefe (clientes). */
     private final com.pos.core.model.Permiso verYAgregar;
 
+    /** Lo que se comprueba antes de desactivar a alguien (un cliente que debe no se puede), dentro de la transacción. */
+    private final java.util.function.LongConsumer antesDeDesactivar;
+
     public DirectorioService(ConexionBD bd, DirectorioDAO directorio, Permisos permisos, String singular,
-                             com.pos.core.model.Permiso verYAgregar) {
+                             com.pos.core.model.Permiso verYAgregar, java.util.function.LongConsumer antesDeDesactivar) {
         this.bd = bd;
         this.directorio = directorio;
         this.permisos = permisos;
         this.singular = singular;
         this.verYAgregar = verYAgregar;
+        this.antesDeDesactivar = antesDeDesactivar;
     }
 
     /** Ver y agregar: el jefe, o un cajero con el permiso del directorio. Editar y desactivar siguen siendo del jefe. */
@@ -116,6 +120,9 @@ public class DirectorioService {
         return bd.enTransaccion(c -> {
             permisos.exigirJefe();
             Contacto actual = exigir(id);
+            if (!activo) {
+                antesDeDesactivar.accept(id);
+            }
             directorio.actualizar(id, actual.nombre(), actual.telefono(), actual.notas(), activo);
             return exigir(id);
         });

@@ -85,7 +85,7 @@ public class DineroDAOSQLite implements DineroDAO {
             try (PreparedStatement ps = c.prepareStatement("SELECT "
                     + "COALESCE(SUM(CASE WHEN tipo = 'ENTRADA' THEN monto_centavos END), 0), "
                     + "COALESCE(SUM(CASE WHEN tipo = 'SALIDA' THEN monto_centavos END), 0) "
-                    + "FROM movimientos_dinero WHERE turno_id = ? AND anulado_en IS NULL")) {
+                    + "FROM movimientos_dinero WHERE turno_id = ? AND anulado_en IS NULL AND concepto <> 'ABONO'")) {
                 ps.setLong(1, turnoId);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();

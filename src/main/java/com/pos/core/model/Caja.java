@@ -21,7 +21,9 @@ public final class Caja {
     public enum MetodoPago {
         EFECTIVO("Efectivo"),
         TARJETA("Tarjeta"),
-        TRANSFERENCIA("Transferencia");
+        TRANSFERENCIA("Transferencia"),
+        /** Lo queda a deber un cliente ({@link Fiado}): no entra dinero hasta que abona. */
+        FIADO("Fiado");
 
         private final String etiqueta;
 
@@ -38,7 +40,8 @@ public final class Caja {
      * Un pago dentro del cobro.
      *
      * @param montoCentavos en efectivo, lo que entregó el cliente (el cambio se calcula aparte)
-     * @param referencia    opcional: últimos 4 dígitos de la tarjeta o folio de la transferencia
+     * @param referencia    opcional: últimos 4 dígitos de la tarjeta o folio de la transferencia; en fiado, el nombre
+     *                      del cliente
      */
     public record Pago(MetodoPago metodo, long montoCentavos, String referencia) {
 
@@ -75,14 +78,30 @@ public final class Caja {
         }
     }
 
-    /** Renglón de un ticket con nombre, unidad y precio congelados al agregarlo. */
+    /**
+     * Renglón de un ticket con nombre, unidad y precio congelados al agregarlo.
+     *
+     * @param paqueteId el paquete que se vende (six, caja), o null si es el producto tal cual
+     * @param piezas    cuántas piezas del producto lleva cada unidad del renglón (1 si no es paquete)
+     */
     public record Renglon(
             long productoId,
             String nombre,
             Unidad unidad,
             boolean esAlcohol,
             long cantidad,
-            long precioUnitarioCentavos) {
+            long precioUnitarioCentavos,
+            Long paqueteId,
+            int piezas) {
+
+        public boolean dePaquete() {
+            return paqueteId != null || piezas > 1; // si borraron el paquete, el renglón pausado conserva sus piezas
+        }
+
+        /** Lo que sale del inventario, en milésimas del producto. */
+        public long delInventario() {
+            return cantidad * piezas;
+        }
 
         public long importeCentavos() {
             return unidad.importe(precioUnitarioCentavos, cantidad);
@@ -111,8 +130,12 @@ public final class Caja {
      *
      * @param efectivoNetoCentavos efectivo que se quedó en caja por ventas (entregado − cambio)
      * @param entradasCentavos     dinero que entró al cajón sin ser venta (cambio, otro ingreso)
+     * @param fiadoCentavos        lo que se vendió fiado (no entra al cajón)
+     * @param abonosEfectivoCentavos lo que abonaron en efectivo los clientes que debían
+     * @param abonosOtrosCentavos  abonos con tarjeta o transferencia (no entran al cajón)
      * @param salidasCentavos      dinero que salió del cajón sin ser devolución (proveedores, gastos, retiros)
-     * @param esperadoCentavos     fondo + efectivo neto − devoluciones en efectivo + entradas − salidas
+     * @param esperadoCentavos     fondo + efectivo neto + abonos en efectivo − devoluciones en efectivo + entradas −
+     *                             salidas
      */
     public record ResumenCorte(
             long turnoId,
@@ -122,6 +145,9 @@ public final class Caja {
             long efectivoNetoCentavos,
             long tarjetaCentavos,
             long transferenciaCentavos,
+            long fiadoCentavos,
+            long abonosEfectivoCentavos,
+            long abonosOtrosCentavos,
             long devolucionesCentavos,
             long entradasCentavos,
             long salidasCentavos,
@@ -132,7 +158,11 @@ public final class Caja {
     public record DetalleCorte(Turno turno, ResumenCorte resumen) {
     }
 
-    /** Línea de una venta cobrada, con lo que ya se devolvió de ella. */
+    /**
+     * Línea de una venta cobrada, con lo que ya se devolvió de ella.
+     *
+     * @param piezas cuántas piezas del producto lleva cada unidad (un six se devuelve completo: regresan 6 al inventario)
+     */
     public record LineaVendida(
             long lineaId,
             long productoId,
@@ -142,15 +172,16 @@ public final class Caja {
             long cantidadDevuelta,
             long precioUnitarioCentavos,
             long importeCentavos,
-            long importeDevueltoCentavos) {
+            long importeDevueltoCentavos,
+            int piezas) {
 
         public long cantidadDisponible() {
             return cantidad - cantidadDevuelta;
         }
     }
 
-    /** Venta cobrada buscada por folio: líneas (con lo ya devuelto), pagos y cambio entregado. */
-    public record VentaDetalle(long id, long folio, String cobradaEn, long totalCentavos, long cambioCentavos,
+    /** Venta cobrada buscada por folio: quién cobró, líneas (con lo ya devuelto), pagos y cambio entregado. */
+    public record VentaDetalle(long id, long folio, String cobradaEn, String cajero, long totalCentavos, long cambioCentavos,
                                List<LineaVendida> lineas, List<Pago> pagos) {
 
         public VentaDetalle {

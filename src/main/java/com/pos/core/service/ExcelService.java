@@ -2,6 +2,7 @@ package com.pos.core.service;
 
 import com.pos.core.dao.BitacoraDAO;
 import com.pos.core.dao.CategoriaDAO;
+import com.pos.core.dao.PaqueteDAO;
 import com.pos.core.dao.ProductoDAO;
 import com.pos.core.dao.ProveedorDAO;
 import com.pos.core.dao.ReporteDAO.RenglonTicketFila;
@@ -17,6 +18,7 @@ import com.pos.core.model.Inventario.Categoria;
 import com.pos.core.model.Inventario.FiltroProductos;
 import com.pos.core.model.Inventario.Movimiento;
 import com.pos.core.model.Inventario.Proveedor;
+import com.pos.core.model.Paquete;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Reportes.CorteHistorial;
 import com.pos.core.model.Reportes.Periodo;
@@ -69,16 +71,18 @@ public class ExcelService {
     private final ProductoDAO productos;
     private final CategoriaDAO categorias;
     private final ProveedorDAO proveedores;
+    private final PaqueteDAO paquetes;
     private final ReporteService reportes;
     private final Permisos permisos;
     private final BitacoraDAO bitacora;
 
     public ExcelService(ConexionBD bd, ProductoDAO productos, CategoriaDAO categorias, ProveedorDAO proveedores,
-                        ReporteService reportes, Permisos permisos, BitacoraDAO bitacora) {
+                        PaqueteDAO paquetes, ReporteService reportes, Permisos permisos, BitacoraDAO bitacora) {
         this.bd = bd;
         this.productos = productos;
         this.categorias = categorias;
         this.proveedores = proveedores;
+        this.paquetes = paquetes;
         this.reportes = reportes;
         this.permisos = permisos;
         this.bitacora = bitacora;
@@ -86,13 +90,14 @@ public class ExcelService {
 
     // ---------- Productos e inventario ----------
 
-    private record Catalogo(List<Producto> productos, Map<Long, String> categorias, Map<Long, String> proveedores) {
+    private record Catalogo(List<Producto> productos, List<Paquete> paquetes, Map<Long, String> categorias,
+                            Map<Long, String> proveedores) {
     }
 
     private Catalogo catalogo() {
         return bd.enLectura(c -> {
             permisos.exigirJefe();
-            return new Catalogo(productos.listar(new FiltroProductos("", null, true, false)),
+            return new Catalogo(productos.listar(new FiltroProductos("", null, true, false)), paquetes.todos(),
                     categorias.listar(true).stream().collect(Collectors.toMap(Categoria::id, Categoria::nombre)),
                     proveedores.listar(true).stream().collect(Collectors.toMap(Proveedor::id, Proveedor::nombre)));
         });
@@ -109,6 +114,15 @@ public class ExcelService {
                         new Pesos(p.precioCentavos()), p.costoCentavos() == 0 ? null : new Pesos(p.costoCentavos()),
                         new Cantidad(p.existencia(), p.unidad()), new Cantidad(p.stockMinimo(), p.unidad()),
                         p.esAlcohol(), nombre(cat.proveedores(), p.proveedorId()), p.activo());
+            }
+            if (!cat.paquetes().isEmpty()) {
+                Map<Long, String> nombres = cat.productos().stream()
+                        .collect(Collectors.toMap(Producto::id, Producto::nombre));
+                libro.hoja("Paquetes", "Producto", "Paquete", "Piezas", "Precio", "Código de barras");
+                for (Paquete k : cat.paquetes()) {
+                    libro.fila(nombres.get(k.productoId()), k.nombre(), k.piezas(), new Pesos(k.precioCentavos()),
+                            k.codigoBarras());
+                }
             }
         });
         return hecha.conRegistros(cat.productos().size());
@@ -234,6 +248,7 @@ public class ExcelService {
             libro.fila("Mercancía que hay hoy en la tienda (a su costo)", new Pesos(r.enMercanciaCentavos()));
             libro.fila("Retiros del jefe", new Pesos(r.retirosCentavos()));
             libro.fila("Se debe hoy a proveedores", new Pesos(r.porPagarCentavos()));
+            libro.fila("Deben hoy los clientes (fiado)", new Pesos(r.porCobrarCentavos()));
             libro.fila("Productos vendidos sin costo registrado", r.productosSinCosto());
             libro.hoja("Entradas y salidas", "Fecha", "Motivo", "Detalle", "Entrada", "Salida", "De dónde", "Quién", "Anulado");
             for (MovimientoDinero m : r.movimientos()) {

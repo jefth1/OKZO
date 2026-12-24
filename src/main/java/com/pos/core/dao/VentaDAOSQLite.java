@@ -190,7 +190,8 @@ public class VentaDAOSQLite implements VentaDAO {
                 id = llaveGenerada(ps);
             }
             insertarRenglones(c, id, renglones);
-            // El costo se congela al cobrar (ganancia estimada de Reportes): el que tiene el producto en este momento
+            // El costo se congela al cobrar (ganancia estimada de Reportes): el de UNA pieza en este momento, también en
+            // los paquetes (Reportes cuenta las piezas)
             try (PreparedStatement ps = c.prepareStatement("UPDATE venta_lineas SET costo_unitario_centavos = "
                     + "(SELECT p.costo_centavos FROM productos p WHERE p.id = venta_lineas.producto_id) WHERE venta_id = ?")) {
                 ps.setLong(1, id);
@@ -273,10 +274,11 @@ public class VentaDAOSQLite implements VentaDAO {
     @Override
     public Optional<VentaDetalle> buscarPorFolio(long folio) {
         return bd.usar(c -> {
-            String sql = "SELECT id, folio, cobrada_en, total_centavos, cambio_centavos FROM ventas "
-                    + "WHERE folio = ? AND estado = 'COBRADA'";
+            String sql = "SELECT v.id, v.folio, v.cobrada_en, v.total_centavos, v.cambio_centavos, u.nombre AS cajero "
+                    + "FROM ventas v JOIN usuarios u ON u.id = v.usuario_id WHERE v.folio = ? AND v.estado = 'COBRADA'";
             long id;
             String cobradaEn;
+            String cajero;
             long total;
             long cambio;
             try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -287,12 +289,13 @@ public class VentaDAOSQLite implements VentaDAO {
                     }
                     id = rs.getLong("id");
                     cobradaEn = rs.getString("cobrada_en");
+                    cajero = rs.getString("cajero");
                     total = rs.getLong("total_centavos");
                     cambio = rs.getLong("cambio_centavos");
                 }
             }
             String sqlLineas = "SELECT l.id, l.producto_id, l.nombre, l.unidad, l.cantidad, l.precio_unitario_centavos, "
-                    + "l.importe_centavos, COALESCE(SUM(d.cantidad), 0) AS devuelto, "
+                    + "l.importe_centavos, l.piezas, COALESCE(SUM(d.cantidad), 0) AS devuelto, "
                     + "COALESCE(SUM(d.importe_centavos), 0) AS importe_devuelto "
                     + "FROM venta_lineas l LEFT JOIN devolucion_lineas d ON d.venta_linea_id = l.id "
                     + "WHERE l.venta_id = ? GROUP BY l.id ORDER BY l.renglon";
@@ -304,7 +307,7 @@ public class VentaDAOSQLite implements VentaDAO {
                         lineas.add(new LineaVendida(rs.getLong("id"), rs.getLong("producto_id"), rs.getString("nombre"),
                                 Unidad.valueOf(rs.getString("unidad")), rs.getLong("cantidad"), rs.getLong("devuelto"),
                                 rs.getLong("precio_unitario_centavos"), rs.getLong("importe_centavos"),
-                                rs.getLong("importe_devuelto")));
+                                rs.getLong("importe_devuelto"), rs.getInt("piezas")));
                     }
                 }
             }
@@ -318,13 +321,13 @@ public class VentaDAOSQLite implements VentaDAO {
                     }
                 }
             }
-            return Optional.of(new VentaDetalle(id, folio, cobradaEn, total, cambio, lineas, pagos));
+            return Optional.of(new VentaDetalle(id, folio, cobradaEn, cajero, total, cambio, lineas, pagos));
         });
     }
 
     private static void insertarRenglones(Connection c, long ventaId, List<Renglon> renglones) throws SQLException {
         String sql = "INSERT INTO venta_lineas (venta_id, renglon, producto_id, nombre, unidad, es_alcohol, cantidad, "
-                + "precio_unitario_centavos, importe_centavos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "precio_unitario_centavos, importe_centavos, paquete_id, piezas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             int numero = 1;
             for (Renglon r : renglones) {
@@ -337,6 +340,8 @@ public class VentaDAOSQLite implements VentaDAO {
                 ps.setLong(7, r.cantidad());
                 ps.setLong(8, r.precioUnitarioCentavos());
                 ps.setLong(9, r.importeCentavos());
+                ps.setObject(10, r.paqueteId());
+                ps.setInt(11, r.piezas());
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -344,16 +349,18 @@ public class VentaDAOSQLite implements VentaDAO {
     }
 
     private static List<Renglon> renglones(Connection c, long ventaId) throws SQLException {
-        String sql = "SELECT producto_id, nombre, unidad, es_alcohol, cantidad, precio_unitario_centavos "
+        String sql = "SELECT producto_id, nombre, unidad, es_alcohol, cantidad, precio_unitario_centavos, paquete_id, piezas "
                 + "FROM venta_lineas WHERE venta_id = ? ORDER BY renglon";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setLong(1, ventaId);
             try (ResultSet rs = ps.executeQuery()) {
                 List<Renglon> lista = new ArrayList<>();
                 while (rs.next()) {
+                    long paquete = rs.getLong("paquete_id");
+                    Long paqueteId = rs.wasNull() ? null : paquete;
                     lista.add(new Renglon(rs.getLong("producto_id"), rs.getString("nombre"),
                             Unidad.valueOf(rs.getString("unidad")), rs.getInt("es_alcohol") == 1,
-                            rs.getLong("cantidad"), rs.getLong("precio_unitario_centavos")));
+                            rs.getLong("cantidad"), rs.getLong("precio_unitario_centavos"), paqueteId, rs.getInt("piezas")));
                 }
                 return lista;
             }

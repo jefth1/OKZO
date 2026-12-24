@@ -72,8 +72,17 @@ public class CorteDialogo extends Dialogo<Turno> {
         fila(2, "Efectivo de ventas (sin el cambio)", r.efectivoNetoCentavos());
         fila(3, "Tarjeta", r.tarjetaCentavos());
         fila(4, "Transferencia", r.transferenciaCentavos());
-        fila(5, "Devoluciones en efectivo", -r.devolucionesCentavos());
-        int n = 6;
+        int n = 5;
+        if (r.fiadoCentavos() > 0) {
+            fila(n++, "Fiado (no entró dinero)", r.fiadoCentavos());
+        }
+        fila(n++, "Devoluciones en efectivo", -r.devolucionesCentavos());
+        if (r.abonosEfectivoCentavos() > 0) {
+            fila(n++, "Abonos de fiado en efectivo", r.abonosEfectivoCentavos());
+        }
+        if (r.abonosOtrosCentavos() > 0) {
+            fila(n++, "Abonos con tarjeta o transferencia (no están en la caja)", r.abonosOtrosCentavos());
+        }
         if (r.entradasCentavos() > 0) {
             fila(n++, "Entradas de dinero", r.entradasCentavos());
         }
