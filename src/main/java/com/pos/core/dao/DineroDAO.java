@@ -20,7 +20,7 @@ public interface DineroDAO {
 
     void anular(long id, int jefeId, String fecha);
 
-    /** Lo que entró y salió del cajón en ese turno, sin lo anulado. */
+    /** Lo que entró y salió del cajón en ese turno, sin lo anulado ni los abonos de fiado (esos los da {@link FiadoDAO}). */
     TotalesDinero totalesDelTurno(long turnoId);
 
     /** Del más reciente al más antiguo; incluye lo anulado (con su marca). */

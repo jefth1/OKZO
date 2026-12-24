@@ -1,7 +1,7 @@
 package com.pos.modulos.trabajador.dialogos;
 
 import com.pos.app.Contenedor;
-import com.pos.core.model.Producto;
+import com.pos.core.model.Articulo;
 import com.pos.core.model.Unidad;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
@@ -21,21 +21,25 @@ import javafx.util.Duration;
  * se ve es de un texto anterior y no vale: Enter, la flecha abajo o «Agregar» primero buscan el texto actual en el
  * acto, así nunca se agrega un producto de una búsqueda vieja.
  */
-public class BusquedaDialogo extends Dialogo<Producto> {
+public class BusquedaDialogo extends Dialogo<Articulo> {
 
     /** Pausa tras la última tecla antes de buscar. */
     static final Duration ESPERA = Duration.millis(150);
 
     private final TextField texto = new TextField();
-    private final ListView<Producto> resultados = new ListView<>();
+    private final ListView<Articulo> resultados = new ListView<>();
     private final PauseTransition espera = new PauseTransition(ESPERA);
     /** Texto con el que se llenó la lista; si no es el del campo, la lista no vale. */
     private String buscado = "";
     /** Fila que el cajero tenía elegida antes de editar el texto: si vuelve al mismo texto, se le devuelve esa. */
-    private Producto elegidoAntesDeEditar;
+    private Articulo elegidoAntesDeEditar;
 
-    public BusquedaDialogo() {
+    private final boolean conPaquetes;
+
+    /** @param conPaquetes true en Caja: también ofrece el six, la caja…; false donde se elige un producto */
+    public BusquedaDialogo(boolean conPaquetes) {
         super("Buscar producto");
+        this.conPaquetes = conPaquetes;
         tarjeta.getStyleClass().add("dialogo-ancho");
         texto.setPromptText("Escribe al menos 2 letras del nombre o del código");
         resultados.setPlaceholder(new Label("Escribe para buscar"));
@@ -53,12 +57,13 @@ public class BusquedaDialogo extends Dialogo<Producto> {
             }
 
             @Override
-            protected void updateItem(Producto p, boolean vacio) {
-                super.updateItem(p, vacio);
-                setText(vacio || p == null ? null : p.nombre() + "   ·   " + Dinero.formato(p.precioCentavos())
-                        + (p.unidad() == Unidad.KG ? " / kg" : "")
-                        + (p.esAlcohol() ? "   ·   Alcohol" : "")
-                        + (p.codigoBarras() == null ? "" : "   ·   " + p.codigoBarras()));
+            protected void updateItem(Articulo a, boolean vacio) {
+                super.updateItem(a, vacio);
+                setText(vacio || a == null ? null : a.nombre() + (a.paquete() == null ? "" : " (" + a.piezas() + " piezas)")
+                        + "   ·   " + Dinero.formato(a.precioCentavos())
+                        + (a.producto().unidad() == Unidad.KG ? " / kg" : "")
+                        + (a.producto().esAlcohol() ? "   ·   Alcohol" : "")
+                        + (a.codigoBarras() == null ? "" : "   ·   " + a.codigoBarras()));
             }
         });
         espera.setOnFinished(e -> asegurarVigente());
@@ -125,7 +130,7 @@ public class BusquedaDialogo extends Dialogo<Producto> {
             // Se escribió y se borró algo antes de la pausa: la lista sigue valiendo. Vuelve a quedar elegida la fila
             // que el cajero había elegido; si no había, la primera se resalta y se espera otra confirmación (true).
             // El recuerdo se usa una sola vez: si después desmarca la fila, no vuelve
-            Producto recordado = elegidoAntesDeEditar;
+            Articulo recordado = elegidoAntesDeEditar;
             elegidoAntesDeEditar = null;
             if (resultados.getSelectionModel().isEmpty() && !resultados.getItems().isEmpty()) {
                 if (recordado != null && resultados.getItems().contains(recordado)) {
@@ -140,7 +145,7 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         resultados.getItems().clear(); // lo de antes ya no vale, aunque la búsqueda falle
         buscado = null; // y la lista vacía no es de ningún texto: volver al anterior también busca
         try {
-            resultados.getItems().setAll(Contenedor.catalogo().buscar(consulta));
+            resultados.getItems().setAll(Contenedor.catalogo().buscar(consulta, conPaquetes));
             resultados.setPlaceholder(new Label(consulta.trim().length() < 2
                     ? "Escribe para buscar" : "Sin resultados para «" + consulta.trim() + "»"));
             resultados.getSelectionModel().selectFirst(); // a la vista: es lo que agrega «Agregar»
@@ -168,7 +173,7 @@ public class BusquedaDialogo extends Dialogo<Producto> {
         return espera.getStatus() == javafx.animation.Animation.Status.RUNNING;
     }
 
-    private void elegir(Producto p) {
+    private void elegir(Articulo p) {
         if (p == null) {
             error("Elige un producto de la lista.");
             return;

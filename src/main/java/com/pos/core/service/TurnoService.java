@@ -3,6 +3,7 @@ package com.pos.core.service;
 import com.pos.core.dao.BitacoraDAO;
 import com.pos.core.dao.DevolucionDAO;
 import com.pos.core.dao.DineroDAO;
+import com.pos.core.dao.FiadoDAO;
 import com.pos.core.dao.TurnoDAO;
 import com.pos.core.dao.VentaDAO;
 import com.pos.core.db.ConexionBD;
@@ -11,6 +12,7 @@ import com.pos.core.model.Caja.MetodoPago;
 import com.pos.core.model.Caja.ResumenCorte;
 import com.pos.core.model.Caja.Turno;
 import com.pos.core.model.Evento;
+import com.pos.core.model.Fiado.AbonosTurno;
 import com.pos.core.model.Finanzas.TotalesDinero;
 import com.pos.core.model.Usuario;
 import com.pos.core.util.Dinero;
@@ -35,17 +37,19 @@ public class TurnoService {
     private final VentaDAO ventas;
     private final DevolucionDAO devoluciones;
     private final DineroDAO dinero;
+    private final FiadoDAO fiado;
     private final Permisos permisos;
     private final BitacoraDAO bitacora;
     private final Clock reloj;
 
     public TurnoService(ConexionBD bd, TurnoDAO turnos, VentaDAO ventas, DevolucionDAO devoluciones,
-                        DineroDAO dinero, Permisos permisos, BitacoraDAO bitacora, Clock reloj) {
+                        DineroDAO dinero, FiadoDAO fiado, Permisos permisos, BitacoraDAO bitacora, Clock reloj) {
         this.bd = bd;
         this.turnos = turnos;
         this.ventas = ventas;
         this.devoluciones = devoluciones;
         this.dinero = dinero;
+        this.fiado = fiado;
         this.permisos = permisos;
         this.bitacora = bitacora;
         this.reloj = reloj;
@@ -168,7 +172,7 @@ public class TurnoService {
     public static class CorteDesactualizadoException extends ValidacionException {
 
         public CorteDesactualizadoException() {
-            super("Hubo ventas, devoluciones o entradas y salidas de dinero desde que abriste el corte: revisa las cifras actualizadas y confirma otra vez.");
+            super("Hubo ventas, abonos, devoluciones o entradas y salidas de dinero desde que abriste el corte: revisa las cifras actualizadas y confirma otra vez.");
         }
     }
 
@@ -179,10 +183,12 @@ public class TurnoService {
         var cobradas = ventas.cobradasDelTurno(turno.id());
         long totalVendido = cobradas.stream().mapToLong(v -> v.totalCentavos()).sum();
         TotalesDinero movido = dinero.totalesDelTurno(turno.id());
+        AbonosTurno abonos = fiado.abonosDelTurno(turno.id());
         return new ResumenCorte(turno.id(), turno.fondoCentavos(), cobradas.size(), totalVendido, efectivoNeto,
-                pagos.get(MetodoPago.TARJETA), pagos.get(MetodoPago.TRANSFERENCIA), devuelto,
-                movido.entradasCentavos(), movido.salidasCentavos(), turno.fondoCentavos() + efectivoNeto - devuelto
-                        + movido.entradasCentavos() - movido.salidasCentavos());
+                pagos.get(MetodoPago.TARJETA), pagos.get(MetodoPago.TRANSFERENCIA), pagos.get(MetodoPago.FIADO),
+                abonos.efectivoCentavos(), abonos.otrosCentavos(), devuelto,
+                movido.entradasCentavos(), movido.salidasCentavos(), turno.fondoCentavos() + efectivoNeto
+                        + abonos.efectivoCentavos() - devuelto + movido.entradasCentavos() - movido.salidasCentavos());
     }
 
     /** "$0.00", "sobrante de $5.00" o "faltante de $12.50". */

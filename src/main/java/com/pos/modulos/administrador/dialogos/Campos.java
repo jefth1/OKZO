@@ -44,7 +44,7 @@ public final class Campos {
 
     /** Ejemplo para el campo según la unidad. */
     public static String ejemploCantidad(Unidad unidad) {
-        return unidad == Unidad.PIEZA ? "Piezas, por ejemplo 12" : "Kilos, por ejemplo 2.5";
+        return unidad == Unidad.PIEZA ? "Piezas: 12, o 3x24 si son cajas" : "Kilos, por ejemplo 2.5";
     }
 
     /**

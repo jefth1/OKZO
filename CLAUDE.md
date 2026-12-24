@@ -27,7 +27,8 @@ Claude Opus actúa como **desarrollador principal especializado en puntos de ven
 
 ## Estado
 - [x] Módulo 1: Login (configuración inicial, login PIN/contraseña, apariencia por trabajador)
-- [x] Módulo 2: Caja (venta, cobro, pausas, devoluciones, cancelación, apertura y corte; impresión de ticket pendiente)
+- [x] Módulo 2: Caja (venta, cobro, pausas, devoluciones, cancelación, apertura y corte)
 - [x] Módulo 3: Jefe — [x] sección C (productos, categorías, inventario) · [x] D (usuarios, proveedores, clientes, configuración) · [x] E1 (inicio, reportes, cortes) · [x] E2 (Excel: exportar e importar inventario)
 - [x] Versión 1.0.1 (rama `version-1.0.1`, PR #1, plan en `contexto/05-modulos.md`): G1 datos seguros · G2 caja · G3 permisos del cajero · G4 pulido, limpieza y lanzamiento. Publicada el 2026-12-07. Sin impresión de tickets.
-- [x] Versión 1.1.0 (rama `proveedores-y-dinero`): administrar la tienda — días de visita y compras a proveedores, entradas y salidas de dinero, sección Dinero; OKZO se actualiza solo (ver «Versión 1.1.0» en `contexto/05-modulos.md`). Falta: fusionar el PR y subir la etiqueta `v1.1.0` (lo decide el dueño).
+- [x] Versión 1.1.0 (rama `proveedores-y-dinero`): administrar la tienda — días de visita y compras a proveedores, entradas y salidas de dinero, sección Dinero; OKZO se actualiza solo (ver «Versión 1.1.0» en `contexto/05-modulos.md`). Publicada el 2026-12-20.
+- [x] Versión 1.2.0 (rama `ticket-fiado-cajas`): ticket impreso, fiado, y venta por caja, paquete y pieza (ver «Versión 1.2.0» en `contexto/05-modulos.md`). Falta: probar con una impresora de verdad, fusionar el PR y subir la etiqueta `v1.2.0` (lo decide el dueño).

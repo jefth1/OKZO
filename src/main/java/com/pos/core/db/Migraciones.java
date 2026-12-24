@@ -34,7 +34,8 @@ public final class Migraciones {
             "V10__busqueda_y_alcohol.sql",
             "V11__permisos_usuario.sql",
             "V12__altas_por_aprobar.sql",
-            "V13__compras_y_dinero.sql"
+            "V13__compras_y_dinero.sql",
+            "V14__paquetes_fiado_ticket.sql"
     );
 
     /** Versión que agregó {@code productos.nombre_busqueda}. */

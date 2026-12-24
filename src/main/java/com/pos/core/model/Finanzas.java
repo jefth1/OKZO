@@ -28,7 +28,9 @@ public final class Finanzas {
         GASTO(TipoDinero.SALIDA, "Gasto"),
         RETIRO(TipoDinero.SALIDA, "Retiro del jefe"),
         CAMBIO(TipoDinero.ENTRADA, "Cambio o fondo"),
-        OTRO_INGRESO(TipoDinero.ENTRADA, "Otro ingreso");
+        OTRO_INGRESO(TipoDinero.ENTRADA, "Otro ingreso"),
+        /** Un cliente pagó de lo que debía. No es ganancia: la venta ya contó el día que se fió. */
+        ABONO(TipoDinero.ENTRADA, "Abono de fiado");
 
         private final TipoDinero tipo;
         private final String etiqueta;
@@ -51,8 +53,9 @@ public final class Finanzas {
             return this == GASTO || this == OTRO_INGRESO;
         }
 
+        /** Los que se eligen al registrar una entrada o salida. Los abonos se reciben desde la cuenta del cliente. */
         public static List<Concepto> de(TipoDinero tipo) {
-            return Arrays.stream(values()).filter(c -> c.tipo == tipo).toList();
+            return Arrays.stream(values()).filter(c -> c.tipo == tipo && c != ABONO).toList();
         }
     }
 
@@ -171,12 +174,13 @@ public final class Finanzas {
      * @param invertidoCentavos    mercancía comprada en el periodo, pagada o no
      * @param enMercanciaCentavos  lo que costó la mercancía que hay hoy en la tienda (no depende del periodo)
      * @param porPagarCentavos     lo que se debe hoy a los proveedores (no depende del periodo)
+     * @param porCobrarCentavos    lo que deben hoy los clientes a los que se les fió (no depende del periodo)
      * @param productosSinCosto    productos vendidos sin costo registrado: la ganancia sale más alta de lo real
      */
     public record ResumenDinero(Periodo periodo, long ventasNetasCentavos, long costoVendidoCentavos,
                                 long gastosCentavos, long otrosIngresosCentavos, long retirosCentavos,
                                 long invertidoCentavos, long enMercanciaCentavos, long porPagarCentavos,
-                                int productosSinCosto,
+                                long porCobrarCentavos, int productosSinCosto,
                                 List<MovimientoDinero> movimientos, List<TotalPorNombre> porProveedor,
                                 List<TotalPorNombre> porGasto) {
 

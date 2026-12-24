@@ -1,6 +1,7 @@
 package com.pos.core.db;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.nio.file.Path;
 import java.sql.ResultSet;
@@ -148,6 +149,39 @@ class MigracionesTest {
         Migraciones.aplicar(nueva);
         nueva.usar(c -> c.createStatement().executeUpdate("INSERT INTO tienda (id, nombre) VALUES (1, 'Nueva')"));
         assertEquals(32, entero(nueva, "SELECT length(identificador) FROM tienda"));
+    }
+
+    @Test
+    void unaTiendaEn110ConservaSusPagosYPuedeFiar() {
+        ConexionBD bd = new ConexionBD(carpeta.resolve("v13.db"));
+        Migraciones.aplicarHasta(bd, 13);
+        bd.usar(c -> {
+            var s = c.createStatement();
+            s.executeUpdate("INSERT INTO usuarios (nombre, rol, hash_secreto) VALUES ('Ana', 'TRABAJADOR', 'y')");
+            s.executeUpdate("INSERT INTO turnos (abierto_por, fondo_centavos, abierto_en) VALUES (1, 0, '2026-12-20 08:00:00')");
+            s.executeUpdate("INSERT INTO productos (codigo_barras, nombre, unidad, precio_centavos, existencia) "
+                    + "VALUES ('7501', 'Leche', 'PIEZA', 2950, 22000)");
+            s.executeUpdate("INSERT INTO ventas (folio, turno_id, usuario_id, estado, creada_en, cobrada_en, total_centavos, "
+                    + "cambio_centavos) VALUES (1, 1, 1, 'COBRADA', '2026-12-20 09:00:00', '2026-12-20 09:00:00', 2950, 50)");
+            s.executeUpdate("INSERT INTO venta_lineas (venta_id, renglon, producto_id, nombre, unidad, es_alcohol, cantidad, "
+                    + "precio_unitario_centavos, importe_centavos) VALUES (1, 0, 1, 'Leche', 'PIEZA', 0, 1000, 2950, 2950)");
+            s.executeUpdate("INSERT INTO pagos (venta_id, metodo, monto_centavos, referencia) VALUES "
+                    + "(1, 'TARJETA', 1000, '1234'), (1, 'EFECTIVO', 2000, '')");
+            return null;
+        });
+        new com.pos.core.dao.TiendaDAOSQLite(bd).guardarNombre("Abarrotes Mary");
+        Migraciones.aplicar(bd);
+        var venta = new com.pos.core.dao.VentaDAOSQLite(bd).buscarPorFolio(1).orElseThrow();
+        assertEquals(java.util.List.of(new com.pos.core.model.Caja.Pago(com.pos.core.model.Caja.MetodoPago.TARJETA, 1000, "1234"),
+                new com.pos.core.model.Caja.Pago(com.pos.core.model.Caja.MetodoPago.EFECTIVO, 2000, "")), venta.pagos());
+        assertEquals("Ana", venta.cajero());
+        assertEquals(1, venta.lineas().get(0).piezas());
+        assertEquals(1, entero(bd, "SELECT COUNT(*) FROM permisos_usuario WHERE permiso = 'FIADO'"));
+        assertEquals(1, entero(bd, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_pagos_venta'"));
+        bd.usar(c -> c.createStatement().executeUpdate(
+                "INSERT INTO pagos (venta_id, metodo, monto_centavos) VALUES (1, 'FIADO', 100)"));
+        assertFalse(new com.pos.core.dao.TiendaDAOSQLite(bd).ajustesTicket().hayImpresora(), "Sigue sin imprimir hasta que lo elija");
+        assertEquals(0, entero(bd, "SELECT COUNT(*) FROM pragma_foreign_key_check"));
     }
 
     @Test

@@ -1,4 +1,4 @@
-## OKZO 1.1.0 · Punto de venta
+## OKZO 1.2.0 · Punto de venta
 
 Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java): no hay que instalar nada más.
 
@@ -16,38 +16,31 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 
 ### Qué hay de nuevo
 
-OKZO ahora también **administra la tienda**: cuánto ganas, en qué se va el dinero y cuánto inviertes.
-
-- **Entradas y salidas de dinero:** en Caja, con **F11**, anota lo que sale (pagar a un proveedor, la luz, lo que se
-  lleva el jefe) y lo que entra (cambio, otros ingresos). El corte ya lo toma en cuenta: pagarle a un proveedor con
-  dinero de la caja deja de verse como faltante.
-- **Proveedores:**
-  - qué días viene cada uno (Inicio te dice quién te visita hoy) y cuándo es su próxima visita;
-  - qué productos le compras, cuántos quedan y a cuánto te los dio la última vez;
-  - cuánto le has comprado este mes y en total, y cuánto le debes;
-  - **Registrar compra:** sus productos ya salen en la lista; escribes cuántos llegaron y entran solos al inventario.
-- **Dinero** (nueva sección del jefe): ventas, costo, gastos y **ganancia** del día, la semana, el mes o las fechas que
-  elijas; aparte, lo **invertido en mercancía**. Se exporta a Excel.
-- **OKZO se actualiza solo:** cuando salga una versión nueva, Inicio te avisa, te dice qué trae y la instala con un
-  botón. Tú decides cuándo.
+- **Ticket impreso.** En **Configuración → Ticket** eliges la impresora (térmica de 80 o 58 mm, o una normal), los datos
+  de tu tienda y el mensaje final; ahí mismo ves cómo queda. Sale en cada cobro o solo cuando lo pides con **Ctrl+P**, y
+  puede abrir el cajón de dinero.
+- **Fiado.**
+  - Tú decides, en **Clientes**, a quién se le fía y hasta cuánto. Si se pasa, Caja pide tu contraseña.
+  - Al cobrar, «Fiado» es una forma de pago más: puede dejar una parte y deber el resto.
+  - En Caja, con **F1**, ves cuánto debe cada quien y recibes sus abonos; los de efectivo ya cuentan en el corte.
+- **Six, cajas y sueltos.** En **Productos → «Paquetes (six, caja…)»** pones el precio y el código del six, la caja o la
+  cajetilla. Se vende el paquete o la pieza y todo sale de la misma existencia.
+- Al recibir mercancía puedes escribir **3x24** si llegaron 3 cajas de 24.
 
 ### Al actualizar
 
-**Esta vez descárgala de aquí e instálala encima de la que tienes, con OKZO cerrado.** Las siguientes ya te las ofrece
-OKZO.
+Si tienes la 1.1.0, **Inicio te ofrece esta versión** y la instala con un botón. Desde una versión anterior, descárgala
+de aquí e instálala encima, con OKZO cerrado. Tus datos se conservan y antes se guarda un respaldo.
 
-Tus datos se conservan y antes se guarda un respaldo. Las entradas de mercancía que ya tenías con costo cuentan como
-compras desde el primer día.
-
-- **Revisa los permisos:** tus cajeros reciben «Entradas y salidas de dinero». Inicio te lo recuerda; se cambia en
-  **Usuarios → Permisos**.
-- **Anota los días** de tus proveedores en **Proveedores → Editar**.
-- Si vienes de la 1.0.0, Caja no vende alcohol hasta que confirmes el horario en **Configuración → Venta de alcohol**.
+- **Haz la prueba de tu impresora** en Configuración → Ticket → «Imprimir prueba». Si salen letras raras, marca
+  «Imprimir sin acentos».
+- **Revisa los permisos:** tus cajeros reciben «Fiar y recibir abonos», pero no pueden fiarle a nadie hasta que marques a
+  qué clientes. Se cambia en **Usuarios → Permisos**.
+- **¿Ya te deben?** Anótalo en **Clientes → «Ver su cuenta»**, con lo que dice tu libreta.
+- Para vender sueltos, el producto debe ser la pieza (el cigarro) y la cajetilla, su paquete.
 - Después de actualizar, las versiones anteriores ya no abren esos datos.
 
 ### Respalda fuera de la computadora
 
 Entra a **Configuración → Respaldos**, pulsa **«Respaldar en otra carpeta…»** y elige la memoria USB («Respaldar
 ahora» guarda en la computadora). Guárdala en un lugar seguro: la copia trae los datos de la tienda.
-
-**No imprime tickets** en esta versión: la venta se cobra y se registra igual.

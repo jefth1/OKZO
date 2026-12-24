@@ -72,10 +72,11 @@ public class ReporteDAOSQLite implements ReporteDAO {
 
     @Override
     public List<DevolucionFila> devoluciones(String desde, String hasta) {
-        return consultar("SELECT d.usuario_id, u.nombre, d.creada_en, d.total_centavos "
+        return consultar("SELECT d.usuario_id, u.nombre, d.creada_en, d.total_centavos, d.a_fiado_centavos "
                         + "FROM devoluciones d JOIN usuarios u ON u.id = d.usuario_id "
                         + "WHERE d.creada_en >= ? AND d.creada_en < ? ORDER BY d.creada_en",
-                desde, hasta, rs -> new DevolucionFila(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getLong(4)));
+                desde, hasta, rs -> new DevolucionFila(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getLong(4),
+                        rs.getLong(5)));
     }
 
     @Override
@@ -88,8 +89,8 @@ public class ReporteDAOSQLite implements ReporteDAO {
     @Override
     public List<LineaFila> lineasVendidas(String desde, String hasta) {
         // El nombre es el actual del producto (si lo renombraron, el reporte lo agrupa con su nombre de hoy)
-        return consultar("SELECT l.producto_id, p.nombre, l.unidad, l.cantidad, l.importe_centavos, "
-                        + "COALESCE(l.costo_unitario_centavos, p.costo_centavos), l.cantidad, 0 "
+        return consultar("SELECT l.producto_id, p.nombre, l.unidad, l.cantidad * l.piezas, l.importe_centavos, "
+                        + "COALESCE(l.costo_unitario_centavos, p.costo_centavos), l.cantidad * l.piezas, 0 "
                         + "FROM venta_lineas l JOIN ventas v ON v.id = l.venta_id JOIN productos p ON p.id = l.producto_id "
                         + "WHERE v.estado = 'COBRADA' AND v.cobrada_en >= ? AND v.cobrada_en < ?",
                 desde, hasta, ReporteDAOSQLite::linea);
@@ -97,9 +98,9 @@ public class ReporteDAOSQLite implements ReporteDAO {
 
     @Override
     public List<LineaFila> lineasDevueltas(String desde, String hasta) {
-        return consultar("SELECT l.producto_id, p.nombre, l.unidad, dl.cantidad, dl.importe_centavos, "
-                        + "COALESCE(l.costo_unitario_centavos, p.costo_centavos), l.cantidad, "
-                        + "(SELECT COALESCE(SUM(x.cantidad), 0) FROM devolucion_lineas x "
+        return consultar("SELECT l.producto_id, p.nombre, l.unidad, dl.cantidad * l.piezas, dl.importe_centavos, "
+                        + "COALESCE(l.costo_unitario_centavos, p.costo_centavos), l.cantidad * l.piezas, "
+                        + "(SELECT COALESCE(SUM(x.cantidad), 0) * l.piezas FROM devolucion_lineas x "
                         + "  WHERE x.venta_linea_id = dl.venta_linea_id AND x.id < dl.id) "
                         + "FROM devolucion_lineas dl JOIN devoluciones d ON d.id = dl.devolucion_id "
                         + "JOIN venta_lineas l ON l.id = dl.venta_linea_id JOIN productos p ON p.id = l.producto_id "

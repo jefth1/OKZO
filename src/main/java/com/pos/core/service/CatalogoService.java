@@ -1,48 +1,77 @@
 package com.pos.core.service;
 
+import com.pos.core.dao.PaqueteDAO;
 import com.pos.core.dao.ProductoDAO;
+import com.pos.core.model.Articulo;
+import com.pos.core.model.Paquete;
 import com.pos.core.model.Producto;
+import com.pos.core.util.Textos;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 
-/** Búsqueda de productos para la caja. */
+/** Búsqueda de productos, y de sus paquetes, para la caja. */
 public class CatalogoService {
 
     /** Resultados máximos de la búsqueda por nombre (F2). */
     public static final int MAX_RESULTADOS = 30;
 
     private final ProductoDAO productos;
+    private final PaqueteDAO paquetes;
 
-    public CatalogoService(ProductoDAO productos) {
+    public CatalogoService(ProductoDAO productos, PaqueteDAO paquetes) {
         this.productos = productos;
+        this.paquetes = paquetes;
     }
 
     /**
-     * Producto activo por código de barras (lo que manda el lector).
+     * Producto activo, o su paquete, por código de barras (lo que manda el lector).
      *
      * @throws ValidacionException si está vacío o no existe, con qué hacer
      */
-    public Producto porCodigo(String codigo) {
+    public Articulo porCodigo(String codigo) {
         String limpio = codigo == null ? "" : codigo.trim();
         if (limpio.isEmpty()) {
             throw new ValidacionException("Escanea o escribe un código.");
         }
         // Caja no usa el costo (la venta lo toma de la base al cobrar): no se le entrega a nadie desde aquí
-        Producto p = productos.buscarPorCodigo(limpio).map(Permisos::sinCosto)
+        Articulo a = productos.buscarPorCodigo(limpio).map(Permisos::sinCosto).map(Articulo::de)
+                .or(() -> paquetePorCodigo(limpio))
                 .orElseThrow(() -> new ValidacionException(
                         "No encontramos el código «" + limpio + "». Búscalo por nombre con F2."));
-        if (p.porAprobar()) {
-            throw new ValidacionException(VentaService.pendienteDeAprobacion(p.nombre()));
+        if (a.producto().porAprobar()) {
+            throw new ValidacionException(VentaService.pendienteDeAprobacion(a.producto().nombre()));
         }
-        return p;
+        return a;
     }
 
-    /** Productos activos cuyo nombre o código contiene el texto (desde 2 letras). */
-    public List<Producto> buscar(String texto) {
+    private Optional<Articulo> paquetePorCodigo(String codigo) {
+        Optional<Paquete> paquete = paquetes.buscarPorCodigo(codigo);
+        return paquete.flatMap(k -> productos.buscarPorId(k.productoId())).filter(Producto::activo)
+                .map(p -> new Articulo(Permisos.sinCosto(p), paquete.orElseThrow()));
+    }
+
+    /**
+     * Lo que se puede vender cuyo nombre o código contiene el texto (desde 2 letras): cada producto y después sus
+     * paquetes.
+     */
+    public List<Articulo> buscar(String texto) {
+        return buscar(texto, true);
+    }
+
+    /** @param conPaquetes false = solo productos (una compra se captura en piezas del producto) */
+    public List<Articulo> buscar(String texto, boolean conPaquetes) {
         String limpio = texto == null ? "" : texto.trim();
         if (limpio.length() < 2) {
             return List.of();
         }
-        // El DAO no ofrece lo que está por aprobar (Caja no lo puede vender)
-        return productos.buscarPorTexto(limpio, MAX_RESULTADOS).stream().map(Permisos::sinCosto).toList();
+        // Los DAO no ofrecen lo que está por aprobar (Caja no lo puede vender)
+        return Stream.concat(productos.buscarPorTexto(limpio, MAX_RESULTADOS).stream().map(Articulo::de),
+                        conPaquetes ? paquetes.buscarPorTexto(limpio).stream() : Stream.empty())
+                .map(a -> new Articulo(Permisos.sinCosto(a.producto()), a.paquete()))
+                .sorted(Comparator.comparing((Articulo a) -> Textos.normalizar(a.producto().nombre()))
+                        .thenComparing(a -> a.producto().id()).thenComparing(Articulo::piezas))
+                .limit(MAX_RESULTADOS).toList();
     }
 }

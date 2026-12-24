@@ -264,7 +264,7 @@ class JefeCatalogoTest {
         assertTrue(caja.productosJefe.listar(new FiltroProductos("leche", null, true, false)).stream()
                 .anyMatch(p -> p.id() == caja.leche.id()), "Con «incluir desactivados» sí aparece");
         caja.productosJefe.cambiarActivo(caja.leche.id(), true);
-        assertEquals(caja.leche.id(), caja.catalogo.porCodigo(caja.leche.codigoBarras()).id());
+        assertEquals(caja.leche.id(), caja.catalogo.porCodigo(caja.leche.codigoBarras()).producto().id());
     }
 
     @Test

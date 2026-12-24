@@ -22,6 +22,8 @@ public enum Permiso {
     MOVER_DINERO("Entradas y salidas de dinero", "Pagar a proveedores y gastos con dinero de la caja, y anotar el cambio "
             + "que entra o lo que te llevas. Todo queda a su nombre y en el corte.",
             "registrar entradas o salidas de dinero", true, false),
+    FIADO("Fiar y recibir abonos", "Fiar solo a los clientes que tú autorices, hasta su límite, y recibir lo que abonan. "
+            + "Pasarse del límite pide tu contraseña.", "fiar ni recibir abonos", true, false),
     ALTA_PRODUCTOS("Alta y edición de productos",
             "Proponer productos nuevos (tú los apruebas), cambiar nombre, código, categoría, proveedor y mínimo, y "
                     + "marcar un producto como bebida alcohólica (quitar la marca sigue siendo tuyo).",

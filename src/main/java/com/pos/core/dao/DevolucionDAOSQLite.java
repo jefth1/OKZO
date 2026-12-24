@@ -16,11 +16,11 @@ public class DevolucionDAOSQLite implements DevolucionDAO {
     }
 
     @Override
-    public long guardar(long ventaId, long turnoId, int usuarioId, int autorizoId, String fecha, long total,
+    public long guardar(long ventaId, long turnoId, int usuarioId, int autorizoId, String fecha, long total, long aFiado,
                         List<LineaDevuelta> lineas) {
         return bd.usar(c -> {
-            String sql = "INSERT INTO devoluciones (venta_id, turno_id, usuario_id, autorizo_id, creada_en, total_centavos) "
-                    + "VALUES (?, ?, ?, ?, ?, ?)";
+            String sql = "INSERT INTO devoluciones (venta_id, turno_id, usuario_id, autorizo_id, creada_en, total_centavos, "
+                    + "a_fiado_centavos) VALUES (?, ?, ?, ?, ?, ?, ?)";
             long id;
             try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setLong(1, ventaId);
@@ -29,6 +29,7 @@ public class DevolucionDAOSQLite implements DevolucionDAO {
                 ps.setInt(4, autorizoId);
                 ps.setString(5, fecha);
                 ps.setLong(6, total);
+                ps.setLong(7, aFiado);
                 ps.executeUpdate();
                 try (ResultSet llaves = ps.getGeneratedKeys()) {
                     llaves.next();
@@ -55,7 +56,7 @@ public class DevolucionDAOSQLite implements DevolucionDAO {
     public long totalDelTurno(long turnoId) {
         return bd.usar(c -> {
             try (PreparedStatement ps = c.prepareStatement(
-                    "SELECT COALESCE(SUM(total_centavos), 0) FROM devoluciones WHERE turno_id = ?")) {
+                    "SELECT COALESCE(SUM(total_centavos - a_fiado_centavos), 0) FROM devoluciones WHERE turno_id = ?")) {
                 ps.setLong(1, turnoId);
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();

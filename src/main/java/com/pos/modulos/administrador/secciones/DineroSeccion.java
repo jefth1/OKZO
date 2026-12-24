@@ -43,6 +43,7 @@ public class DineroSeccion extends VistaSeccion {
     private final Indicador ganancia = new Indicador("Ganancia");
     private final Indicador invertido = new Indicador("Invertido en mercancía");
     private final Indicador porPagar = new Indicador("Se debe a proveedores");
+    private final Indicador porCobrar = new Indicador("Te deben tus clientes (fiado)");
     private final Label notaCosto = new Label();
     private final TableView<MovimientoDinero> movimientos = Tablas.nueva("");
     private final TableView<TotalPorNombre> porProveedor = Tablas.nueva("");
@@ -57,11 +58,12 @@ public class DineroSeccion extends VistaSeccion {
     public DineroSeccion(PanelJefe panel) {
         super(panel, Seccion.DINERO);
         FlowPane loQueGanas = new FlowPane(ventas, costo, gastos, ganancia); // en el orden de la cuenta
-        FlowPane loQueInviertes = new FlowPane(invertido, porPagar);
+        FlowPane loQueInviertes = new FlowPane(invertido, porPagar, porCobrar);
         loQueGanas.getStyleClass().add("rejilla-indicadores");
         loQueInviertes.getStyleClass().add("rejilla-indicadores");
         Label explicacion = new Label("Ganancia = ventas − costo de lo vendido − gastos + otros ingresos. Lo invertido en "
-                + "mercancía no se resta aquí: se descuenta cuando se vende. Los retiros y el cambio tampoco cuentan.");
+                + "mercancía no se resta aquí: se descuenta cuando se vende. Los retiros y el cambio tampoco cuentan. "
+                + "Lo fiado cuenta como venta el día que se fía; el abono no se suma otra vez.");
         explicacion.setWrapText(true);
         explicacion.setMinHeight(Region.USE_PREF_SIZE);
         explicacion.getStyleClass().add("texto-suave");
@@ -151,7 +153,7 @@ public class DineroSeccion extends VistaSeccion {
 
     private void limpiar() {
         actual = null;
-        for (Indicador i : new Indicador[] {ventas, costo, gastos, ganancia, invertido, porPagar}) {
+        for (Indicador i : new Indicador[] {ventas, costo, gastos, ganancia, invertido, porPagar, porCobrar}) {
             i.poner("—", null);
         }
         Controles.mostrarMensaje(notaCosto, null);
@@ -173,6 +175,7 @@ public class DineroSeccion extends VistaSeccion {
         invertido.poner(Dinero.formato(r.invertidoCentavos()), "Hoy hay " + Dinero.formato(r.enMercanciaCentavos())
                 + " en la tienda");
         porPagar.poner(Dinero.formato(r.porPagarCentavos()), "Hoy, de todas las compras");
+        porCobrar.poner(Dinero.formato(r.porCobrarCentavos()), "Hoy, de todos");
         Controles.mostrarMensaje(notaCosto, r.productosSinCosto() == 0 ? null : (r.productosSinCosto() == 1
                 ? "1 producto vendido no tiene costo" : r.productosSinCosto() + " productos vendidos no tienen costo")
                 + " registrado: la ganancia sale más alta de lo real. Registra sus compras en Proveedores.");

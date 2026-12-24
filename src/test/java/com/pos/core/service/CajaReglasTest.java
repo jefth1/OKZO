@@ -489,7 +489,8 @@ class CajaReglasTest {
                 () -> caja.turnos.cerrar(visto, 52_950));
         ResumenCorte otroTurno = new ResumenCorte(visto.turnoId() + 1, visto.fondoCentavos(), visto.numeroVentas(),
                 visto.totalVendidoCentavos(), visto.efectivoNetoCentavos(), visto.tarjetaCentavos(),
-                visto.transferenciaCentavos(), visto.devolucionesCentavos(), visto.entradasCentavos(),
+                visto.transferenciaCentavos(), visto.fiadoCentavos(), visto.abonosEfectivoCentavos(),
+                visto.abonosOtrosCentavos(), visto.devolucionesCentavos(), visto.entradasCentavos(),
                 visto.salidasCentavos(), visto.esperadoCentavos());
         assertThrows(ValidacionException.class, () -> caja.turnos.cerrar(otroTurno, 52_950));
         ResumenCorte actual = caja.turnos.resumen();
@@ -558,7 +559,7 @@ class CajaReglasTest {
         caja.ventas.agregar(ticket, sal, 13);
         long folio = caja.ventas.cobrar(ticket, List.of(efectivo(1))).folio();
         long linea = caja.devoluciones.buscar(folio).lineas().get(0).lineaId();
-        assertEquals(1, caja.devoluciones.calcularReembolso(folio, Map.of(linea, 6L)));
+        assertEquals(1, caja.devoluciones.calcularReembolso(folio, Map.of(linea, 6L)).totalCentavos());
         assertEquals(0, entero("SELECT COUNT(*) FROM devoluciones"), "No guardó nada");
         assertThrows(ValidacionException.class, () -> caja.devoluciones.calcularReembolso(folio, Map.of(linea, 99L)));
     }
@@ -569,7 +570,7 @@ class CajaReglasTest {
         caja.ventas.agregar(ticket, sal, 13);
         long folio = caja.ventas.cobrar(ticket, List.of(efectivo(1))).folio();
         long linea = caja.devoluciones.buscar(folio).lineas().get(0).lineaId();
-        long revisado = caja.devoluciones.calcularReembolso(folio, Map.of(linea, 6L)); // 1 centavo
+        var revisado = caja.devoluciones.calcularReembolso(folio, Map.of(linea, 6L)); // 1 centavo
         // Mientras el jefe revisaba, otra ventana devolvió 6 g: los mismos 6 g ahora reembolsan 0
         caja.devoluciones.devolver(folio, Map.of(linea, 6L), caja.autorizar(Operacion.DEVOLUCION));
         Autorizacion a = caja.autorizar(Operacion.DEVOLUCION);
@@ -577,7 +578,8 @@ class CajaReglasTest {
                 () -> caja.devoluciones.devolver(folio, Map.of(linea, 6L), revisado, a));
         assertEquals(1, entero("SELECT COUNT(*) FROM devoluciones"), "No guardó la segunda");
         // La autorización no se gastó: sirve con el importe actualizado
-        assertEquals(0, caja.devoluciones.devolver(folio, Map.of(linea, 6L), 0, a));
+        assertEquals(0, caja.devoluciones.devolver(folio, Map.of(linea, 6L),
+                caja.devoluciones.calcularReembolso(folio, Map.of(linea, 6L)), a).totalCentavos());
     }
 
     @Test

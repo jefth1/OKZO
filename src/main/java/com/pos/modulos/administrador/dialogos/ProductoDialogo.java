@@ -322,7 +322,8 @@ public class ProductoDialogo extends Dialogo<Producto> {
                 : !puedePrecio ? "La unidad la cambia el jefe."
                 : pendiente != null && pendiente.cantidad() > 0
                         ? "Revísala bien: lo que llegó con el alta entra en esta unidad."
-                        : "Revísala bien: después del primer movimiento ya no se puede cambiar.");
+                        : "Revísala bien: después del primer movimiento ya no se puede cambiar. Si también lo vendes por six, "
+                                + "caja o cajetilla, da de alta la pieza y agrega el paquete con «Paquetes», en la lista.");
         pieza.setDisable(fija || !puedePrecio);
         kilo.setDisable(fija || !puedePrecio);
     }

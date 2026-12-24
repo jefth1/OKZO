@@ -19,7 +19,7 @@ Canasta básica mexicana (leche, huevo, tortillas, frijol, arroz, aceite…), sn
 - **Reportes** del día, la semana y el mes, por trabajador y de lo más vendido; **exportar a Excel**.
 - Una interfaz **bonita, suave y llamativa**, basada en un **ocaso de cada estación del año**.
   Cada trabajador la ajusta a su gusto: estación, modo claro u oscuro, letra, densidad y pantalla.
-- Lista para crecer: hoy usa una base de datos local; mañana, un servidor. Impresora de tickets y báscula después.
+- Lista para crecer: hoy usa una base de datos local; mañana, un servidor. Báscula después.
 
 ## Personas
 | Persona | Rol en el sistema | Cómo entra | Qué hace |
@@ -33,14 +33,18 @@ Canasta básica mexicana (leche, huevo, tortillas, frijol, arroz, aceite…), sn
 3. **Granel:** productos por pieza o por kg; el peso se captura a mano con 3 decimales (la báscula llega después).
 4. **Alcohol:** se bloquea su venta fuera del horario permitido y en días de ley seca, ambos configurables por el jefe.
 5. **Sin IVA ni facturación.**
-6. **Sin ticket impreso por ahora**; queda detrás de una interfaz para conectarlo después.
+6. **Ticket impreso** desde la 1.2.0: el jefe elige la impresora y si sale en cada cobro o solo cuando se pide.
 7. Tema de la tienda: **Invierno claro**. Cada trabajador elige su propia apariencia (asistente la primera vez y botón "Apariencia").
 8. El logo real lo entrega el dueño después; mientras tanto se usa la palabra "OKZO".
 9. Exportación a Excel con Apache POI.
 10. Idioma de la interfaz y del código (nombres y comentarios): **español**.
 11. OKZO no es solo el punto de venta: es el **administrador completo de la tienda**. Debe decir con claridad cuánto se
     gana, en qué se va el dinero y cuánto se invierte en mercancía (1.1.0).
+12. **Fiado** (1.2.0): el jefe autoriza cliente por cliente y le pone límite; pasarse pide su contraseña.
+13. El cliente de referencia es una **tienda de la esquina** tipo Oxxo: casi todo es producto con código y se vende por
+    pieza, six, caja o cajetilla; la fruta y la verdura son lo menos. La báscula conectada **no** es prioridad.
 
 ## Preguntas abiertas para el dueño
 - Horario permitido de venta de alcohol en Tampico (se dejó 10:00 a 22:00 provisional).
-- ¿Se fía a clientes ("fiado")? La sección Clientes existe; por ahora es solo un directorio.
+- ¿Qué impresora de tickets tiene la tienda, y de qué ancho (58 u 80 mm)? ¿Tiene cajón de dinero conectado a ella?
+- ¿Vende sueltos (cigarros, latas) y con qué precios?

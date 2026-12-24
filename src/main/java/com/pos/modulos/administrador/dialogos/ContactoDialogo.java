@@ -1,6 +1,8 @@
 package com.pos.modulos.administrador.dialogos;
 
+import com.pos.app.Contenedor;
 import com.pos.core.model.Contacto;
+import com.pos.core.model.Fiado.Cuenta;
 import com.pos.core.model.DiasVisita;
 import com.pos.core.service.DirectorioService;
 import com.pos.modulos.comun.Dialogo;
@@ -8,13 +10,19 @@ import java.time.DayOfWeek;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import javafx.scene.Node;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.VBox;
 
-/** Alta o edición de un proveedor o cliente: nombre, teléfono y notas; del proveedor, también los días que viene. */
+/**
+ * Alta o edición de un proveedor o cliente: nombre, teléfono y notas; del proveedor, también los días que viene; del
+ * cliente, si se le fía y hasta cuánto.
+ */
 public class ContactoDialogo extends Dialogo<Contacto> {
 
     private final DirectorioService servicio;
@@ -26,6 +34,9 @@ public class ContactoDialogo extends Dialogo<Contacto> {
     private final TextField notas = new TextField();
     /** Un botón por día, de lunes a domingo; vacío en clientes. */
     private final Map<DayOfWeek, ToggleButton> dias = new EnumMap<>(DayOfWeek.class);
+    private final boolean esProveedor;
+    private final CheckBox seLeFia = new CheckBox("Se le puede fiar");
+    private final TextField limite = new TextField();
 
     /**
      * @param singular "proveedor" o "cliente"
@@ -38,7 +49,7 @@ public class ContactoDialogo extends Dialogo<Contacto> {
         this.original = actual;
         nombre.setPromptText(singular.equals("proveedor") ? "Por ejemplo: Distribuidora del Golfo" : "Por ejemplo: Doña Lupe");
         telefono.setPromptText("Opcional, por ejemplo 833 123 4567");
-        boolean esProveedor = singular.equals("proveedor");
+        esProveedor = singular.equals("proveedor");
         notas.setPromptText(esProveedor ? "Opcional: nombre del vendedor, horario, lo que sirva"
                 : "Opcional: dirección, lo que sirva");
         limitar(nombre, DirectorioService.MAX_NOMBRE);
@@ -68,6 +79,19 @@ public class ContactoDialogo extends Dialogo<Contacto> {
                     new Label("Opcional. OKZO te avisa en Inicio el día que le toca.")));
         }
         cuerpo.getChildren().add(Campos.campo("Notas", notas));
+        if (!esProveedor) {
+            Cuenta cuenta = actual == null ? null : Contenedor.fiado().cuenta(actual.id());
+            seLeFia.setSelected(cuenta != null && cuenta.autorizado());
+            limite.setText(cuenta == null || cuenta.limiteCentavos() == null ? ""
+                    : Campos.montoParaEditar(cuenta.limiteCentavos()));
+            limite.setPromptText("En pesos; vacío = sin límite");
+            limite.setOnAction(e -> guardar());
+            VBox campoLimite = Campos.campo("¿Hasta cuánto puede deber?", limite,
+                    new Label("Caja pide tu contraseña si se pasa. Tus cajeros solo pueden fiar a quien marques aquí."));
+            campoLimite.visibleProperty().bind(seLeFia.selectedProperty());
+            campoLimite.managedProperty().bind(seLeFia.selectedProperty());
+            cuerpo.getChildren().addAll(seLeFia, campoLimite);
+        }
         botonCancelar();
         boton("Guardar  Enter", true, this::guardar);
     }
@@ -88,10 +112,16 @@ public class ContactoDialogo extends Dialogo<Contacto> {
     private void guardar() {
         try {
             limpiarError();
-            aceptar(actual == null
+            Supplier<Contacto> datos = () -> actual == null
                     ? servicio.crear(nombre.getText(), telefono.getText(), notas.getText(), diasElegidos())
                     : servicio.editar(actual.id(), original, nombre.getText(), telefono.getText(), notas.getText(),
-                            diasElegidos()));
+                            diasElegidos());
+            aceptar(esProveedor ? datos.get() : Contenedor.fiado().guardarCliente(datos, seLeFia.isSelected(),
+                    limite.getText().isBlank() ? null : Campos.leerMonto(limite, "el límite", null)));
+        } catch (Campos.CampoInvalido e) {
+            error(e.getMessage());
+            e.campo.requestFocus();
+            e.campo.selectAll();
         } catch (DirectorioService.ContactoDesactualizadoException e) {
             // Lo que el jefe no tocó toma el valor nuevo; lo que tocó se conserva para que lo revise
             Contacto vigente = e.vigente();

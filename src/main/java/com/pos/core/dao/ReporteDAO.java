@@ -15,8 +15,12 @@ public interface ReporteDAO {
     record VentaFila(long id, int usuarioId, String usuario, String cobradaEn, long totalCentavos, long cambioCentavos) {
     }
 
-    /** Devolución hecha en el rango (por fecha de la devolución). */
-    record DevolucionFila(int usuarioId, String usuario, String creadaEn, long totalCentavos) {
+    /**
+     * Devolución hecha en el rango (por fecha de la devolución).
+     *
+     * @param aFiadoCentavos cuánto del total bajó de lo que debía el cliente (el resto salió del cajón)
+     */
+    record DevolucionFila(int usuarioId, String usuario, String creadaEn, long totalCentavos, long aFiadoCentavos) {
     }
 
     /** Suma de los pagos de un método en las ventas cobradas en el rango (efectivo: lo entregado). */
@@ -24,7 +28,7 @@ public interface ReporteDAO {
     }
 
     /**
-     * Línea vendida o devuelta. {@code costoUnitarioCentavos} es el congelado al cobrar o, en ventas
+     * Línea vendida o devuelta, en piezas o kilos del producto (un six vendido son 6 piezas). {@code costoUnitarioCentavos} es el congelado al cobrar o, en ventas
      * anteriores a V6, el costo actual del producto. En una devolución, {@code cantidadLinea} es lo que se
      * vendió en esa línea y {@code cantidadPrevia} lo que ya se había devuelto de ella antes (en cualquier
      * fecha): con eso el costo se redondea sobre lo acumulado, como el reembolso de Caja. En una venta,

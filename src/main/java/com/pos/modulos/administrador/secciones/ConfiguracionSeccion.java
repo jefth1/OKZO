@@ -35,7 +35,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * Configuración de la tienda: nombre, horario permitido para vender alcohol y días de ley seca.
+ * Configuración de la tienda: nombre, ticket, horario permitido para vender alcohol y días de ley seca.
  * Caja aplica el horario y la ley seca en cuanto se guardan. Cada tarjeta muestra sus propios
  * mensajes junto a sus controles.
  */
@@ -70,6 +70,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private final Button respaldarEnCarpeta = new Button("Respaldar en otra carpeta…");
     private final Button buscarVersion = new Button("Buscar versión nueva");
     private final Label mensajeVersion = mensaje();
+    private final TarjetaTicket ticket = new TarjetaTicket();
     private final Button restaurarRespaldo = new Button("Restaurar un respaldo…");
     /** Hay un respaldo en curso: el resultado no se borra al volver a la sección. */
     private boolean respaldando;
@@ -160,7 +161,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
                 buscarVersion, mensajeVersion);
         mostrarSi(buscarVersion, Actualizaciones.activas());
 
-        getChildren().addAll(tienda, alcohol, leySeca, respaldos, version);
+        getChildren().addAll(tienda, ticket, alcohol, leySeca, respaldos, version);
     }
 
     // ---------- Armado ----------
@@ -267,6 +268,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
             confirmado = Contenedor.tienda().horarioAlcoholConfirmado();
             mostrarHorario(Contenedor.tienda().horarioAlcohol());
             dias.getItems().setAll(Contenedor.tienda().diasLeySeca());
+            ticket.cargar();
         });
     }
 

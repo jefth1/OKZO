@@ -62,6 +62,8 @@ class VistasTest {
         Contenedor.usarRelojDePrueba(null);
     }
 
+    private static final com.pos.ImpresoraPrueba impresora = new com.pos.ImpresoraPrueba();
+
     @BeforeAll
     static void preparar() throws Exception {
         boolean hayPantalla = System.getenv("DISPLAY") != null || System.getenv("WAYLAND_DISPLAY") != null;
@@ -83,6 +85,8 @@ class VistasTest {
         java.time.Instant fija = java.time.LocalDateTime.of(2026, 12, 1, 11, 0).atZone(zona).toInstant();
         Contenedor.usarRelojDePrueba(java.time.Clock.offset(java.time.Clock.system(zona),
                 java.time.Duration.between(java.time.Instant.now(), fija)));
+        // Nunca se toca la impresora de quien corre las pruebas
+        Contenedor.usarImpresoraDePrueba(impresora);
         bdConfigurada = new ConexionBD(carpeta.resolve("vistas.db"));
         Contenedor.inicializar(bdConfigurada);
         Contenedor.configuracion().completar(com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto",
@@ -465,13 +469,13 @@ class VistasTest {
                 Parent dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
                 TextField texto = (TextField) dialogo.lookup(".text-field");
                 @SuppressWarnings("unchecked")
-                javafx.scene.control.ListView<com.pos.core.model.Producto> lista =
-                        (javafx.scene.control.ListView<com.pos.core.model.Producto>) dialogo.lookup(".list-view");
+                javafx.scene.control.ListView<com.pos.core.model.Articulo> lista =
+                        (javafx.scene.control.ListView<com.pos.core.model.Articulo>) dialogo.lookup(".list-view");
                 // «yogur» busca en el acto (como si pasara la pausa) y luego se cambia a «cafe»: la lista vieja no vale
                 texto.setText("yogur");
                 texto.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
                         javafx.scene.input.KeyCode.DOWN, false, false, false, false));
-                String antes = lista.getItems().stream().map(com.pos.core.model.Producto::nombre).toList().toString();
+                String antes = lista.getItems().stream().map(com.pos.core.model.Articulo::nombre).toList().toString();
                 // Eligió el natural y editó (se recuerda); lo vuelve a ver elegido, lo desmarca (Ctrl+clic) y edita otra
                 // vez: lo que cuenta es lo elegido al empezar esta edición (nada), así que «Agregar» solo resalta
                 lista.getSelectionModel().select(1);
@@ -505,7 +509,7 @@ class VistasTest {
                 raiz.layout();
                 dialogo = (Parent) capas.getChildren().get(capas.getChildren().size() - 1);
                 texto = (TextField) dialogo.lookup(".text-field");
-                lista = (javafx.scene.control.ListView<com.pos.core.model.Producto>) dialogo.lookup(".list-view");
+                lista = (javafx.scene.control.ListView<com.pos.core.model.Articulo>) dialogo.lookup(".list-view");
                 texto.setText("yogur");
                 texto.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
                         javafx.scene.input.KeyCode.DOWN, false, false, false, false));
@@ -516,7 +520,7 @@ class VistasTest {
                 lista.getSelectionModel().select(0);
                 lista.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
                         javafx.scene.input.KeyCode.ENTER, false, false, false, false));
-                String trasEnterEnLista = lista.getItems().stream().map(com.pos.core.model.Producto::nombre).toList()
+                String trasEnterEnLista = lista.getItems().stream().map(com.pos.core.model.Articulo::nombre).toList()
                         + " elegido " + lista.getSelectionModel().getSelectedItem().nombre() + " "
                         + ((javafx.scene.control.TableView<?>) raiz.lookup(".table-view")).getItems().size();
                 // Escribir y borrar una letra antes de la pausa: la lista sigue valiendo y «Agregar» toma la primera
@@ -881,7 +885,7 @@ class VistasTest {
                     // "La otra ventana" devuelve 1 de las 2 piezas del último producto
                     long linea = Contenedor.devoluciones().buscar(folio2).lineas().stream()
                             .filter(l -> l.nombre().endsWith("25")).findFirst().orElseThrow().lineaId();
-                    long importe = Contenedor.devoluciones().calcularReembolso(folio2, java.util.Map.of(linea, 1000L));
+                    var importe = Contenedor.devoluciones().calcularReembolso(folio2, java.util.Map.of(linea, 1000L));
                     Contenedor.devoluciones().devolver(folio2, java.util.Map.of(linea, 1000L), importe,
                             Contenedor.auth().autorizarJefe("tortillas2026",
                                     com.pos.core.service.AuthService.Autorizacion.Operacion.DEVOLUCION));
@@ -940,7 +944,7 @@ class VistasTest {
                     devolver.fire();
                     long linea = Contenedor.devoluciones().buscar(folio3).lineas().stream()
                             .filter(l -> l.nombre().endsWith("25")).findFirst().orElseThrow().lineaId();
-                    long importe = Contenedor.devoluciones().calcularReembolso(folio3, java.util.Map.of(linea, 1000L));
+                    var importe = Contenedor.devoluciones().calcularReembolso(folio3, java.util.Map.of(linea, 1000L));
                     Contenedor.devoluciones().devolver(folio3, java.util.Map.of(linea, 1000L), importe,
                             Contenedor.auth().autorizarJefe("tortillas2026",
                                     com.pos.core.service.AuthService.Autorizacion.Operacion.DEVOLUCION));
@@ -1376,15 +1380,15 @@ class VistasTest {
                         + casillas.get(2).isDisabled() + " " + avisa;
                 casillas.get(0).setSelected(true);
                 String deshecho = casillas.get(1).isSelected() + " " + casillas.get(1).isDisabled();
-                casillas.get(5).setSelected(true); // ajustar existencias
+                casillas.get(6).setSelected(true); // ajustar existencias
                 sinRecortes(dialogo);
                 visto.set(marcadas + "|" + sinVer + "|" + deshecho);
             });
-            assertEquals("1111000|true true false true|true false", visto.get(),
-                    "Por omisión: ver, entradas, proveedores y dinero");
+            assertEquals("11111000|true true false true|true false", visto.get(),
+                    "Por omisión: ver, entradas, proveedores, dinero y fiado");
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "17b-usuarios-permisos-guardados", raiz -> {
                 Parent dialogo = abrirPermisosDeAna.apply(raiz);
-                ((javafx.scene.control.CheckBox) dialogo.lookupAll(".check-box").stream().toList().get(5)).setSelected(true);
+                ((javafx.scene.control.CheckBox) dialogo.lookupAll(".check-box").stream().toList().get(6)).setSelected(true);
                 dialogo.lookup(".check-box").fireEvent(new javafx.scene.input.KeyEvent(
                         javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.ENTER,
                         false, false, false, false)); // Enter guarda
@@ -1398,8 +1402,8 @@ class VistasTest {
                         .filter(t -> t != null && t.startsWith("Permisos de «")).findFirst().orElse("sin aviso");
                 visto.set(columna + "|" + jefeColumna + "|" + aviso);
             });
-            assertEquals("5 de 7|Todos|Permisos de «Ana López»: Ver productos e inventario, Registrar entradas, "
-                    + "Proveedores, Entradas y salidas de dinero, Ajustar existencias.", visto.get());
+            assertEquals("6 de 8|Todos|Permisos de «Ana López»: Ver productos e inventario, Registrar entradas, "
+                    + "Proveedores, Entradas y salidas de dinero, Fiar y recibir abonos, Ajustar existencias.", visto.get());
         } finally {
             Contenedor.usuarios().cambiarPermisos(ana.id(),
                     Contenedor.usuarios().permisosDeCajeros().getOrDefault(ana.id(), java.util.Set.of()),
@@ -2957,6 +2961,293 @@ class VistasTest {
                 }
             }
             Sesion.cerrar();
+        }
+    }
+
+    /** 1.2.0: el six y la lata, vender fiado y abonar, y el ticket impreso. En su propia tienda. */
+    @Test
+    void paquetesFiadoYTicket() throws Exception {
+        com.pos.modulos.comun.SegundoPlano.usarSincrono(true);
+        Contenedor.inicializar(new ConexionBD(carpeta.resolve("tienda-1-2-0.db")));
+        java.util.concurrent.atomic.AtomicReference<String> visto = new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            Sesion.cerrar();
+            Contenedor.configuracion().completar(com.pos.ConfiguracionPrueba.datos("Abarrotes Mary", "Don Beto",
+                    "tortillas2026", "tortillas2026", List.of(new CajeroNuevo("Ana López", "4821"))));
+            Usuario cajera = Contenedor.usuarios().listarActivos().get(0);
+            Usuario patron = Contenedor.usuarios().listarActivos().get(1);
+            Sesion.iniciar(patron, Apariencia.PREDETERMINADA);
+            long lata = Contenedor.productos().crear(new com.pos.core.model.Inventario.DatosProducto("7501", "Refresco lata 355 ml",
+                    null, null, com.pos.core.model.Unidad.PIEZA, 1_900, 1_300, 0, false), 48_000).id();
+            Contenedor.productos().crear(new com.pos.core.model.Inventario.DatosProducto("7502", "Jabón de barra 200 g",
+                    null, null, com.pos.core.model.Unidad.PIEZA, 2_450, 1_700, 0, false), 20_000);
+
+            // Paquetes desde Productos: alta del six con su código, y la cuenta de cuánto sale cada pieza
+            Consumer<Parent> abrirPaquetes = raiz -> {
+                navegar(raiz, "Productos");
+                @SuppressWarnings("unchecked")
+                javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
+                        (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
+                tabla.getSelectionModel().select(tabla.getItems().stream().filter(p -> p.id() == lata).findFirst().orElseThrow());
+                boton(raiz, "Paquetes").fire();
+                refrescar(raiz);
+            };
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "24a-paquete-nuevo", raiz -> {
+                abrirPaquetes.accept(raiz);
+                boton(deArriba(raiz), "Agregar paquete").fire();
+                refrescar(raiz);
+                Parent alta = deArriba(raiz);
+                boton(alta, "Six").fire();
+                campoConAyuda(alta, "En pesos").setText("70");
+                visto.set(textos(alta));
+                campoConAyuda(alta, "En pesos").setText("100");
+                campoConAyuda(alta, "Escanéalo").setText("7506");
+                sinRecortes(alta);
+            });
+            assertTrue(visto.get().contains("te cuestan $78.00"), visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "24b-paquetes", raiz -> {
+                abrirPaquetes.accept(raiz);
+                boton(deArriba(raiz), "Agregar paquete").fire();
+                refrescar(raiz);
+                Parent alta = deArriba(raiz);
+                boton(alta, "Six").fire();
+                campoConAyuda(alta, "En pesos").setText("100");
+                campoConAyuda(alta, "Escanéalo").setText("7506");
+                boton(alta, "Guardar").fire();
+                refrescar(raiz);
+                sinRecortes(deArriba(raiz));
+            });
+            assertEquals("Six", Contenedor.paquetes().de(lata).get(0).nombre());
+
+            // Clientes: se le fía a Doña Mary hasta $300
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "24c-cliente-con-fiado", raiz -> {
+                navegar(raiz, "Clientes");
+                boton(raiz, "Nuevo cliente").fire();
+                refrescar(raiz);
+                Parent alta = deArriba(raiz);
+                campoConAyuda(alta, "Por ejemplo: Doña").setText("Doña Mary");
+                ((javafx.scene.control.CheckBox) alta.lookup(".check-box")).setSelected(true);
+                campoConAyuda(alta, "En pesos; vacío").setText("300");
+                refrescar(raiz);
+                sinRecortes(alta);
+            });
+            long mary = Contenedor.fiado().guardarCliente(() -> Contenedor.clientes().crear("Doña Mary", "833 111 2233",
+                    "Calle 5"), true, 30_000L).id();
+            Contenedor.fiado().guardarCliente(() -> Contenedor.clientes().crear("Luis de la tortillería", "", ""), true, null);
+
+            // Configuración › Ticket: se elige la impresora y se ve cómo sale
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "24d-config-ticket", raiz -> {
+                navegar(raiz, "Configuración");
+                @SuppressWarnings("unchecked")
+                javafx.scene.control.ComboBox<String> impresoras =
+                        (javafx.scene.control.ComboBox<String>) raiz.lookup(".combo-box");
+                assertTrue(boton(raiz, "Imprimir prueba").isDisabled(), "Sin impresora no hay prueba");
+                impresoras.setValue(com.pos.ImpresoraPrueba.NOMBRE);
+                ((javafx.scene.control.TextArea) raiz.lookup(".text-area")).setText("Av. Hidalgo 123, Tampico\nTel. 833 123 4567");
+                boton(raiz, "Imprimir prueba").fire();
+                boton(raiz, "Guardar ticket").fire();
+                refrescar(raiz);
+                bajarHasta(raiz, boton(raiz, "Guardar ticket"));
+            });
+            assertEquals(1, impresora.tickets.size(), "La prueba");
+            assertTrue(Contenedor.tickets().ajustes().hayImpresora());
+
+            // Caja: el six por su código o por nombre, y cobrar fiado
+            Sesion.iniciar(cajera, Apariencia.PREDETERMINADA);
+            Contenedor.turnos().abrir(50_000);
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24e-caja-buscar-paquete", raiz -> {
+                escanear(raiz, "7506");
+                escanear(raiz, "7501");
+                boton(raiz, "Buscar  F2").fire();
+                refrescar(raiz);
+                Parent busqueda = deArriba(raiz);
+                campoConAyuda(busqueda, "Escribe").setText("refresco");
+                campoConAyuda(busqueda, "Escribe").fireEvent(new javafx.scene.input.KeyEvent(
+                        javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.DOWN, false, false, false, false));
+                boton(raiz, "Fiado  F1");
+                boton(raiz, "Ticket  Ctrl+P");
+            });
+            for (var pausada : Contenedor.ventas().pausadas()) {
+                visto.set(pausada.nota());
+            }
+            Consumer<Parent> hastaElCliente = raiz -> {
+                escanear(raiz, "7506");
+                escanear(raiz, "7502");
+                ((Button) raiz.lookup("#botonCobrar")).fire();
+                refrescar(raiz);
+                chip(deArriba(raiz), "Fiado").setSelected(true);
+                refrescar(raiz);
+            };
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24f-cobro-a-quien-se-fia", raiz -> {
+                hastaElCliente.accept(raiz);
+                sinRecortes(deArriba(raiz));
+            });
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24g-cobro-fiado", raiz -> {
+                hastaElCliente.accept(raiz);
+                boton(deArriba(raiz), "Elegir").fire();
+                refrescar(raiz);
+                Parent cobro = deArriba(raiz);
+                campoConAyuda(cobro, "Monto").setText("100");
+                boton(cobro, "Agregar pago").fire();
+                refrescar(raiz);
+                sinRecortes(cobro);
+                visto.set(textos(cobro));
+            });
+            assertTrue(visto.get().contains("Se le fía a Doña Mary. No debe nada y se le puede fiar $300.00."), visto.get());
+            impresora.tickets.clear();
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24h-caja-tras-fiar", raiz -> {
+                hastaElCliente.accept(raiz);
+                boton(deArriba(raiz), "Elegir").fire();
+                refrescar(raiz);
+                Parent cobro = deArriba(raiz);
+                TextField monto = campoConAyuda(cobro, "Monto");
+                monto.fireEvent(new javafx.event.ActionEvent()); // Enter: todo fiado
+                monto.fireEvent(new javafx.event.ActionEvent()); // Enter: finaliza
+                visto.set(((Label) raiz.lookup("#aviso")).getText());
+            });
+            assertEquals("Folio 1 · Cambio $0.00", visto.get());
+            assertTrue(impresora.tickets.get(0).contains("Fiado a: Doña Mary"), impresora.tickets.toString());
+            assertEquals(12_450, Contenedor.fiado().cuenta(mary).debeCentavos());
+
+            // Una venta que pasa del límite: pide al jefe, en el mismo cobro
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24i-fiado-sobre-limite", raiz -> {
+                escanear(raiz, "7506");
+                escanear(raiz, "7506");
+                ((Button) raiz.lookup("#botonCobrar")).fire();
+                refrescar(raiz);
+                chip(deArriba(raiz), "Fiado").setSelected(true);
+                refrescar(raiz);
+                boton(deArriba(raiz), "Elegir").fire();
+                refrescar(raiz);
+                TextField monto = campoConAyuda(deArriba(raiz), "Monto");
+                monto.fireEvent(new javafx.event.ActionEvent());
+                monto.fireEvent(new javafx.event.ActionEvent());
+                refrescar(raiz);
+                visto.set(textos(deArriba(raiz)));
+            });
+            assertTrue(visto.get().contains("se le fía hasta $300.00"), visto.get());
+
+            // Si la impresora falla, la venta queda y se dice cómo volver a imprimir
+            impresora.apagada = true;
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24j-caja-no-imprimio", raiz -> {
+                escanear(raiz, "7501");
+                ((Button) raiz.lookup("#botonCobrar")).fire();
+                refrescar(raiz);
+                campoConAyuda(deArriba(raiz), "Monto").fireEvent(new javafx.event.ActionEvent());
+                visto.set(((Label) raiz.lookup("#mensaje")).getText());
+            });
+            impresora.apagada = false;
+            assertTrue(visto.get().startsWith("La venta sí quedó, pero no se imprimió su ticket."), visto.get());
+            assertEquals(2, Contenedor.ventas().ventasDelTurno().size());
+
+            // F1: su cuenta y un abono en efectivo
+            Consumer<Parent> abrirCuenta = raiz -> {
+                boton(raiz, "Fiado  F1").fire();
+                refrescar(raiz);
+                boton(deArriba(raiz), "Ver su cuenta").fire();
+                refrescar(raiz);
+            };
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24k-fiado-lista", raiz -> {
+                boton(raiz, "Fiado  F1").fire();
+                refrescar(raiz);
+                sinRecortes(deArriba(raiz));
+            });
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24l-abono", raiz -> {
+                abrirCuenta.accept(raiz);
+                boton(deArriba(raiz), "Recibir abono").fire();
+                refrescar(raiz);
+                campoConAyuda(deArriba(raiz), "En pesos").setText("50");
+                sinRecortes(deArriba(raiz));
+            });
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24m-cuenta-tras-abonar", raiz -> {
+                abrirCuenta.accept(raiz);
+                boton(deArriba(raiz), "Recibir abono").fire();
+                refrescar(raiz);
+                campoConAyuda(deArriba(raiz), "En pesos").setText("50");
+                boton(deArriba(raiz), "Recibir").fire();
+                refrescar(raiz);
+                sinRecortes(deArriba(raiz));
+                visto.set(textos(deArriba(raiz)));
+            });
+            assertTrue(visto.get().contains("Abonó $50.00. Queda debiendo $74.50."), visto.get());
+            assertTrue(impresora.tickets.get(impresora.tickets.size() - 1).contains("Recibo de abono"));
+
+            // Devolución de lo fiado: el jefe ve que baja la deuda y que no sale efectivo
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24n-devolucion-de-fiado", raiz -> {
+                boton(raiz, "Devolución  F9").fire();
+                refrescar(raiz);
+                campoConAyuda(deArriba(raiz), "Folio").setText("1");
+                boton(deArriba(raiz), "Buscar").fire();
+                refrescar(raiz);
+                deArriba(raiz).lookupAll(".text-field").stream().map(n -> (TextField) n)
+                        .filter(c -> "0".equals(c.getPromptText())).skip(1).findFirst().orElseThrow().setText("1");
+                boton(deArriba(raiz), "Devolver").fire();
+                refrescar(raiz);
+                visto.set(textos(deArriba(raiz)));
+            });
+            assertTrue(visto.get().contains("Se le fió a Doña Mary: debe $24.50 menos. No se entrega efectivo."), visto.get());
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "24o-corte-con-fiado", raiz -> {
+                boton(raiz, "Corte  F10").fire();
+                refrescar(raiz);
+                sinRecortes(deArriba(raiz));
+                visto.set(textos(deArriba(raiz)));
+            });
+            assertTrue(visto.get().contains("Abonos de fiado en efectivo") && visto.get().contains("$569.00"), visto.get());
+
+            // Pantalla chica con letra muy grande
+            Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE);
+            capturar(Vista.PANEL_TRABAJADOR, grande, "25a-caja-1000x640", raiz -> escanear(raiz, "7506"), 1000, 640);
+            capturar(Vista.PANEL_TRABAJADOR, grande, "25b-cobro-fiado-1000x640", raiz -> {
+                hastaElCliente.accept(raiz);
+                boton(deArriba(raiz), "Elegir").fire();
+            }, 1000, 640);
+            capturar(Vista.PANEL_TRABAJADOR, grande, "25c-cuenta-1000x640", abrirCuenta, 1000, 640);
+
+            // Panel del jefe
+            Sesion.iniciar(patron, Apariencia.PREDETERMINADA);
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "24p-clientes", raiz -> {
+                navegar(raiz, "Clientes");
+                visto.set(textos(raiz));
+            });
+            assertTrue(visto.get().contains("Te deben $74.50 en total."), visto.get());
+            capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "24q-dinero-con-fiado", raiz -> navegar(raiz, "Dinero"));
+            capturar(Vista.PANEL_ADMINISTRADOR, grande, "25d-paquetes-1000x640", abrirPaquetes, 1000, 640);
+            capturar(Vista.PANEL_ADMINISTRADOR, grande, "25e-config-ticket-1000x640", raiz -> {
+                navegar(raiz, "Configuración");
+                refrescar(raiz);
+                bajarHasta(raiz, boton(raiz, "Buscar impresoras"));
+            }, 1000, 640);
+        } finally {
+            com.pos.modulos.comun.SegundoPlano.usarSincrono(false);
+            Sesion.cerrar();
+            Contenedor.inicializar(bdConfigurada);
+        }
+    }
+
+    private static void refrescar(Parent raiz) {
+        raiz.applyCss();
+        raiz.layout();
+    }
+
+    /** El diálogo que está encima. */
+    private static Parent deArriba(Parent raiz) {
+        var capas = ((javafx.scene.layout.StackPane) raiz.lookup("#capas")).getChildren();
+        return (Parent) capas.get(capas.size() - 1);
+    }
+
+    /** Todo lo que se lee en esa zona. */
+    private static String textos(Parent zona) {
+        return zona.lookupAll(".label").stream().filter(Label.class::isInstance).map(n -> ((Label) n).getText())
+                .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining("\n"));
+    }
+
+    /** Desplaza la sección hasta que el control quede a la vista. */
+    private static void bajarHasta(Parent raiz, Node control) {
+        for (Node n = control; n != null; n = n.getParent()) {
+            if (n instanceof javafx.scene.control.ScrollPane s) {
+                com.pos.core.util.Controles.desplazarHasta(s, control);
+                return;
+            }
         }
     }
 
