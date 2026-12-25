@@ -67,9 +67,19 @@ public class PanelAdministradorController implements PanelJefe {
             if (capas.getChildren().size() != 1) {
                 return;
             }
-            if (e.getCode() == javafx.scene.input.KeyCode.F5) {
+            // F1 a F4, igual que en Caja: ventas (conserva su ticket), clientes, productos e inventario
+            Seccion modulo = switch (e.getCode()) {
+                case F2 -> Seccion.CLIENTES;
+                case F3 -> Seccion.PRODUCTOS;
+                case F4 -> Seccion.INVENTARIO;
+                default -> null;
+            };
+            if (e.getCode() == javafx.scene.input.KeyCode.F1) {
                 e.consume();
-                com.pos.app.Navegador.irACaja(); // F5 va y viene entre Caja y el panel (la caja conserva su ticket)
+                com.pos.app.Navegador.irACaja();
+            } else if (modulo != null) {
+                e.consume();
+                irA(modulo);
             } else if (actual != null && actual.atajo(e)) {
                 e.consume();
             }
@@ -83,6 +93,7 @@ public class PanelAdministradorController implements PanelJefe {
             sinSecciones.getStyleClass().add("mensaje-error");
             base.setCenter(sinSecciones);
         }
+        raiz.getProperties().put(com.pos.app.Navegador.IR_A, (Consumer<Seccion>) this::irA);
         // Al volver de la caja: lo que se vendió o cambió mientras tanto se ve en la sección actual
         raiz.getProperties().put(com.pos.app.Navegador.AL_VOLVER, (Runnable) () -> {
             if (actual != null) {

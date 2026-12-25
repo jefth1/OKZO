@@ -15,7 +15,7 @@ import javafx.scene.input.KeyCode;
 import javafx.util.Duration;
 
 /**
- * Búsqueda de producto por nombre o código (F2). Flechas para elegir, Enter para agregar.
+ * Búsqueda de producto por nombre o código (F10). Flechas para elegir, Enter para agregar.
  *
  * <p>La lista se actualiza {@link #ESPERA} después de la última tecla (no en cada letra). Mientras tanto la lista que
  * se ve es de un texto anterior y no vale: Enter, la flecha abajo o «Agregar» primero buscan el texto actual en el

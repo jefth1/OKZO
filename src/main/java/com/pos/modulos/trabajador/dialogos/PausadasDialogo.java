@@ -12,7 +12,7 @@ import javafx.scene.control.ListView;
 import javafx.scene.input.KeyCode;
 
 /**
- * Ventas en pausa (F7): elegir una para reanudarla, o cancelarla con autorización del jefe.
+ * Tickets pendientes (F5): elegir uno para traerlo a la pantalla, o eliminarlo con autorización del jefe.
  * Devuelve el id de la venta a reanudar (la pantalla pausa antes la venta actual si hace falta).
  */
 public class PausadasDialogo extends Dialogo<Long> {
@@ -20,10 +20,10 @@ public class PausadasDialogo extends Dialogo<Long> {
     private final ListView<VentaPausada> lista = new ListView<>();
 
     public PausadasDialogo() {
-        super("Ventas en pausa");
+        super("Cambiar de ticket");
         tarjeta.getStyleClass().add("dialogo-ancho");
         lista.getStyleClass().add("lista-corta");
-        lista.setPlaceholder(new Label("No hay ventas en pausa."));
+        lista.setPlaceholder(new Label("No hay tickets pendientes. Deja uno con F6."));
         lista.setCellFactory(l -> new ListCell<>() {
             @Override
             protected void updateItem(VentaPausada v, boolean vacio) {
@@ -45,9 +45,9 @@ public class PausadasDialogo extends Dialogo<Long> {
             }
         });
         cuerpo.getChildren().add(lista);
-        boton("Cancelar esta venta", false, this::cancelarVenta);
+        boton("Eliminar este ticket", false, this::cancelarVenta);
         botonCancelar();
-        boton("Reanudar  Enter", true, this::reanudar);
+        boton("Cambiar  Enter", true, this::reanudar);
     }
 
     @Override
@@ -79,7 +79,7 @@ public class PausadasDialogo extends Dialogo<Long> {
         if (v == null) {
             return;
         }
-        new AutorizacionDialogo(Operacion.CANCELAR_PAUSADA, "Cancelar la venta en pausa de "
+        new AutorizacionDialogo(Operacion.CANCELAR_PAUSADA, "Eliminar el ticket pendiente de "
                 + Dinero.formato(v.totalCentavos()) + (v.nota().isBlank() ? "" : " («" + v.nota() + "»)"))
                 .mostrar(capas(), autorizacion -> intentar(() -> {
                     Contenedor.ventas().cancelarPausada(v.id(), autorizacion);

@@ -248,7 +248,7 @@ public class VentaService {
      */
     public void quitar(Ticket ticket, int indice) {
         Usuario usuario = permisos.exigirUsuario();
-        verificarToma(ticket); // antes de sugerir F8: la venta podría ya no ser de esta ventana
+        verificarToma(ticket); // antes de sugerir «Eliminar»: la venta podría ya no ser de esta ventana
         Renglon r = ticket.renglon(indice);
         if (ticket.ventaReanudadaId() != null && ticket.renglones().size() == 1) {
             throw new ValidacionException("Es el último producto de esta venta: para descartarla usa «Eliminar».");

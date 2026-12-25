@@ -55,6 +55,8 @@ public final class Navegador {
     private static Vista enCarga;
     /** Propiedad de una raíz con lo que debe correr al volver a mostrarse (p. ej. refrescar la sección). */
     public static final String AL_VOLVER = "okzo.alVolver";
+    /** Propiedad de la raíz del panel: cómo abrir una sección ({@code Consumer<Seccion>}). */
+    public static final String IR_A = "okzo.irA";
     private static Vista mostrada;
     /** Mensaje que el login muestra una vez al abrirse (p. ej. «tu contraseña cambió»). */
     private static String avisoParaElLogin;
@@ -171,6 +173,15 @@ public final class Navegador {
             panelGuardado = cargar(Vista.PANEL_ADMINISTRADOR);
         }
         ponerRaiz(panelGuardado);
+    }
+
+    /** Al panel, directo a una sección. */
+    @SuppressWarnings("unchecked")
+    public static void irAlPanel(com.pos.modulos.administrador.Seccion seccion) {
+        irAlPanel();
+        if (panelGuardado.getProperties().get(IR_A) instanceof java.util.function.Consumer<?> irA) {
+            ((java.util.function.Consumer<com.pos.modulos.administrador.Seccion>) irA).accept(seccion);
+        }
     }
 
     /** Muestra una raíz que ya existía, con el tema vigente, y corre lo que tenga para cuando vuelve. */

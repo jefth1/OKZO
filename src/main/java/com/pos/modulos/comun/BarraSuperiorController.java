@@ -18,6 +18,7 @@ public class BarraSuperiorController {
     @FXML private javafx.scene.layout.FlowPane identidad;
     @FXML private javafx.scene.layout.FlowPane acciones;
     @FXML private javafx.scene.control.Button cambiarPantalla;
+    @FXML private javafx.scene.control.Button cerrarSesion;
     /** La identidad ocupa sola su fila (las acciones bajaron): lleva fondo de superficie para el contraste. */
     private static final javafx.css.PseudoClass SOLA = javafx.css.PseudoClass.getPseudoClass("sola");
     /** Esta barra está en la caja (no en el panel del jefe). */
@@ -28,7 +29,11 @@ public class BarraSuperiorController {
         Usuario u = Sesion.usuario();
         nombreTienda.setText(Contenedor.configuracion().nombreTienda());
         enCaja = Navegador.vistaEnCarga() != com.pos.app.Vista.PANEL_ADMINISTRADOR;
-        usuario.setText(u.nombre() + " · " + u.rol().etiqueta());
+        usuario.setText(enCaja ? "Le atiende: " + u.nombre() : u.nombre() + " · " + u.rol().etiqueta());
+        cerrarSesion.setVisible(!enCaja); // Caja tiene «Salir» en su fila de módulos
+        cerrarSesion.setManaged(!enCaja);
+        seccion.setVisible(!enCaja); // Caja lo dice en su fila de módulos: aquí se ahorra un renglón
+        seccion.setManaged(!enCaja);
         actualizarCambiarPantalla();
         // La caja queda viva toda la sesión: al volver a mostrarse, el botón refleja los permisos de ese momento
         raiz.sceneProperty().addListener((o, antes, ahora) -> {
@@ -43,23 +48,21 @@ public class BarraSuperiorController {
     }
 
     /**
-     * El botón para cambiar entre Caja y el panel: en el panel siempre (para volver a Caja); en Caja, si hay panel (el
-     * jefe, o un cajero con permisos de productos). Si no se pueden leer los permisos, no se ofrece; F5 los vuelve a
-     * revisar y lo explica.
+     * El botón para cambiar entre Caja y el panel: en el panel siempre (para volver a Caja); en Caja, solo el jefe (un
+     * cajero entra a lo que le permiten con los módulos de Caja).
      */
     private void actualizarCambiarPantalla() {
         boolean mostrar;
         String panel = "Productos";
         try {
-            mostrar = !enCaja || com.pos.modulos.administrador.Seccion.hayPanelParaLaSesion();
+            mostrar = !enCaja || Sesion.usuario().esJefe();
             panel = com.pos.modulos.administrador.Seccion.nombreDelPanelDeLaSesion();
         } catch (RuntimeException e) {
             e.printStackTrace(); // detalle técnico a la consola; la caja sigue funcionando
             mostrar = false;
         }
         seccion.setText(enCaja ? "Caja" : panel);
-        // F5 va y viene entre Caja y el panel
-        cambiarPantalla.setText(enCaja ? panel + "  F5" : "Caja  F5");
+        cambiarPantalla.setText(enCaja ? panel : "F1 Ventas");
         cambiarPantalla.setVisible(mostrar);
         cambiarPantalla.setManaged(mostrar);
     }
@@ -76,10 +79,10 @@ public class BarraSuperiorController {
             return;
         }
         // El ancho preferido de un FlowPane horizontal es su prefWrapLength: se calcula con el de los textos
-        double unaLinea = nombreTienda.prefWidth(-1) + identidad.getHgap() + seccion.prefWidth(-1);
+        double unaLinea = nombreTienda.prefWidth(-1) + (enCaja ? 0 : identidad.getHgap() + seccion.prefWidth(-1));
         double ancho = unaLinea + relleno <= disponible
                 ? unaLinea
-                : Math.max(nombreTienda.prefWidth(-1), seccion.prefWidth(-1)); // la sección baja debajo del nombre
+                : Math.max(nombreTienda.prefWidth(-1), enCaja ? 0 : seccion.prefWidth(-1)); // la sección baja debajo del nombre
         identidad.setPrefWrapLength(ancho);
         double ocupa = ancho + relleno;
         boolean caben = ocupa + fila.getSpacing() + acciones.minWidth(-1) <= disponible;

@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Devoluciones (F9): siempre con autorización del jefe; el producto regresa al inventario. Si la venta fue fiada, primero
+ * Devoluciones: siempre con autorización del jefe; el producto regresa al inventario. Si la venta fue fiada, primero
  * baja lo que debe el cliente; lo demás se reembolsa en efectivo del turno abierto (se descuenta en el corte).
  */
 public class DevolucionService {

@@ -11,13 +11,16 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 
-/** Ventas cobradas del turno: folio, hora, artículos, total y formas de pago. */
-public class VentasDelDiaDialogo extends Dialogo<Void> {
+/**
+ * Ventas cobradas del turno: folio, hora, artículos, total y formas de pago. De aquí se ve el detalle, se vuelve a imprimir
+ * y se devuelve. Entrega el aviso de la devolución.
+ */
+public class VentasDelDiaDialogo extends Dialogo<String> {
 
     private final TableView<ResumenVenta> tabla = new TableView<>();
 
     public VentasDelDiaDialogo() {
-        super("Ventas del turno");
+        super("Ventas del día y devoluciones");
         tarjeta.getStyleClass().add("dialogo-ancho");
         tabla.setPlaceholder(new Label("Todavía no hay ventas en este turno."));
         tabla.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -41,6 +44,7 @@ public class VentasDelDiaDialogo extends Dialogo<Void> {
         if (Impresion.hayImpresora()) {
             boton("Imprimir ticket", false, this::imprimir);
         }
+        boton("Devolver…", false, this::devolver);
         boton("Cerrar  Esc", true, this::cerrar);
     }
 
@@ -71,6 +75,13 @@ public class VentasDelDiaDialogo extends Dialogo<Void> {
         }
         limpiarError();
         Impresion.mandar(() -> Contenedor.tickets().imprimirVenta(v.folio(), true), () -> { }, this::error);
+    }
+
+    /** Con la venta elegida ya buscada; ahí mismo se puede escribir el folio de otro día. */
+    private void devolver() {
+        limpiarError();
+        ResumenVenta v = tabla.getSelectionModel().getSelectedItem();
+        new DevolucionDialogo(v == null ? null : v.folio()).mostrar(capas(), this::aceptar);
     }
 
     /** Detalle de solo lectura encima; al cerrarlo, el foco vuelve a la tabla con la misma venta elegida. */

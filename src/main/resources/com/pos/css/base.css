@@ -453,10 +453,203 @@
     -fx-border-width: 2;
 }
 
-.lateral-caja {
+/* Módulos (F1 Ventas, F2 Clientes…): fila bajo el cielo, como en el programa al que está acostumbrado quien cobra */
+.modulos-caja {
+    -fx-padding: 0.45em 0.9em;
     -fx-spacing: 0.6em;
-    -fx-min-width: 21em;
-    -fx-pref-width: 23em;
+    -fx-background-color: -okzo-superficie;
+    -fx-border-color: -okzo-linea;
+    -fx-border-width: 0 0 1 0;
+}
+
+.modulos-lista,
+.teclas-venta {
+    -fx-hgap: 0.5em;
+    -fx-vgap: 0.45em;
+}
+
+.modulos-caja .button,
+.teclas-venta .button,
+.fila-ultima .button,
+.cuenta-venta .button {
+    -fx-padding: 0.45em 0.9em;
+}
+
+/* Dónde está: se ve elegido, no como algo por presionar */
+.button.modulo-actual {
+    -fx-background-color: -okzo-superficie-2;
+    -fx-border-color: -okzo-contorno;
+}
+
+.titulo-venta {
+    -fx-background-color: -okzo-primario;
+    -fx-padding: 0.35em 0.9em;
+    -fx-spacing: 1.5em;
+    -fx-alignment: center-left;
+}
+
+.titulo-venta .label {
+    -fx-text-fill: -okzo-texto-primario;
+    -fx-font-weight: bold;
+}
+
+.titulo-venta .titulo-ticket {
+    -fx-font-size: 1.2em;
+}
+
+.venta-desplazable {
+    -fx-min-height: 0;
+}
+
+.fila-codigo {
+    -fx-alignment: center-left;
+}
+
+.etiqueta-codigo {
+    -fx-font-weight: bold;
+}
+
+.pestanas-ticket {
+    -fx-hgap: 0.3em;
+    -fx-vgap: 0.3em;
+    -fx-padding: 0 0.8em;
+}
+
+.button.pestana-ticket {
+    -fx-background-radius: 0.6em 0.6em 0 0;
+    -fx-border-radius: 0.6em 0.6em 0 0;
+    -fx-border-width: 1 1 0 1;
+    -fx-padding: 0.35em 1em;
+    -fx-text-fill: -okzo-texto-suave;
+}
+
+.button.pestana-ticket.pestana-actual {
+    -fx-background-color: -okzo-superficie-2;
+    -fx-border-color: -okzo-contorno;
+    -fx-border-width: 2 2 0 2;
+    -fx-text-fill: -okzo-texto;
+}
+
+.tabla-venta {
+    -fx-min-height: 8em;
+}
+
+/* La columna que más se mira al cobrar */
+.tabla-venta .table-cell.importe {
+    -fx-background-color: -okzo-superficie-2;
+    -fx-font-weight: bold;
+}
+
+.pie-caja {
+    -fx-background-color: -okzo-superficie;
+    -fx-border-color: -okzo-linea;
+    -fx-border-width: 1 0 0 0;
+}
+
+.fila-cobro {
+    -fx-padding: 0.5em 0.9em;
+    -fx-spacing: 1.2em;
+    -fx-alignment: center-left;
+}
+
+.cuenta-venta {
+    -fx-spacing: 0.35em;
+}
+
+.cifra-venta {
+    -fx-font-size: 1.5em;
+    -fx-font-weight: 900;
+}
+
+.fila-ultima {
+    -fx-padding: 0.35em 0.9em;
+    -fx-spacing: 0.6em;
+    -fx-alignment: center-left;
+    -fx-border-color: -okzo-linea;
+    -fx-border-width: 1 0 0 0;
+}
+
+.ultima-venta {
+    -fx-spacing: 1.6em;
+}
+
+/* Monitor chico o letra grande (CajaController.acomodarAlto) */
+.root:compacta .barra-superior {
+    -fx-padding: 0.25em 0.9em;
+}
+
+.root:compacta .barra-superior .button {
+    -fx-padding: 0.3em 0.8em;
+}
+
+.root:compacta .modulos-caja {
+    -fx-padding: 0.25em 0.6em;
+}
+
+.root:compacta .modulos-lista,
+.root:compacta .teclas-venta {
+    -fx-hgap: 0.3em;
+    -fx-vgap: 0.25em;
+}
+
+.root:compacta .modulos-caja .button,
+.root:compacta .teclas-venta .button,
+.root:compacta .fila-codigo .button,
+.root:compacta .cuenta-venta .button,
+.root:compacta .fila-ultima .button {
+    -fx-font-size: 0.85em;
+    -fx-padding: 0.35em 0.6em;
+}
+
+.root:compacta .titulo-venta {
+    -fx-padding: 0.15em 0.6em;
+}
+
+.root:compacta .campo-escaneo {
+    -fx-font-size: 1em;
+    -fx-padding: 0.35em 0.6em;
+}
+
+.root:compacta .caja-contenido {
+    -fx-padding: 0.4em 0.6em;
+    -fx-spacing: 0.4em;
+}
+
+.root:compacta .fila-cobro {
+    -fx-padding: 0.25em 0.6em;
+}
+
+.root:compacta .boton-grande {
+    -fx-padding: 0.5em 0.8em;
+}
+
+.root:compacta .total-grande {
+    -fx-font-size: 2em;
+}
+
+.root:compacta .fila-ultima {
+    -fx-padding: 0.15em 0.6em;
+}
+
+.formulario-cobro {
+    -fx-hgap: 0.8em;
+    -fx-vgap: 0.7em;
+}
+
+/* Cobro: a la izquierda lo que se paga, a la derecha los botones en columna */
+.columnas-cobro {
+    -fx-spacing: 1.4em;
+}
+
+.acciones-cobro {
+    -fx-spacing: 0.6em;
+    -fx-min-width: 17.5em;
+    -fx-max-width: 17.5em;
+}
+
+.acciones-cobro .button {
+    -fx-wrap-text: true;
+    -fx-text-alignment: center;
 }
 
 .total-grande {
@@ -489,15 +682,9 @@
     -fx-border-radius: 0.5em;
 }
 
-.lateral-desplazable {
-    -fx-min-height: 0;
-}
-
 .teclas-caja {
-    -fx-hgap: 0.95em;
-    -fx-vgap: 0.3em;
-    -fx-padding: 0.5em 0.9em;
-    -fx-background-color: -okzo-superficie;
+    -fx-padding: 0.3em 0.9em;
+    -fx-spacing: 1em;
     -fx-border-color: -okzo-linea;
     -fx-border-width: 1 0 0 0;
 }
