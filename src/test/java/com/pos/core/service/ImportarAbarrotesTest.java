@@ -182,7 +182,7 @@ class ImportarAbarrotesTest {
         assertFalse(de(a, "Al revés").detalle().contains("Mayoreo"), "Un mayoreo más caro que el normal no pasa");
         assertTrue(de(a, "Sin precio").detalle().contains("no tiene precio de venta"));
         assertTrue(de(a, "Cinco chicles").detalle().contains("CH1=5"));
-        assertTrue(a.aviso().contains("A 1 se les pondrá «Alcohol»"), a.aviso());
+        assertTrue(a.aviso().contains("A 1 producto se le pondrá «Alcohol»"), a.aviso());
         assertTrue(a.aviso().contains("trae 1 cliente"), a.aviso());
         caja.importacion.importar(f, a);
         assertTrue(guardado("Cerveza clara 355 ml").esAlcohol());

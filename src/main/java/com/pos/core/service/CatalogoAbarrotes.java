@@ -152,11 +152,12 @@ final class CatalogoAbarrotes {
         }
         List<String> avisos = new ArrayList<>();
         if (delHistorial > 0) {
-            avisos.add("La existencia de " + delHistorial + " productos se calculó con el historial de inventario, porque el "
+            avisos.add("La existencia de " + delHistorial + (delHistorial == 1 ? " producto" : " productos") + " se calculó con el historial de inventario, porque el "
                     + "archivo la trae borrada (-1).");
         }
         if (alcohol > 0) {
-            avisos.add("A " + alcohol + " se les pondrá «Alcohol» por su nombre: revísalos en Productos.");
+            avisos.add((alcohol == 1 ? "A 1 producto se le" : "A " + alcohol + " productos se les")
+                    + " pondrá «Alcohol» por su nombre: revísalo en Productos.");
         }
         if (clientes > 0) {
             avisos.add("El archivo también trae " + clientes + (clientes == 1 ? " cliente" : " clientes")
@@ -245,7 +246,7 @@ final class CatalogoAbarrotes {
                 unidad == Unidad.PIEZA ? RoundingMode.DOWN : RoundingMode.HALF_UP).toPlainString();
     }
 
-    /** El código como lo acepta OKZO («CHILE GUAJILLO» → «CHILE-GUAJILLO»), o vacío si no queda uno propio. */
+    /** El código como lo acepta OKZO («CHILE SECO» → «CHILE-SECO»), o vacío si no queda uno propio. */
     private static String codigo(String original, Set<String> usados) {
         if (!CODIGO_LIMPIO.matcher(original).find() && original.length() <= ProductoService.MAX_CODIGO) {
             return original;

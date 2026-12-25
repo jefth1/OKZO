@@ -2,8 +2,10 @@
 
 ## Principios de UX en caja
 1. **Teclado primero.** Todo lo frecuente se hace sin ratón. Atajos fijos en Caja:
-   ↑↓ elegir renglón · F2 buscar · F3 cantidad o peso · F4 ventas del turno · Supr quitar línea · F6 pausar ·
-   F7 reanudar · F8 cancelar · F9 devolución · F10 corte · F11 entrada o salida de dinero · F12 cobrar · Esc cerrar diálogo · Enter confirmar.
+   (los de Abarrotes Punto de Venta desde la 1.2.2) F1 ventas · F2 clientes · F3 productos · F4 inventario · Ins varios ·
+   Ctrl+P artículo común · F10 buscar · F11 mayoreo · F7 entradas · F8 salidas · Supr borrar artículo · F5 cambiar de
+   ticket · F6 pendiente · F9 ventas del día y devoluciones · F12 cobrar (F1 con ticket, F2 sin ticket, F4 nota) ·
+   ↑↓ elegir renglón · + y − cantidad · Esc cerrar diálogo · Enter confirmar.
    Cada atajo tiene también su botón (para ratón o pantalla táctil).
    La barra de atajos pasa a otra fila si falta ancho (nunca se abrevian).
    Con un diálogo abierto, el foco queda **confinado** a él (lo de abajo se deshabilita) y, al cerrarse un diálogo

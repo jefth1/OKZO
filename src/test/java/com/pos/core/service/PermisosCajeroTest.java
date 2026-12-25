@@ -47,7 +47,7 @@ class PermisosCajeroTest {
     void unCajeroNuevoRecibeLosPermisosPorOmision() {
         int id = usuarios().crearCajero("Beto", "2468");
         assertEquals(EnumSet.of(Permiso.VER_INVENTARIO, Permiso.REGISTRAR_ENTRADAS, Permiso.PROVEEDORES, Permiso.MOVER_DINERO,
-                Permiso.FIADO), de(id));
+                Permiso.FIADO, Permiso.PRECIO_LIBRE), de(id));
         assertEquals(Permiso.porOmision(), usuarios().permisosDeCajeros().get(id));
     }
 

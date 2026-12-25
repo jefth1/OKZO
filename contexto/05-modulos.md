@@ -322,6 +322,53 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   - Pantalla: `ImportarDialogo` (ancho) con resumen, tabla Fila/Producto/Acción/Qué pasará y el detalle completo del
     renglón elegido (el primer error queda elegido).
 
+## Versión 1.2.2 · Caja como Abarrotes Punto de Venta
+
+Pedido del dueño: el cliente lleva años con **Abarrotes Punto de Venta 2.12** (antecesor de eleventa). Las teclas que se
+mencionan en las secciones anteriores a esta son las de antes; valen las de aquí.
+
+**Acomodo** (`panel-trabajador.fxml`, `CajaController`)
+- De arriba abajo: módulos (F1 Ventas, F2 Clientes, F3 Productos, F4 Inventario, Configuración, Corte, Salir), título con el
+  ticket, código, INS Varios · CTRL+P Art. Común · F10 Buscar · F11 Mayoreo · F7 Entradas · F8 Salidas · DEL Borrar Art.,
+  pestañas de tickets, tabla (código, descripción, precio, cantidad, importe, existencia), cuántos productos, F5 Cambiar ·
+  F6 Pendiente · Eliminar, F12 Cobrar con el total, y la última venta (total, pagó con, cambio).
+- F1 a F4 hacen lo mismo en el panel. Los botones que el cajero no tiene permitidos no se ven; Proveedores se agrega para
+  quien lo tiene.
+- **Cantidad:** + y − en el renglón elegido, `5*código` al escanear, o doble clic. A granel, + abre el peso.
+- **Tickets:** un pendiente es la venta en pausa de siempre. Su nombre es su nota; sin nota queda como «Ticket n», con el
+  primer número libre, para que no cambie al cobrar otro.
+- **Eliminar** sigue pidiendo la contraseña del jefe (allá no la pide): es una decisión de control de OKZO.
+- Con poca altura para la letra elegida (`acomodarAlto`), los botones se aprietan y se quitan las pistas de abajo.
+
+**Cobro** (`CobroDialogo`): «Pagó Con» trae lo que falta y el cambio se ve al escribir. Enter cobra en un paso; si no
+alcanza, queda como un pago más. Con impresora: F1 con ticket, F2 sin ticket, Enter según Configuración, F4 nota
+(`ventas.nota`, sale al final del ticket).
+
+**Artículo común** (`VentaService.agregarComun`): el renglón apunta a un producto oculto único (`productos.comun`, V16) que
+se crea al usarlo por primera vez. No sale en listas ni búsquedas y `moverExistencia` lo ignora. En reportes se junta como
+«Artículo común», sin costo.
+
+**Mayoreo** (`productos.precio_mayoreo_centavos`, V16): se pone en Productos → «Mayoreo», siempre menor que el normal. F11
+lo pone o lo quita en el renglón elegido y queda en la bitácora; lo que se escanea después sigue a ese precio.
+
+Los dos piden el permiso «Artículo común y mayoreo» (`PRECIO_LIBRE`), que los cajeros reciben al actualizar.
+
+**Importar de Abarrotes Punto de Venta** (`CatalogoAbarrotes`, `core/firebird/LectorFirebird`)
+- `pdvdata.fdb` es una base de **Firebird 2 (ODS 11)**. Se lee directo del archivo, en Java puro y sin escribirle: no hay
+  que instalar Firebird. Otra versión del formato se rechaza con su explicación.
+- Usa la misma vista previa que Excel. Solo da de alta lo que falta; lo que ya existe no se toca, así que se puede repetir.
+- Pasan código, nombre, departamento (categoría), pieza o kilo, costo, precio, mayoreo, mínimo y existencia. No pasan
+  clientes, ventas ni usuarios; si trae clientes, se avisa.
+- **Existencia en -1:** si el archivo la trae borrada, se calcula con el último movimiento de `HISTORIAL_INVENTARIO`.
+- Ese programa no marca el alcohol: se reconoce por el nombre (lista de marcas en `CatalogoAbarrotes`) y se avisa cuántos.
+- Quien importa no puede corregir ese archivo: lo que OKZO no acepta se acomoda y se dice, o ese producto se omite sin
+  detener a los demás.
+- Las pruebas usan una base inventada (`BaseFirebirdPrueba`). **Nunca subir al repositorio la base de un cliente.**
+
+**Lo que ese programa tiene y OKZO no** (por si el dueño lo pide): vales como forma de pago, descuento por renglón o por
+venta, precio por cantidad, catálogo precargado, verificador de precios, báscula conectada, factura e impuestos, recargas,
+varias cajas.
+
 ## Versión 1.2.0 · ticket, fiado y venta por caja
 
 Pedido del dueño después de comparar OKZO con otros puntos de venta: lo que le falta a una tienda de la esquina.
@@ -340,7 +387,7 @@ Pedido del dueño después de comparar OKZO con otros puntos de venta: lo que le
 - El jefe autoriza por cliente y le pone límite, o lo deja sin límite. El cajero necesita además «Fiar y recibir abonos».
 - En el cobro, «Fiado» es una forma de pago más y se combina con las otras; pide a quién. Pasarse del límite pide la
   contraseña del jefe y queda en la bitácora.
-- **F1** en Caja: a quién se le fía, cuánto debe, su cuenta y «Recibir abono». El abono en efectivo entra al corte del
+- **F2** en Caja (F1 hasta la 1.2.1): a quién se le fía, cuánto debe, su cuenta y «Recibir abono». El abono en efectivo entra al corte del
   turno; con tarjeta o transferencia no. Un abono se anula con la contraseña del jefe, solo antes del corte.
 - Una devolución de algo fiado **primero baja la deuda**; solo lo que ya se había pagado se entrega en efectivo.
 - La venta fiada cuenta como venta y ganancia el día que se fía; el abono no se suma otra vez.
@@ -355,7 +402,7 @@ Pedido del dueño después de comparar OKZO con otros puntos de venta: lo que le
   (`ajustes_ticket.logo`, V15), así va en los respaldos y no depende de un archivo. En térmica sale en puntos negros
   (`GS v 0`), hasta 2/3 del ancho y 2.5 cm de alto; en impresora normal, a color. La muestra enseña el resultado real.
   Como muchos logos ya traen el nombre, `con_nombre` permite quitar el que va en letras; sin logo, siempre va.
-- Sin impresora elegida, Caja no cambia. Con ella, **Ctrl+P** imprime el último ticket y «Ventas del turno» el de
+- Sin impresora elegida, Caja no cambia. Con ella, «Reimprimir Último Ticket» y «Ventas del día» imprimen el de
   cualquier venta (dice COPIA). También hay recibo de abono.
 - Térmica: órdenes ESC/POS directas (`EscPos`), con corte de papel. Impresora normal: dibujado (`HojaTicket`).
 - Se imprime **después** de guardar y en segundo plano: una impresora apagada nunca detiene ni deshace una venta.
