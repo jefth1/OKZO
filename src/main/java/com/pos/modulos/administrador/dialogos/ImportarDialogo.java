@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -24,7 +25,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * Importar inventario desde Excel: descargar la plantilla, elegir el archivo y revisar la vista previa
+ * Importar productos desde Excel o desde Abarrotes Punto de Venta (pdvdata.fdb): elegir el archivo y revisar la vista previa
  * renglón por renglón (qué pasará con cada uno) antes de importar. Se importa todo o nada: con un solo
  * renglón con error, «Importar» no se habilita y se explica qué corregir. La lectura y la importación corren
  * fuera del hilo de la pantalla; mientras tanto los botones se desactivan y se dice qué está pasando.
@@ -36,9 +37,13 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     private final Label resumen = etiqueta(null);
     private final Label detalleElegido = etiqueta(null);
     /** Cómo funciona: se oculta al ver la vista previa, para que la tabla tenga más alto en una pantalla chica. */
-    private final Label ayuda = etiqueta("Llena la plantilla (un producto por renglón) y elígela. Antes de guardar "
-            + "verás qué pasará con cada renglón: los productos que ya existen suman su cantidad como entrada; los "
-            + "nuevos se dan de alta.");
+    private final Label ayuda = etiqueta("Elige un Excel o el archivo pdvdata.fdb de Abarrotes Punto de Venta. Antes "
+            + "de guardar verás qué pasará con cada producto.\n"
+            + "Excel: llena la plantilla. Lo que ya existe suma su cantidad como entrada y lo nuevo se da de alta.\n"
+            + "Abarrotes Punto de Venta: cierra ese programa y copia el archivo. Pasan los productos que falten, con su "
+            + "departamento, precio, costo y existencia. Los que ya tengas no cambian.");
+    private final CheckBox existencias = new CheckBox("Traer también la existencia de cada producto");
+    private final Label avisoArchivo = etiqueta(null);
     private final TableView<Renglon> tabla = Tablas.nueva("Elige un archivo para ver qué se importará.");
     private final VBox resultado;
     private final Button plantilla = new Button("Descargar plantilla");
@@ -50,7 +55,7 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     private boolean ocupado;
 
     public ImportarDialogo() {
-        super("Importar inventario desde Excel");
+        super("Importar productos");
         tarjeta.getStyleClass().add("dialogo-ancho"); // la columna «Qué pasará» necesita espacio
         ayuda.getStyleClass().add("texto-suave");
         plantilla.setOnAction(e -> descargarPlantilla());
@@ -73,12 +78,22 @@ public class ImportarDialogo extends Dialogo<Analisis> {
                 + ": " + r.detalle()));
 
         // Resumen, filas y el detalle de la elegida juntos: lo que se va a importar siempre se ve junto a su estado
-        resultado = new VBox(resumen, tabla, detalleElegido);
+        existencias.setSelected(true);
+        existencias.setOnAction(e -> analizar(null));
+        Controles.mostrarMensaje(avisoArchivo, null);
+        avisoArchivo.getStyleClass().add("texto-suave");
+        verExistencias(false);
+        resultado = new VBox(resumen, avisoArchivo, existencias, tabla, detalleElegido);
         resultado.getStyleClass().add("grupo");
         cuerpo.getChildren().addAll(ayuda, acciones, avisoPlantilla, resultado);
         cancelar = botonCancelar();
         importar = boton("Importar", true, this::importar);
         importar.setDisable(true);
+    }
+
+    private void verExistencias(boolean ver) {
+        existencias.setVisible(ver);
+        existencias.setManaged(ver);
     }
 
     private static Label etiqueta(String texto) {
@@ -111,6 +126,7 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         ocupado = valor;
         plantilla.setDisable(valor);
         elegir.setDisable(valor);
+        existencias.setDisable(valor);
         cancelar.setDisable(valor);
         importar.setDisable(valor || vista == null || !vista.sePuedeImportar());
         if (estado != null) {
@@ -144,7 +160,7 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     }
 
     private void elegir() {
-        Path p = Archivos.abrirExcel(tabla, "Elegir archivo de inventario");
+        Path p = Archivos.abrirInventario(tabla, "Elegir de dónde importar");
         if (p != null) {
             elegido = p;
             analizar(null);
@@ -166,11 +182,13 @@ public class ImportarDialogo extends Dialogo<Analisis> {
                 ? nombre.substring(0, 24) + "…" + nombre.substring(nombre.length() - 14) : nombre));
         archivo.setTooltip(new javafx.scene.control.Tooltip(nombre));
         limpiarError();
+        Controles.mostrarMensaje(avisoArchivo, null);
         ocupar(true, "Revisando el archivo…");
         Path archivoElegido = elegido;
+        boolean conExistencias = existencias.isSelected();
         String sesion = com.pos.core.session.Sesion.id();
         SegundoPlano.ejecutar(() -> com.pos.core.service.Permisos.enSesion(sesion,
-                () -> Contenedor.importacion().analizar(archivoElegido)), a -> {
+                () -> Contenedor.importacion().analizar(archivoElegido, conExistencias)), a -> {
             vista = a;
             ocupar(false, null);
             mostrarVista(motivo);
@@ -184,6 +202,8 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         ayuda.setVisible(false);
         ayuda.setManaged(false);
         tabla.getItems().setAll(vista.renglones());
+        verExistencias(vista.deOtroPunto());
+        Controles.mostrarMensaje(avisoArchivo, vista.aviso().isEmpty() ? null : vista.aviso());
         long errores = vista.cuantos(Accion.ERROR);
         String nombre = elegido.getFileName().toString();
         resumen.setText(textoResumen() + (nombre.length() > 40 ? "\nArchivo: " + nombre : ""));
@@ -200,7 +220,8 @@ public class ImportarDialogo extends Dialogo<Analisis> {
                 Tablas.desplazarA(tabla, r);
             });
         } else if (!vista.sePuedeImportar()) {
-            error("El archivo no trae nada que importar (ningún producto nuevo ni cantidad que sumar).");
+            error(vista.deOtroPunto() ? "No hay nada que importar: todos sus productos ya están en OKZO."
+                    : "El archivo no trae nada que importar (ningún producto nuevo ni cantidad que sumar).");
         } else if (motivo != null) {
             error(motivo + " Revisa la nueva vista previa y, si está bien, vuelve a importar.");
         }
@@ -248,9 +269,9 @@ public class ImportarDialogo extends Dialogo<Analisis> {
             return "";
         }
         return cuantos(vista.cuantos(Accion.NUEVO), "producto nuevo", "productos nuevos") + " · "
-                + cuantos(vista.cuantos(Accion.ENTRADA), "entrada", "entradas") + " · "
+                + (vista.deOtroPunto() ? "" : cuantos(vista.cuantos(Accion.ENTRADA), "entrada", "entradas") + " · ")
                 + cuantos(vista.cuantos(Accion.SIN_CAMBIO), "sin cambios", "sin cambios") + " · "
-                + cuantos(vista.cuantos(Accion.ERROR), "con error", "con error");
+                + (vista.deOtroPunto() ? cuantos(vista.cuantos(Accion.OMITIDO), "no se importa", "no se importan") : cuantos(vista.cuantos(Accion.ERROR), "con error", "con error"));
     }
 
     private static String cuantos(long n, String uno, String varios) {

@@ -4,6 +4,7 @@ import com.pos.core.dao.BitacoraDAO;
 import com.pos.core.dao.CategoriaDAO;
 import com.pos.core.dao.ProductoDAO;
 import com.pos.core.db.ConexionBD;
+import com.pos.core.firebird.LectorFirebird;
 import com.pos.core.model.Evento;
 import com.pos.core.model.Inventario.Categoria;
 import com.pos.core.model.Inventario.DatosProducto;
@@ -15,6 +16,7 @@ import com.pos.core.util.Dinero;
 import com.pos.core.util.Textos;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,6 +44,9 @@ import org.apache.poi.ss.usermodel.WorkbookFactory;
  * viene); si no existe, se <b>da de alta</b> con esa existencia inicial. El precio de un producto existente
  * no se cambia desde aquí.
  *
+ * <p>También lee el catálogo de «Abarrotes Punto de Venta» (pdvdata.fdb, {@link CatalogoAbarrotes}): da de alta lo que
+ * falta y no toca lo que ya existe, así se puede repetir sin duplicar existencias.
+ *
  * <p>Se usa en dos pasos: {@link #analizar} (vista previa: no guarda nada) e {@link #importar} (todo o nada).
  * Los dos corren exactamente lo mismo: los servicios de siempre (mismas validaciones, permisos y bitácora),
  * con un punto de guardado por renglón para anotar su error sin afectar a los demás. La vista previa revierte
@@ -61,7 +66,9 @@ public class ImportacionService {
 
     /** Qué pasará (o pasó) con un renglón. */
     public enum Accion {
-        NUEVO("Producto nuevo"), ENTRADA("Entrada"), SIN_CAMBIO("Sin cambios"), ERROR("Error");
+        NUEVO("Producto nuevo"), ENTRADA("Entrada"), SIN_CAMBIO("Sin cambios"),
+        /** De otro punto de venta: OKZO no lo acepta y ese archivo no se puede corregir. Lo demás sí se importa. */
+        OMITIDO("No se importa"), ERROR("Error");
 
         private final String etiqueta;
 
@@ -90,8 +97,12 @@ public class ImportacionService {
      *
      * @param huella SHA-256 del archivo: {@link #importar} exige el mismo (si se editó después de la vista
      *               previa, hay que volver a cargarlo)
+     * @param deOtroPunto    viene de otro punto de venta y no de la plantilla de Excel
+     * @param conExistencias si de ese otro punto de venta también se traen las existencias
+     * @param aviso          lo que conviene saber de todo el archivo, o vacío
      */
-    public record Analisis(String archivo, String huella, List<Renglon> renglones) {
+    public record Analisis(String archivo, String huella, List<Renglon> renglones, boolean deOtroPunto,
+                           boolean conExistencias, String aviso) {
 
         public Analisis {
             renglones = List.copyOf(renglones);
@@ -154,8 +165,14 @@ public class ImportacionService {
 
     /** Lee el archivo y dice qué pasará con cada renglón. <b>No guarda nada.</b> */
     public Analisis analizar(Path archivo) {
-        byte[] bytes = leer(archivo);
-        List<Fila> filas = filas(bytes);
+        return analizar(archivo, true);
+    }
+
+    /** @param conExistencias en un archivo de otro punto de venta, traer también cuánto había de cada producto */
+    public Analisis analizar(Path archivo, boolean conExistencias) {
+        permisos.exigirJefe();
+        Contenido leido = contenido(archivo, conExistencias);
+        List<Fila> filas = leido.filas();
         try {
             bd.enTransaccion(c -> {
                 permisos.exigirJefe();
@@ -163,7 +180,8 @@ public class ImportacionService {
             });
             throw new IllegalStateException("La vista previa nunca confirma");
         } catch (Simulacro s) {
-            return new Analisis(archivo.getFileName().toString(), huella(bytes), s.renglones);
+            return new Analisis(archivo.getFileName().toString(), leido.huella(), s.renglones, leido.deOtroPunto(),
+                    conExistencias, leido.aviso());
         }
     }
 
@@ -176,12 +194,12 @@ public class ImportacionService {
      *                             a otro destino que el aprobado (otro producto, o alta en vez de entrada)
      */
     public Analisis importar(Path archivo, Analisis vista) {
-        byte[] bytes = leer(archivo);
-        String huella = huella(bytes);
+        Contenido leido = contenido(archivo, vista.conExistencias());
+        String huella = leido.huella();
         if (!huella.equals(vista.huella())) {
             throw new ValidacionException("El archivo cambió desde la vista previa. Vuelve a cargarlo para revisarlo.");
         }
-        List<Fila> filas = filas(bytes);
+        List<Fila> filas = leido.filas();
         List<Renglon> renglones = bd.enTransaccion(c -> {
             Usuario jefe = permisos.exigirJefe();
             List<Renglon> r = procesar(c, filas);
@@ -212,7 +230,8 @@ public class ImportacionService {
                     + " productos nuevos, " + entradas + " entradas");
             return r;
         });
-        return new Analisis(archivo.getFileName().toString(), huella, renglones);
+        return new Analisis(archivo.getFileName().toString(), huella, renglones, vista.deOtroPunto(),
+                vista.conExistencias(), vista.aviso());
     }
 
     /** Para que la vista previa revierta todo llevándose el resultado. */
@@ -228,8 +247,19 @@ public class ImportacionService {
 
     // ---------- Cada renglón ----------
 
-    /** Una fila leída del archivo, con sus celdas como texto. */
-    private record Fila(int numero, Map<String, String> celdas) {
+    /**
+     * Una fila leída del archivo, con sus celdas como texto.
+     *
+     * @param nota        lo que se le acomodó al leerla, o vacío
+     * @param motivo      por qué no se importa, o null
+     * @param mayoreo     precio de mayoreo en centavos, o null
+     * @param deOtroPunto viene de otro punto de venta: solo da de alta lo que no existe
+     */
+    record Fila(int numero, Map<String, String> celdas, String nota, String motivo, Long mayoreo, boolean deOtroPunto) {
+
+        Fila(int numero, Map<String, String> celdas) {
+            this(numero, celdas, "", null, null, false);
+        }
 
         String valor(String columna) {
             String v = celdas.get(columna);
@@ -265,7 +295,7 @@ public class ImportacionService {
                 }
                 String nombre = ERROR_EXCEL.equals(f.valor("Nombre")) ? "(celda con error)" : f.valor("Nombre");
                 String codigo = ERROR_EXCEL.equals(f.valor("Código de barras")) ? "" : f.valor("Código de barras");
-                renglones.add(new Renglon(f.numero(), codigo, nombre, Accion.ERROR,
+                renglones.add(new Renglon(f.numero(), codigo, nombre, f.deOtroPunto() ? Accion.OMITIDO : Accion.ERROR,
                         e instanceof ValidacionException ? e.getMessage() : "Revisa este renglón: " + e.getMessage(), null, null, null));
             }
         }
@@ -300,7 +330,10 @@ public class ImportacionService {
         if (nombre.isEmpty()) {
             throw new ValidacionException("Falta el nombre del producto.");
         }
-        if (codigo.isEmpty() && repetidos.contains(Textos.normalizar(nombre))) {
+        if (f.motivo() != null) {
+            throw new ValidacionException("No se importa: " + f.motivo() + ".");
+        }
+        if (!f.deOtroPunto() && codigo.isEmpty() && repetidos.contains(Textos.normalizar(nombre))) {
             // Sin código no se sabe a cuál de los productos con ese nombre sumarle: no se adivina
             throw new ValidacionException("Hay varios productos llamados «" + nombre + "»: escribe su código de barras "
                     + "(o renombra uno en Productos) para saber a cuál sumarle.");
@@ -316,6 +349,11 @@ public class ImportacionService {
             costo = null;
         }
 
+        if (existente != null && f.deOtroPunto()) {
+            return new Renglon(f.numero(), codigo, existente.nombre(), Accion.SIN_CAMBIO,
+                    "Ya está en OKZO: se queda como lo tienes, con su precio y su existencia." + notaNombre(nombre, existente),
+                    existente.id(), existente.unidad(), null);
+        }
         if (existente != null) {
             if (!existente.activo()) {
                 throw new ValidacionException("«" + existente.nombre() + "» está desactivado: reactívalo en Productos o quítalo del archivo.");
@@ -373,13 +411,18 @@ public class ImportacionService {
         Producto creado = productos.crear(new DatosProducto(codigo.isEmpty() ? null : codigo, nombre, categoriaId, null,
                 unidad, dinero(precio, "El precio"), costo == null ? 0 : costo,
                 minimo.isEmpty() ? 0 : cantidad(minimo, unidad), alcohol(f.valor("Alcohol"))), cantidad);
+        if (f.mayoreo() != null) {
+            productosDAO.cambiarPrecioMayoreo(creado.id(), f.mayoreo());
+        }
         indexar(creado, porCodigo, porNombre, repetidos);
         return new Renglon(f.numero(), codigo, creado.nombre(), Accion.NUEVO,
                 "Alta a " + Dinero.formato(creado.precioCentavos()) + " por " + unidad.abreviatura()
                         + (cantidad > 0 ? ", con " + unidad.formato(cantidad) + " en existencia." : ", sin existencia.")
                         + (creado.costoCentavos() > 0 ? " Costo: " + Dinero.formato(creado.costoCentavos()) + "." : " Sin costo.")
                         + " Alcohol: " + (creado.esAlcohol() ? "Sí." : "No.") + notaCategoria
-                        + (codigo.isEmpty() ? "" : " Código " + codigo + "."), null, unidad, null);
+                        + (codigo.isEmpty() ? "" : " Código " + codigo + ".")
+                        + (f.mayoreo() == null ? "" : " Mayoreo: " + Dinero.formato(f.mayoreo()) + ".")
+                        + (f.nota().isEmpty() ? "" : " " + f.nota()), null, unidad, null);
     }
 
     /** Si el archivo nombra distinto al producto encontrado por su código, se dice (y se muestra el código leído). */
@@ -436,6 +479,45 @@ public class ImportacionService {
     }
 
     // ---------- Archivo ----------
+
+    /** Lo que trae el archivo, sea la plantilla de Excel o la base de otro punto de venta. */
+    private record Contenido(String huella, List<Fila> filas, boolean deOtroPunto, String aviso) {
+    }
+
+    private static Contenido contenido(Path archivo, boolean conExistencias) {
+        if (esFirebird(archivo)) {
+            String huella = huella(archivo);
+            CatalogoAbarrotes.Leido leido = CatalogoAbarrotes.leer(archivo, conExistencias);
+            return new Contenido(huella, leido.filas(), true, leido.aviso());
+        }
+        byte[] bytes = leer(archivo);
+        return new Contenido(huella(bytes), filas(bytes), false, "");
+    }
+
+    /** Se reconoce por lo que trae dentro, no por su nombre. */
+    private static boolean esFirebird(Path archivo) {
+        try (InputStream in = Files.newInputStream(archivo)) {
+            return LectorFirebird.esFirebird(in.readNBytes(32));
+        } catch (IOException e) {
+            throw new ValidacionException("No se pudo leer el archivo. Revisa que exista y que no esté abierto en otro programa.");
+        }
+    }
+
+    /** Sin cargarlo entero en memoria: una base puede pesar mucho más que un Excel. */
+    private static String huella(Path archivo) {
+        try (InputStream in = Files.newInputStream(archivo)) {
+            MessageDigest d = MessageDigest.getInstance("SHA-256");
+            byte[] parte = new byte[1 << 16];
+            for (int n = in.read(parte); n >= 0; n = in.read(parte)) {
+                d.update(parte, 0, n);
+            }
+            return HexFormat.of().formatHex(d.digest());
+        } catch (IOException e) {
+            throw new ValidacionException("No se pudo leer el archivo. Revisa que exista y que no esté abierto en otro programa.");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     private static byte[] leer(Path archivo) {
         try {

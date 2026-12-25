@@ -71,7 +71,7 @@ public class ProductoDAOSQLite implements ProductoDAO {
         return bd.usar(c -> {
             List<Producto> encontrados = new ArrayList<>();
             String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND por_aprobar = 0"
-                    + " AND nombre_busqueda IS NOT NULL"
+                    + " AND comun = 0 AND nombre_busqueda IS NOT NULL"
                     + " AND (nombre_busqueda LIKE ? ESCAPE '\\' OR lower(codigo_barras) LIKE ? ESCAPE '\\')"
                     + " ORDER BY nombre_busqueda, id LIMIT ?";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -160,6 +160,9 @@ public class ProductoDAOSQLite implements ProductoDAO {
     public void moverExistencia(long productoId, long delta, TipoMovimiento tipo, String referencia,
                                 int usuarioId, String fecha, Long costoUnitarioCentavos, Long proveedorId,
                                 Long importeCompraCentavos, Long compraId) {
+        if (esComun(productoId)) {
+            return; // no está en el catálogo: no hay existencia que mover
+        }
         bd.usar(c -> {
             try (PreparedStatement ps = c.prepareStatement(
                     "UPDATE productos SET existencia = existencia + ? WHERE id = ?")) {
@@ -205,7 +208,7 @@ public class ProductoDAOSQLite implements ProductoDAO {
     @Override
     public List<Producto> listar(FiltroProductos filtro) {
         return bd.usar(c -> {
-            StringBuilder sql = new StringBuilder("SELECT " + COLUMNAS + " FROM productos WHERE 1 = 1");
+            StringBuilder sql = new StringBuilder("SELECT " + COLUMNAS + " FROM productos WHERE comun = 0");
             if (filtro.categoriaId() != null) {
                 sql.append(" AND categoria_id = ?");
             }
@@ -347,7 +350,7 @@ public class ProductoDAOSQLite implements ProductoDAO {
     public List<Producto> stockBajo() {
         return bd.usar(c -> {
             // Lo más urgente primero: los negativos, los agotados y luego la menor proporción contra el mínimo
-            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND " + REQUIERE_RESURTIR
+            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND comun = 0 AND " + REQUIERE_RESURTIR
                     + " ORDER BY CASE WHEN existencia < 0 THEN 0 WHEN existencia = 0 THEN 1 ELSE 2 END, "
                     + "CAST(existencia AS REAL) / NULLIF(stock_minimo, 0), nombre COLLATE NOCASE";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -471,6 +474,64 @@ public class ProductoDAOSQLite implements ProductoDAO {
                     "SELECT COUNT(*) FROM productos WHERE por_aprobar = 1 AND activo = 1");
                  ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getInt(1) : 0;
+            }
+        });
+    }
+
+    @Override
+    public Long precioMayoreo(long id) {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT precio_mayoreo_centavos FROM productos WHERE id = ?")) {
+                ps.setLong(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? largoONulo(rs, "precio_mayoreo_centavos") : null;
+                }
+            }
+        });
+    }
+
+    @Override
+    public void cambiarPrecioMayoreo(long id, Long centavos) {
+        bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "UPDATE productos SET precio_mayoreo_centavos = ? WHERE id = ?")) {
+                ponerLargoONulo(ps, 1, centavos);
+                ps.setLong(2, id);
+                if (ps.executeUpdate() != 1) {
+                    throw new SQLException("Producto inexistente: " + id);
+                }
+                return null;
+            }
+        });
+    }
+
+    @Override
+    public long articuloComun() {
+        return bd.usar(c -> {
+            try (Statement s = c.createStatement()) {
+                try (ResultSet rs = s.executeQuery("SELECT id FROM productos WHERE comun = 1 ORDER BY id LIMIT 1")) {
+                    if (rs.next()) {
+                        return rs.getLong(1);
+                    }
+                }
+                s.executeUpdate("INSERT INTO productos (nombre, unidad, precio_centavos, nombre_busqueda, comun) "
+                        + "VALUES ('Artículo común', 'PIEZA', 0, 'articulo comun', 1)", Statement.RETURN_GENERATED_KEYS);
+                try (ResultSet llaves = s.getGeneratedKeys()) {
+                    llaves.next();
+                    return llaves.getLong(1);
+                }
+            }
+        });
+    }
+
+    @Override
+    public boolean esComun(long id) {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT 1 FROM productos WHERE id = ? AND comun = 1")) {
+                ps.setLong(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
             }
         });
     }

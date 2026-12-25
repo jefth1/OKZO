@@ -17,6 +17,7 @@ import com.pos.core.model.Caja.VentaCobrada;
 import com.pos.core.model.Caja.VentaPausada;
 import com.pos.core.model.Evento;
 import com.pos.core.model.Paquete;
+import com.pos.core.model.Permiso;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Unidad;
 import com.pos.core.model.Usuario;
@@ -39,6 +40,8 @@ public class VentaService {
 
     public static final int MAX_NOTA = 60;
     public static final int MAX_REFERENCIA = 30;
+    /** Nota que se imprime al final del ticket (F4 al cobrar). */
+    public static final int MAX_NOTA_TICKET = 120;
     /**
      * Límite de un pago: el total máximo del ticket más $10,000.00 de margen para el cambio
      * (así el efectivo exacto de cualquier ticket válido cabe en un solo pago).
@@ -97,6 +100,16 @@ public class VentaService {
             return new Listo(turno, new Articulo(vigente, paquete));
         }));
         vincularAlTurno(ticket, listo.turno());
+        Producto vigente = listo.vigente().producto();
+        // Si ese producto ya va a precio de mayoreo, las piezas que se escanean después también
+        Long mayoreo = articulo.paquete() != null || vigente.esGranel() ? null : productos.precioMayoreo(vigente.id());
+        int conMayoreo = mayoreo == null || mayoreo == vigente.precioCentavos() ? -1
+                : ticket.renglonDe(vigente.id(), mayoreo);
+        if (conMayoreo >= 0) {
+            Ticket.validarCantidad(vigente.unidad(), cantidad);
+            ticket.cambiarCantidad(conMayoreo, ticket.renglon(conMayoreo).cantidad() + cantidad);
+            return conMayoreo;
+        }
         return ticket.agregar(listo.vigente(), cantidad);
     }
 
@@ -105,7 +118,102 @@ public class VentaService {
         return agregar(ticket, Articulo.de(producto), cantidad);
     }
 
-    /** Cambia la cantidad de un renglón (F3). Reducirla queda en la bitácora antes de aplicarse. */
+    /**
+     * Artículo común (Ctrl+P): algo que no está en el catálogo, con el nombre y el precio que escribe el cajero. No
+     * mueve inventario. Va siempre en su propio renglón.
+     *
+     * @param nombre   qué es; vacío = «Artículo común»
+     * @param cantidad en milésimas de pieza
+     */
+    public int agregarComun(Ticket ticket, String nombre, long cantidad, long precioCentavos) {
+        String limpio = nombre == null ? "" : nombre.trim().replaceAll("\\s+", " ");
+        if (limpio.length() > ProductoService.MAX_NOMBRE) {
+            throw new ValidacionException("La descripción puede tener hasta " + ProductoService.MAX_NOMBRE + " letras.");
+        }
+        if (precioCentavos <= 0 || precioCentavos > ProductoService.MAX_PRECIO_CENTAVOS) {
+            throw new ValidacionException("Escribe el precio: mayor a $0.00 y hasta "
+                    + Dinero.formato(ProductoService.MAX_PRECIO_CENTAVOS) + ".");
+        }
+        Ticket.validarCantidad(Unidad.PIEZA, cantidad);
+        record Listo(Turno turno, long productoId) {
+        }
+        Listo listo = conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
+            permisos.exigir(Permiso.PRECIO_LIBRE);
+            exigirTomaVigente(ticket);
+            return new Listo(turnos.exigirAbierto(), productos.articuloComun());
+        }));
+        vincularAlTurno(ticket, listo.turno());
+        return ticket.agregar(new Renglon(listo.productoId(), limpio.isEmpty() ? "Artículo común" : limpio, Unidad.PIEZA,
+                false, cantidad, precioCentavos, null, 1));
+    }
+
+    /**
+     * Mayoreo (F11): pone al renglón el precio de mayoreo que el jefe le dio al producto o, si ya lo tiene, le regresa
+     * el normal.
+     *
+     * @return true si quedó con el precio de mayoreo
+     */
+    public boolean alternarMayoreo(Ticket ticket, int indice) {
+        verificarToma(ticket);
+        Renglon r = ticket.renglon(indice);
+        if (r.dePaquete()) {
+            throw new ValidacionException("«" + r.nombre() + "» ya tiene su propio precio por paquete.");
+        }
+        record Cambio(long precio, boolean mayoreo) {
+        }
+        Cambio cambio = conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
+            Usuario u = permisos.exigir(Permiso.PRECIO_LIBRE);
+            exigirTomaVigente(ticket);
+            vincularAlTurno(ticket, turnos.exigirAbierto());
+            if (productos.esComun(r.productoId())) {
+                throw new ValidacionException("«" + r.nombre() + "» no está en el catálogo: su precio es el que escribiste.");
+            }
+            Producto vigente = productoALaVenta(r.productoId(), r.nombre());
+            Long mayoreo = productos.precioMayoreo(r.productoId());
+            if (mayoreo == null) {
+                throw new ValidacionException("«" + r.nombre() + "» no tiene precio de mayoreo. Se pone en Productos, con "
+                        + "el botón «Mayoreo».");
+            }
+            boolean aplicar = r.precioUnitarioCentavos() != mayoreo;
+            long precio = aplicar ? mayoreo : vigente.precioCentavos();
+            bitacora.registrar(u.id(), Evento.PRECIO_MAYOREO, r.nombre() + " (" + r.unidad().formato(r.cantidad()) + "): "
+                    + Dinero.formato(r.precioUnitarioCentavos()) + " → " + Dinero.formato(precio));
+            return new Cambio(precio, aplicar);
+        }));
+        ticket.cambiarPrecio(indice, cambio.precio());
+        return cambio.mayoreo();
+    }
+
+    /**
+     * Lo que Caja muestra junto a cada renglón además de lo que se cobra.
+     *
+     * @param codigo     vacío si no tiene
+     * @param existencia texto con lo que queda del producto, vacío si no lleva existencia o el cajero no la puede ver
+     */
+    public record DatosRenglon(String codigo, String existencia) {
+    }
+
+    /** Código y existencia de cada renglón del ticket, en su orden. */
+    public List<DatosRenglon> datosDe(Ticket ticket) {
+        List<Renglon> renglones = List.copyOf(ticket.renglones());
+        if (renglones.isEmpty()) {
+            return List.of();
+        }
+        return bd.enLectura(c -> {
+            boolean ve = permisos.puede(permisos.exigirUsuario(), Permiso.VER_INVENTARIO);
+            List<DatosRenglon> datos = new ArrayList<>();
+            for (Renglon r : renglones) {
+                Producto p = productos.esComun(r.productoId()) ? null : productos.buscarPorId(r.productoId()).orElse(null);
+                String codigo = p == null ? null : r.dePaquete()
+                        ? paqueteDe(r).map(Paquete::codigoBarras).orElse(null) : p.codigoBarras();
+                datos.add(new DatosRenglon(codigo == null ? "" : codigo,
+                        p == null || !ve ? "" : p.unidad().formato(p.existencia())));
+            }
+            return datos;
+        });
+    }
+
+    /** Cambia la cantidad de un renglón. Reducirla queda en la bitácora antes de aplicarse. */
     public void cambiarCantidad(Ticket ticket, int indice, long cantidad) {
         Usuario usuario = permisos.exigirUsuario();
         verificarToma(ticket); // primero: no se pide corregir un renglón de una venta que ya no es de esta ventana
@@ -143,7 +251,7 @@ public class VentaService {
         verificarToma(ticket); // antes de sugerir F8: la venta podría ya no ser de esta ventana
         Renglon r = ticket.renglon(indice);
         if (ticket.ventaReanudadaId() != null && ticket.renglones().size() == 1) {
-            throw new ValidacionException("Es el último producto de esta venta: para descartarla usa Cancelar (F8).");
+            throw new ValidacionException("Es el último producto de esta venta: para descartarla usa «Eliminar».");
         }
         conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
             exigirTomaVigente(ticket);
@@ -207,7 +315,7 @@ public class VentaService {
     }
 
     /**
-     * Reanuda una venta pausada (F7). La venta no se borra: pasa a REANUDADA y se resuelve al
+     * Reanuda una venta pausada (F5). La venta no se borra: pasa a REANUDADA y se resuelve al
      * cobrarla, pausarla otra vez o cancelarla; si la app se cierra antes, no se pierde.
      *
      * @return qué cambió en el catálogo desde la pausa (leído en la misma transacción)
@@ -259,7 +367,7 @@ public class VentaService {
         }
         List<Renglon> quitados = orden.stream().map(ticket::renglon).toList(); // valida cada posición
         if (ticket.ventaReanudadaId() != null && orden.size() >= ticket.renglones().size()) {
-            throw new ValidacionException("Son todos los productos de esta venta: para descartarla usa Cancelar (F8).");
+            throw new ValidacionException("Son todos los productos de esta venta: para descartarla usa «Eliminar».");
         }
         conTomaVigente(ticket, () -> bd.enTransaccion(c -> {
             exigirTomaVigente(ticket);
@@ -289,11 +397,20 @@ public class VentaService {
                 continue;
             }
             long precio = paquete == null ? vigente.precioCentavos() : paquete.precioCentavos();
-            if (precio != r.precioUnitarioCentavos()) {
+            if (precio != r.precioUnitarioCentavos() && !conSuPrecio(r)) {
                 cambios.add(new CambioPrecio(r.nombre(), r.precioUnitarioCentavos(), precio, r.unidad() == Unidad.KG));
             }
         }
         return new Reanudacion(List.copyOf(cambios), List.copyOf(noDisponibles));
+    }
+
+    /** ¿Su precio no es el del catálogo a propósito? (Artículo común, o el de mayoreo vigente.) */
+    private boolean conSuPrecio(Renglon r) {
+        if (r.dePaquete()) {
+            return false;
+        }
+        Long mayoreo = productos.precioMayoreo(r.productoId());
+        return mayoreo != null && mayoreo == r.precioUnitarioCentavos() || productos.esComun(r.productoId());
     }
 
     /**
@@ -314,7 +431,7 @@ public class VentaService {
 
     /**
      * Al salir de Caja (cerrar sesión, cambiar de pantalla): si hay una venta en curso, se pausa
-     * para que el siguiente cajero la encuentre en Reanudar (F7) y no bloquee el corte.
+     * para que el siguiente cajero la encuentre en Cambiar (F5) y no bloquee el corte.
      *
      * @return true si se pausó algo
      */
@@ -328,7 +445,7 @@ public class VentaService {
         return true;
     }
 
-    /** Cancela la venta en curso (F8). Exige la autorización del jefe y queda en la bitácora. */
+    /** Cancela la venta en curso («Eliminar»). Exige la autorización del jefe y queda en la bitácora. */
     public void cancelar(Ticket ticket, Autorizacion autorizacion) {
         if (ticket.vacio()) {
             throw new ValidacionException("No hay venta que cancelar.");
@@ -382,6 +499,15 @@ public class VentaService {
      * @throws FiadoService.LimiteFiadoException si pasa del límite y no hay autorización (no se guardó nada)
      */
     public VentaCobrada cobrar(Ticket ticket, List<Pago> pagos, Long clienteId, Autorizacion sobreLimite) {
+        return cobrar(ticket, pagos, clienteId, sobreLimite, "");
+    }
+
+    /** @param nota lo que se imprime al final del ticket (a dónde se lleva, un recado…), o vacío */
+    public VentaCobrada cobrar(Ticket ticket, List<Pago> pagos, Long clienteId, Autorizacion sobreLimite, String nota) {
+        String notaLimpia = nota == null ? "" : nota.trim().replaceAll("\\s+", " ");
+        if (notaLimpia.length() > MAX_NOTA_TICKET) {
+            throw new ValidacionException("La nota del ticket puede tener hasta " + MAX_NOTA_TICKET + " letras.");
+        }
         if (ticket.vacio()) {
             throw new ValidacionException("No hay productos para cobrar.");
         }
@@ -417,6 +543,9 @@ public class VentaService {
             String fecha = Fechas.marca(ahora);
             long folio = ventas.siguienteFolio();
             long id = ventas.guardarCobrada(folio, turno.id(), usuario.id(), fecha, total, cambio, renglones, lista);
+            if (!notaLimpia.isEmpty()) {
+                ventas.anotar(id, notaLimpia);
+            }
             resolverReanudada(ticket);
             for (Renglon r : renglones) {
                 productos.moverExistencia(r.productoId(), -r.delInventario(), TipoMovimiento.VENTA, "Folio " + folio,
@@ -655,7 +784,7 @@ public class VentaService {
 
         public TomaPerdidaException() {
             super("Esta venta ya no está en esta pantalla: otra ventana la recuperó, la cobró o la canceló. "
-                    + "Si sigue en pausa, la encuentras en Reanudar (F7).");
+                    + "Si sigue en pausa, la encuentras en Cambiar (F5).");
         }
     }
 }

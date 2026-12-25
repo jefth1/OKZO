@@ -114,16 +114,22 @@ public class TicketService {
      * @return true si se imprimió el ticket
      */
     public boolean alCobrar(long folio) {
+        return alCobrar(folio, null);
+    }
+
+    /** @param imprimir lo que pidió el cajero al cobrar (con ticket o solo registrar), o null = como esté configurado */
+    public boolean alCobrar(long folio, Boolean imprimir) {
         AjustesTicket a = ajustes();
         if (!a.hayImpresora()) {
             return false;
         }
+        boolean conTicket = imprimir == null ? a.automatico() : imprimir;
         VentaDetalle v = venta(folio);
         boolean cajon = a.abreCajon() && v.pagos().stream().anyMatch(p -> p.metodo() == MetodoPago.EFECTIVO);
-        if (a.automatico() || cajon) {
-            impresora.imprimir(a, a.automatico() ? deVenta(a, v, false) : List.of(), cajon);
+        if (conTicket || cajon) {
+            impresora.imprimir(a, conTicket ? deVenta(a, v, false) : List.of(), cajon);
         }
-        return a.automatico();
+        return conTicket;
     }
 
     /** Vuelve a imprimir, o imprime a petición, el ticket de una venta. */
@@ -177,7 +183,7 @@ public class TicketService {
                 new LineaVendida(2, 2, "Pan de caja grande", Unidad.PIEZA, 1000, 0, 5200, 5200, 0, 1),
                 new LineaVendida(3, 3, "Jitomate", Unidad.KG, 650, 0, 3200, 2080, 0, 1));
         return TextoTicket.deVenta(a, nombre(), new VentaDetalle(0, 125, Fechas.marca(reloj), "Ana", 11080, 8920, lineas,
-                List.of(new Pago(MetodoPago.EFECTIVO, 20000, ""))), null, null, false);
+                List.of(new Pago(MetodoPago.EFECTIVO, 20000, ""))), null, null, false, "");
     }
 
     // ---------- Apoyo ----------
@@ -206,7 +212,7 @@ public class TicketService {
 
     private List<LineaTicket> deVenta(AjustesTicket a, VentaDetalle v, boolean copia) {
         Movimiento cargo = fiado.cargoDeVenta(v.id()).orElse(null);
-        return TextoTicket.deVenta(a, nombre(), v, cargo, cargo == null ? null : cliente(cargo), copia);
+        return TextoTicket.deVenta(a, nombre(), v, cargo, cargo == null ? null : cliente(cargo), copia, ventas.nota(v.id()));
     }
 
     private List<LineaTicket> deAbono(AjustesTicket a, Movimiento m) {
