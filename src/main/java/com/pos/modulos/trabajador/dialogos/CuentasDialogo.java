@@ -19,7 +19,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * Clientes con fiado. En Caja (F1) se abre la cuenta del elegido para ver qué debe y recibir abonos; al cobrar, se elige
+ * Clientes con fiado. En Caja (F2) se abre la cuenta del elegido para ver qué debe y recibir abonos; al cobrar, se elige
  * a quién se le fía. Se escribe parte del nombre, flechas para elegir y Enter.
  */
 public class CuentasDialogo extends Dialogo<Cuenta> {
@@ -32,7 +32,16 @@ public class CuentasDialogo extends Dialogo<Cuenta> {
 
     /** @param paraFiar true = entrega el cliente elegido (solo a quienes se les fía); false = abre su cuenta */
     public CuentasDialogo(boolean paraFiar) {
-        super(paraFiar ? "¿A quién se le fía?" : "Fiado");
+        this(paraFiar, null);
+    }
+
+    /** Desde Caja. @param irASusDatos para el jefe: pasar a dar de alta y editar clientes; null si no se ofrece */
+    public CuentasDialogo(Runnable irASusDatos) {
+        this(false, irASusDatos);
+    }
+
+    private CuentasDialogo(boolean paraFiar, Runnable irASusDatos) {
+        super(paraFiar ? "¿A quién se le fía?" : "Clientes");
         this.paraFiar = paraFiar;
         tarjeta.getStyleClass().add("dialogo-ancho");
         texto.setPromptText("Escribe el nombre del cliente");
@@ -73,6 +82,12 @@ public class CuentasDialogo extends Dialogo<Cuenta> {
         lista.setPlaceholder(vacia);
         resumen.getStyleClass().add("texto-suave");
         cuerpo.getChildren().addAll(texto, lista, resumen);
+        if (irASusDatos != null) {
+            boton("Alta y datos", false, () -> {
+                cerrar();
+                irASusDatos.run();
+            });
+        }
         boton(paraFiar ? "Cancelar  Esc" : "Cerrar  Esc", false, this::cerrar);
         boton(paraFiar ? "Elegir  Enter" : "Ver su cuenta  Enter", true, this::elegir);
         cargar();

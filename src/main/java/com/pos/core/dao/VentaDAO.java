@@ -58,6 +58,12 @@ public interface VentaDAO {
     long guardarCobrada(long folio, long turnoId, int usuarioId, String fecha, long total, long cambio,
                         List<Renglon> renglones, List<Pago> pagos);
 
+    /** Nota de una venta cobrada (se imprime al final del ticket). */
+    void anotar(long ventaId, String nota);
+
+    /** Nota de la venta cobrada, o vacío. */
+    String nota(long ventaId);
+
     /** Ventas cobradas del turno, de la más reciente a la más antigua. */
     List<ResumenVenta> cobradasDelTurno(long turnoId);
 

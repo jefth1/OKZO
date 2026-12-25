@@ -74,8 +74,8 @@ public final class Archivos {
         return elector.respaldo(ventana(desde), titulo, carpetaInicial);
     }
 
-    /** Qué .xlsx abrir. null si se canceló. */
-    public static Path abrirExcel(Node desde, String titulo) {
+    /** De dónde importar productos: un .xlsx o la base de otro punto de venta (.fdb). null si se canceló. */
+    public static Path abrirInventario(Node desde, String titulo) {
         return elector.abrir(ventana(desde), titulo);
     }
 
@@ -123,7 +123,12 @@ public final class Archivos {
 
         @Override
         public Path abrir(Window ventana, String titulo) {
-            return recordar(nuevo(titulo).showOpenDialog(ventana));
+            FileChooser f = new FileChooser();
+            f.setTitle(titulo);
+            f.getExtensionFilters().add(new FileChooser.ExtensionFilter("Excel o Abarrotes Punto de Venta (*.xlsx, *.fdb)",
+                    "*.xlsx", "*.fdb", "*.XLSX", "*.FDB"));
+            f.setInitialDirectory(carpetaInicial());
+            return recordar(f.showOpenDialog(ventana));
         }
 
         @Override

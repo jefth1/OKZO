@@ -6,14 +6,14 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 
-/** Nota opcional al pausar una venta (F6), para reconocerla al reanudar ("Señora del 5"). */
+/** Nombre del ticket que se deja pendiente (F6), para reconocerlo después ("Señora del 5"). */
 public class NotaDialogo extends Dialogo<String> {
 
     private final TextField nota = new TextField();
 
     public NotaDialogo(String notaActual) {
-        super("Pausar venta");
-        Label ayuda = new Label("Escribe algo para reconocerla después (opcional).");
+        super("Dejar pendiente");
+        Label ayuda = new Label("Ponle un nombre para reconocerlo después, o déjalo así.");
         ayuda.getStyleClass().add("texto-suave");
         nota.setPromptText("Por ejemplo: Señora del 5");
         nota.setText(notaActual == null ? "" : notaActual);
@@ -21,7 +21,7 @@ public class NotaDialogo extends Dialogo<String> {
         nota.setOnAction(e -> confirmar());
         cuerpo.getChildren().addAll(ayuda, nota);
         botonCancelar();
-        boton("Pausar  Enter", true, this::confirmar);
+        boton("Dejar pendiente  Enter", true, this::confirmar);
     }
 
     private void confirmar() {

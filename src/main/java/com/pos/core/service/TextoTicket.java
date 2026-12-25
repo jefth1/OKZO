@@ -32,9 +32,10 @@ final class TextoTicket {
      * @param cuenta lo que se le cargó al cliente si la venta fue fiada (con lo que quedó debiendo), o null
      * @param quien  el cliente al que se le fió, o null
      * @param copia  se está reimprimiendo
+     * @param nota   lo que anotó el cajero al cobrar, o vacío
      */
     static List<LineaTicket> deVenta(AjustesTicket a, String tienda, VentaDetalle v, Movimiento cuenta, String quien,
-                                     boolean copia) {
+                                     boolean copia, String nota) {
         TextoTicket t = new TextoTicket(a.papel().letras());
         t.encabezado(a, tienda);
         t.par("Folio " + v.folio(), fecha(v.cobradaEn()), Estilo.NORMAL);
@@ -78,6 +79,10 @@ final class TextoTicket {
             t.vacia();
             t.centrado("_".repeat(Math.min(28, t.ancho)));
             t.centrado("Firma");
+        }
+        if (!nota.isBlank()) {
+            t.vacia();
+            t.parrafo("Nota: " + nota);
         }
         t.pie(a);
         return t.lineas;

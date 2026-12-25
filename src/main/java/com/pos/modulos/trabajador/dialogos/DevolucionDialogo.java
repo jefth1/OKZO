@@ -24,7 +24,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 
 /**
- * Devolución (F9): se busca la venta por folio, se indica qué se devuelve de cada producto y el
+ * Devolución (desde Ventas del día): se busca la venta por folio, se indica qué se devuelve de cada producto y el
  * jefe autoriza. Entrega el aviso con lo que se le da al cliente (o lo que baja de lo que debe).
  */
 public class DevolucionDialogo extends Dialogo<String> {
@@ -43,7 +43,8 @@ public class DevolucionDialogo extends Dialogo<String> {
     /** Exclusiones ya confirmadas para este folio: no se vuelven a preguntar. */
     private final Set<Long> confirmados = new HashSet<>();
 
-    public DevolucionDialogo() {
+    /** @param inicial folio con el que se abre ya buscado, o null para escribirlo */
+    public DevolucionDialogo(Long inicial) {
         super("Devolución");
         tarjeta.getStyleClass().add("dialogo-ancho");
         folio.setPromptText("Folio de la venta");
@@ -58,6 +59,10 @@ public class DevolucionDialogo extends Dialogo<String> {
         cuerpo.getChildren().addAll(fila, lineas);
         botonCancelar();
         boton("Devolver", true, this::devolver);
+        if (inicial != null) {
+            folio.setText(Long.toString(inicial));
+            buscar();
+        }
     }
 
     private static Button nuevoBoton(String texto, Runnable accion) {

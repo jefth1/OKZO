@@ -1,5 +1,5 @@
-1.2.1
-Logo: pon el logo de tu tienda arriba del ticket. Elige la imagen en Configuración, en «Ticket», y ahí mismo ves cómo sale.
-Si vienes de la 1.1.0, también es nuevo: Caja imprime el ticket de la venta.
-Fiado: tú decides a quién se le fía y hasta cuánto. En Caja, con F1 ves cuánto debe cada quien y recibes sus abonos.
-Six, cajas y sueltos: vende el paquete o la pieza, cada uno con su precio, y el inventario se descuenta solo.
+1.2.2
+Caja cambió de acomodo: los botones y las teclas son los de Abarrotes Punto de Venta. Buscar ahora es F10; clientes, F2.
+Trae tus productos: en Inventario, «Importar productos…» lee el archivo pdvdata.fdb de ese programa.
+Artículo común (Ctrl+P): cobra algo que no está dado de alta. Mayoreo (F11): ponle el precio en Productos.
+Al cobrar, F1 imprime el ticket y F2 solo registra la venta. Los tickets pendientes se ven en pestañas.

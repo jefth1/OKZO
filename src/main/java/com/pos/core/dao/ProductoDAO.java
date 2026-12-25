@@ -103,4 +103,20 @@ public interface ProductoDAO {
     List<Producto> stockBajo();
 
     enum TipoMovimiento { VENTA, DEVOLUCION, ENTRADA, AJUSTE }
+
+    // ---------- Caja: mayoreo y artículo común (V16) ----------
+
+    /** Precio de mayoreo, o null si no tiene. */
+    Long precioMayoreo(long id);
+
+    /** @param centavos null = ya no tiene precio de mayoreo */
+    void cambiarPrecioMayoreo(long id, Long centavos);
+
+    /**
+     * El producto oculto con que se guardan los artículos comunes (se crea la primera vez). No sale en ninguna lista ni
+     * lleva existencia: {@link #moverExistencia} no hace nada con él.
+     */
+    long articuloComun();
+
+    boolean esComun(long id);
 }

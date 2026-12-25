@@ -24,7 +24,7 @@
         <!-- Solo el jefe: pasa entre su panel y la caja (cada uno queda en espera tal como estaba) -->
         <Button fx:id="cambiarPantalla" onAction="#cambiarPantalla" visible="false" managed="false"/>
         <Button text="Apariencia" onAction="#abrirApariencia"/>
-        <Button text="Cerrar sesión" onAction="#cerrarSesion"/>
+        <Button fx:id="cerrarSesion" text="Cerrar sesión" onAction="#cerrarSesion"/>
     </FlowPane>
   </HBox>
 </VBox>

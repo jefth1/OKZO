@@ -16,7 +16,7 @@ class AvisoPreciosTest {
     @Test
     void porPiezaJuntaTodasLasPiezasEnElRenglonNuevo() {
         String t = CajaController.textoPreciosCambiados(List.of(LECHE));
-        assertTrue(t.contains("deja con F3 en el renglón del precio nuevo todas las piezas"), t);
+        assertTrue(t.contains("deja con + en el renglón del precio nuevo todas las piezas"), t);
         assertFalse(t.contains("peso"), t);
     }
 
@@ -25,13 +25,13 @@ class AvisoPreciosTest {
         // A granel cada escaneo abre su propio renglón: sumar ahí los pesos duplicaría lo que ya estaba al precio nuevo
         String t = CajaController.textoPreciosCambiados(List.of(QUESO));
         assertTrue(t.endsWith(": agrégalo otra vez con el peso del renglón anterior y después quita ese renglón."), t);
-        assertFalse(t.contains("F3"), t);
+        assertFalse(t.contains("deja con +"), t);
     }
 
     @Test
     void mezcladoDaLasDosInstrucciones() {
         String t = CajaController.textoPreciosCambiados(List.of(LECHE, QUESO));
-        assertTrue(t.contains("Para cobrar el nuevo, por pieza: agrégalo otra vez, deja con F3"), t);
+        assertTrue(t.contains("Para cobrar el nuevo, por pieza: agrégalo otra vez, deja con +"), t);
         assertTrue(t.contains("; a granel: agrégalo otra vez con el peso del renglón anterior"), t);
     }
 }

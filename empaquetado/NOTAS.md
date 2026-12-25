@@ -1,4 +1,4 @@
-## OKZO 1.2.1 · Punto de venta
+## OKZO 1.2.2 · Punto de venta
 
 Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java): no hay que instalar nada más.
 
@@ -14,7 +14,32 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 > Windows puede mostrar «Windows protegió su PC» porque el instalador no está firmado: elige
 > **Más información → Ejecutar de todas formas**.
 
-### Qué hay de nuevo en la 1.2.1
+### Qué hay de nuevo en la 1.2.2
+
+- **Caja acomodada como Abarrotes Punto de Venta.** Quien viene de ese programa encuentra los mismos botones, en el mismo
+  lugar y con las mismas teclas. **Si ya usabas OKZO, varias teclas cambiaron:**
+
+  | Tecla | Qué hace |
+  |---|---|
+  | F1 · F2 · F3 · F4 | Ventas · Clientes (fiado y abonos) · Productos · Inventario |
+  | Ins · Ctrl+P | Varios (código y cantidad) · Artículo común |
+  | F10 · F11 · Supr | Buscar · Mayoreo · Borrar artículo |
+  | F7 · F8 | Entradas · Salidas de dinero |
+  | F5 · F6 | Cambiar de ticket · Dejar pendiente |
+  | F9 · F12 | Ventas del día y devoluciones · Cobrar |
+  | + y − | Cambian la cantidad del renglón elegido |
+
+- También puedes escribir **5\*código** para agregar cinco. Los tickets pendientes se ven en pestañas.
+- **Trae tus productos de Abarrotes Punto de Venta.** En **Inventario → «Importar productos…»** eliges su archivo
+  `pdvdata.fdb` y ves qué va a pasar antes de guardar. Pasan los productos con su departamento, precio, costo, mínimo y
+  existencia. Los clientes y las ventas no pasan.
+- **Artículo común:** cobra algo que no está dado de alta escribiendo su nombre y su precio.
+- **Precio de mayoreo:** se pone en **Productos → «Mayoreo»** y en Caja se aplica con F11.
+- **Al cobrar**, F1 imprime el ticket, F2 solo registra la venta y F4 agrega una nota al ticket. El cambio se ve mientras
+  escribes con cuánto te pagan.
+- Tú decides qué cajeros pueden usar el artículo común y el mayoreo, en **Usuarios → Permisos**. Al actualizar, todos pueden.
+
+### Lo que trajo la 1.2.1
 
 - **El logo de tu tienda en el ticket.** En **Configuración → Ticket → «Elegir imagen…»** eliges un PNG o JPG; sale hasta
   arriba de los tickets y los recibos de abono, y ahí mismo ves cómo queda.
@@ -24,19 +49,19 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 ### Lo que trajo la 1.2.0
 
 - **Ticket impreso.** En **Configuración → Ticket** eliges la impresora (térmica de 80 o 58 mm, o una normal), los datos
-  de tu tienda y el mensaje final; ahí mismo ves cómo queda. Sale en cada cobro o solo cuando lo pides con **Ctrl+P**, y
+  de tu tienda y el mensaje final; ahí mismo ves cómo queda. Sale en cada cobro o solo cuando lo pides, y
   puede abrir el cajón de dinero.
 - **Fiado.**
   - Tú decides, en **Clientes**, a quién se le fía y hasta cuánto. Si se pasa, Caja pide tu contraseña.
   - Al cobrar, «Fiado» es una forma de pago más: puede dejar una parte y deber el resto.
-  - En Caja, con **F1**, ves cuánto debe cada quien y recibes sus abonos; los de efectivo ya cuentan en el corte.
+  - En Caja, con **F2**, ves cuánto debe cada quien y recibes sus abonos; los de efectivo ya cuentan en el corte.
 - **Six, cajas y sueltos.** En **Productos → «Paquetes (six, caja…)»** pones el precio y el código del six, la caja o la
   cajetilla. Se vende el paquete o la pieza y todo sale de la misma existencia.
 - Al recibir mercancía puedes escribir **3x24** si llegaron 3 cajas de 24.
 
 ### Al actualizar
 
-Si tienes la 1.1.0 o la 1.2.0, **Inicio te ofrece esta versión** y la instala con un botón. Desde una versión
+Si tienes la 1.1.0 o una más nueva, **Inicio te ofrece esta versión** y la instala con un botón. Desde una versión
 anterior, descárgala de aquí e instálala encima, con OKZO cerrado. Tus datos se conservan y antes se guarda un respaldo.
 
 - **Haz la prueba de tu impresora** en Configuración → Ticket → «Imprimir prueba». Si salen letras raras, marca

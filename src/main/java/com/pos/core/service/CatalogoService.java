@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 /** Búsqueda de productos, y de sus paquetes, para la caja. */
 public class CatalogoService {
 
-    /** Resultados máximos de la búsqueda por nombre (F2). */
+    /** Resultados máximos de la búsqueda por nombre (F10). */
     public static final int MAX_RESULTADOS = 30;
 
     private final ProductoDAO productos;
@@ -39,7 +39,7 @@ public class CatalogoService {
         Articulo a = productos.buscarPorCodigo(limpio).map(Permisos::sinCosto).map(Articulo::de)
                 .or(() -> paquetePorCodigo(limpio))
                 .orElseThrow(() -> new ValidacionException(
-                        "No encontramos el código «" + limpio + "». Búscalo por nombre con F2."));
+                        "No encontramos el código «" + limpio + "». Búscalo por nombre con F10."));
         if (a.producto().porAprobar()) {
             throw new ValidacionException(VentaService.pendienteDeAprobacion(a.producto().nombre()));
         }

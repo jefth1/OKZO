@@ -112,6 +112,42 @@ public class ProductoService {
         });
     }
 
+    /** Precio de mayoreo del producto, o null si no tiene. */
+    public Long precioMayoreo(long id) {
+        return bd.enLectura(c -> {
+            permisos.exigir(Permiso.VER_INVENTARIO);
+            return productos.precioMayoreo(exigir(id).id());
+        });
+    }
+
+    /**
+     * El precio que Caja aplica con «Mayoreo» (F11).
+     *
+     * @param centavos menor que el precio normal; null = el producto ya no tiene precio de mayoreo
+     */
+    public void cambiarPrecioMayoreo(long id, Long centavos) {
+        bd.enTransaccion(c -> {
+            Usuario u = permisos.exigir(Permiso.PRECIOS_Y_COSTOS);
+            Producto p = exigir(id);
+            if (centavos != null && centavos <= 0) {
+                throw new ValidacionException("Escribe el precio de mayoreo: mayor a $0.00.");
+            }
+            if (centavos != null && centavos >= p.precioCentavos()) {
+                throw new ValidacionException("El precio de mayoreo va por debajo del normal ("
+                        + Dinero.formato(p.precioCentavos()) + ").");
+            }
+            Long antes = productos.precioMayoreo(id);
+            if (Objects.equals(antes, centavos)) {
+                return null;
+            }
+            productos.cambiarPrecioMayoreo(id, centavos);
+            bitacora.registrar(u.id(), Evento.CAMBIO_PRECIO, p.nombre() + ", mayoreo: "
+                    + (antes == null ? "sin precio" : Dinero.formato(antes)) + " → "
+                    + (centavos == null ? "sin precio" : Dinero.formato(centavos)));
+            return null;
+        });
+    }
+
     /** Cuántos productos activos esperan la aprobación del jefe (para Inicio). */
     public int porAprobar() {
         return bd.enLectura(c -> {

@@ -51,5 +51,8 @@ public enum Evento {
     /** Una venta fiada que pasó del límite del cliente, con la autorización del jefe. */
     FIADO_SOBRE_LIMITE,
     /** El jefe corrigió lo que debe un cliente (deuda anterior, un error, perdonar una parte). */
-    FIADO_AJUSTADO
+    FIADO_AJUSTADO,
+    // Caja (1.2.2)
+    /** Se le puso a un renglón el precio de mayoreo del producto, o se le regresó el normal. */
+    PRECIO_MAYOREO
 }

@@ -5,47 +5,67 @@ import com.pos.app.Navegador;
 import com.pos.core.model.Caja.Renglon;
 import com.pos.core.model.Caja.Turno;
 import com.pos.core.model.Caja.VentaCobrada;
+import com.pos.core.model.Caja.VentaPausada;
 import com.pos.core.model.Articulo;
+import com.pos.core.model.Finanzas.TipoDinero;
 import com.pos.core.model.Permiso;
 import com.pos.core.model.Unidad;
 import com.pos.core.service.AuthService.Autorizacion.Operacion;
 import com.pos.core.service.Ticket;
 import com.pos.core.service.TurnoService;
 import com.pos.core.service.ValidacionException;
+import com.pos.core.session.Sesion;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
+import com.pos.modulos.administrador.Seccion;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.trabajador.dialogos.AperturaDialogo;
+import com.pos.modulos.trabajador.dialogos.ArticuloComunDialogo;
 import com.pos.modulos.trabajador.dialogos.AutorizacionDialogo;
 import com.pos.modulos.trabajador.dialogos.BusquedaDialogo;
 import com.pos.modulos.trabajador.dialogos.CantidadDialogo;
 import com.pos.modulos.trabajador.dialogos.CobroDialogo;
 import com.pos.modulos.trabajador.dialogos.CorteDialogo;
 import com.pos.modulos.trabajador.dialogos.CuentasDialogo;
-import com.pos.modulos.trabajador.dialogos.DevolucionDialogo;
 import com.pos.modulos.trabajador.dialogos.DineroDialogo;
 import com.pos.modulos.trabajador.dialogos.NotaDialogo;
 import com.pos.modulos.trabajador.dialogos.PausadasDialogo;
+import com.pos.modulos.trabajador.dialogos.VariosDialogo;
 import com.pos.modulos.trabajador.dialogos.VentaSinProductosDialogo;
 import com.pos.modulos.trabajador.dialogos.VentasDelDiaDialogo;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Impresion;
 import com.pos.core.service.VentaService;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import com.pos.modulos.comun.SegundoPlano;
 import java.util.function.Function;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.css.PseudoClass;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseButton;
+import javafx.scene.layout.FlowPane;
+import javafx.util.Duration;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Text;
@@ -54,8 +74,9 @@ import javafx.scene.text.Text;
  * Pantalla de Caja. Solo coordina: toda regla de negocio vive en los servicios
  * ({@code VentaService}, {@code TurnoService}, {@code DevolucionService}).
  *
- * <p>Teclado primero: F2 buscar, F3 cantidad, Supr quitar, F6 pausar, F7 reanudar, F8 cancelar,
- * F9 devolución, F12 cobrar, F1 fiado, Ctrl+P ticket. Tras cada acción el foco vuelve al campo de escaneo.
+ * <p>Los botones y las teclas son los de «Abarrotes Punto de Venta» (contexto/01-proyecto.md): F1 a F4 cambian de módulo;
+ * Ins varios, Ctrl+P artículo común, F10 buscar, F11 mayoreo, F7 entradas, F8 salidas, Supr borrar; F5 cambiar de ticket,
+ * F6 pendiente, F12 cobrar. Además, F9 ventas del día y + / − la cantidad. Tras cada acción el foco vuelve al código.
  */
 public class CajaController {
 
@@ -64,14 +85,28 @@ public class CajaController {
     @FXML private TextField campoCodigo;
     @FXML private Label mensaje;
     @FXML private TableView<Renglon> tabla;
+    @FXML private Label tituloVenta;
     @FXML private Label total;
+    @FXML private Label cuantos;
     @FXML private Label articulos;
-    @FXML private Button botonReanudar;
-    @FXML private Button botonDinero;
-    @FXML private Button botonFiado;
-    @FXML private Button botonTicket;
-    @FXML private Label teclaTicket;
-    @FXML private Label teclaFiado;
+    @FXML private FlowPane pestanas;
+    @FXML private Button botonClientes;
+    @FXML private Button botonProductos;
+    @FXML private Button botonInventario;
+    @FXML private Button botonProveedores;
+    @FXML private Button botonConfiguracion;
+    @FXML private Button botonComun;
+    @FXML private Button botonMayoreo;
+    @FXML private Button botonEntradas;
+    @FXML private Button botonSalidas;
+    @FXML private Button botonCambiar;
+    @FXML private Button botonReimprimir;
+    @FXML private Label ultimoTotal;
+    @FXML private Label ultimoPago;
+    @FXML private Label ultimoCambio;
+    @FXML private Label fechaHora;
+    @FXML private HBox pistas;
+    @FXML private ScrollPane desplazable;
     @FXML private Label aviso;
     @FXML private HBox avisoRespaldo;
     @FXML private Label respaldoFallido;
@@ -86,12 +121,13 @@ public class CajaController {
     private void initialize() {
         prepararTabla();
         campoCodigo.setOnAction(e -> escanear());
-        var permisos = Contenedor.permisos().deLaSesion();
-        ver(botonDinero, permisos.contains(Permiso.MOVER_DINERO));
-        ver(botonFiado, permisos.contains(Permiso.FIADO));
-        ver(teclaFiado, permisos.contains(Permiso.FIADO));
-        ofrecerTicket();
+        mostrarBotones();
+        mostrarUltima(null);
         raiz.addEventFilter(KeyEvent.KEY_PRESSED, this::atajo);
+        raiz.addEventFilter(KeyEvent.KEY_TYPED, this::masOMenos);
+        andarReloj();
+        raiz.heightProperty().addListener((o, a, b) -> acomodarAlto());
+        articulos.fontProperty().addListener((o, a, b) -> acomodarAlto());
         // Al cerrar sesión, la venta en curso se pausa para el siguiente cajero
         Navegador.alSalir(this::alSalir);
         // Un corte que se quedó sin respaldo se ve en cualquier Caja (también la del siguiente cajero)
@@ -101,7 +137,7 @@ public class CajaController {
             int recuperadas = Contenedor.ventas().recuperarReanudadas(ticket);
             if (recuperadas > 0) {
                 aviso.setText(recuperadas + (recuperadas == 1 ? " venta volvió" : " ventas volvieron")
-                        + " a la lista de pausa (F7).");
+                        + " a los tickets pendientes (F5).");
             }
         });
         refrescar();
@@ -114,7 +150,7 @@ public class CajaController {
         raiz.getProperties().put(Navegador.AL_VOLVER, (Runnable) () -> {
             try {
                 refrescar();
-                ofrecerTicket(); // el jefe pudo elegir la impresora en su panel
+                mostrarBotones(); // el jefe pudo elegir la impresora o cambiar permisos en su panel
                 actualizarAvisoRespaldo();
             } catch (RuntimeException e) {
                 e.printStackTrace(); // el ticket en pantalla sigue igual; solo no se actualizó lo de alrededor
@@ -135,14 +171,51 @@ public class CajaController {
         nodo.setManaged(visible);
     }
 
-    /** Imprimir se ofrece solo si hay impresora elegida; sin ella, «Fiado» usa todo el renglón. */
-    private void ofrecerTicket() {
-        boolean hay = Impresion.hayImpresora();
-        ver(botonTicket, hay);
-        ver(teclaTicket, hay);
-        GridPane.setColumnSpan(botonFiado, hay ? 1 : 2);
-        GridPane.setColumnIndex(botonTicket, botonFiado.isVisible() ? 1 : 0);
-        GridPane.setColumnSpan(botonTicket, botonFiado.isVisible() ? 1 : 2);
+    /** Los botones que le tocan a quien atiende; reimprimir, solo si hay impresora elegida. */
+    private void mostrarBotones() {
+        boolean jefe = Sesion.usuario().esJefe();
+        var permisos = Contenedor.permisos().deLaSesion();
+        ver(botonClientes, permisos.contains(Permiso.FIADO));
+        ver(botonProductos, permisos.contains(Permiso.VER_INVENTARIO));
+        ver(botonInventario, permisos.contains(Permiso.VER_INVENTARIO));
+        ver(botonProveedores, !jefe && permisos.contains(Permiso.PROVEEDORES)); // el jefe los tiene en su panel
+        ver(botonConfiguracion, jefe);
+        ver(botonComun, permisos.contains(Permiso.PRECIO_LIBRE));
+        ver(botonMayoreo, permisos.contains(Permiso.PRECIO_LIBRE));
+        ver(botonEntradas, permisos.contains(Permiso.MOVER_DINERO));
+        ver(botonSalidas, permisos.contains(Permiso.MOVER_DINERO));
+        ver(botonReimprimir, Impresion.hayImpresora());
+        existencia.setVisible(permisos.contains(Permiso.VER_INVENTARIO));
+    }
+
+    private static final PseudoClass COMPACTA = PseudoClass.getPseudoClass("compacta");
+    /** Alto en letras desde el que la pantalla cabe completa y holgada. */
+    private static final double ALTO_HOLGADO = 46;
+
+    /** Monitor chico o letra grande: los botones se aprietan y se van las pistas, para que se vea lo que se cobra. */
+    private void acomodarAlto() {
+        boolean compacta = raiz.getHeight() > 0 && raiz.getHeight() < ALTO_HOLGADO * articulos.getFont().getSize();
+        raiz.pseudoClassStateChanged(COMPACTA, compacta);
+        ver(pistas, !compacta);
+    }
+
+    private static final DateTimeFormatter FECHA_HORA = DateTimeFormatter.ofPattern("d 'de' MMMM, h:mm a",
+            Locale.forLanguageTag("es-MX"));
+
+    /** La hora de abajo; se detiene mientras la caja no está en pantalla. */
+    private void andarReloj() {
+        Runnable poner = () -> fechaHora.setText(LocalDateTime.now(Contenedor.reloj()).format(FECHA_HORA));
+        poner.run();
+        Timeline cada = new Timeline(new KeyFrame(Duration.seconds(5), e -> poner.run()));
+        cada.setCycleCount(Animation.INDEFINITE);
+        raiz.sceneProperty().addListener((o, antes, ahora) -> {
+            if (ahora == null) {
+                cada.stop();
+            } else {
+                poner.run();
+                cada.play();
+            }
+        });
     }
 
     // ---------- Tabla ----------
@@ -151,7 +224,9 @@ public class CajaController {
         tabla.setPlaceholder(new Label("Escanea un producto para empezar."));
         tabla.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         tabla.setFocusTraversable(false);
-        TableColumn<Renglon, String> producto = columna("Producto", Renglon::nombre, false);
+        TableColumn<Renglon, String> codigo = columna("Código de Barras", r -> dato(r).codigo(), false);
+        codigo.setPrefWidth(150);
+        TableColumn<Renglon, String> producto = columna("Descripción del Producto", Renglon::nombre, false);
         // La marca "Alcohol" va aparte, con el color de acento del tema
         producto.setCellFactory(c -> new TableCell<>() {
             @Override
@@ -165,6 +240,7 @@ public class CajaController {
                 Label etiqueta = new Label(r.nombre());
                 HBox fila = new HBox(etiqueta);
                 fila.getStyleClass().add("fila");
+                fila.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
                 if (r.esAlcohol()) {
                     Label alcohol = new Label("Alcohol");
                     alcohol.getStyleClass().add("etiqueta-alcohol");
@@ -173,13 +249,45 @@ public class CajaController {
                 setGraphic(fila);
             }
         });
+        producto.setPrefWidth(320);
+        TableColumn<Renglon, String> importe = columna("Importe", r -> Dinero.formato(r.importeCentavos()), true);
+        importe.getStyleClass().add("importe");
+        existencia = columna("Existencia", r -> dato(r).existencia(), true);
+        tabla.getColumns().add(codigo);
         tabla.getColumns().add(producto);
-        tabla.getColumns().add(columna("Cant.", r -> r.unidad().formato(r.cantidad()), true));
-        tabla.getColumns().add(columna("Precio", r -> Dinero.formato(r.precioUnitarioCentavos())
+        tabla.getColumns().add(columna("Precio Venta", r -> Dinero.formato(r.precioUnitarioCentavos())
                 + (r.unidad() == Unidad.KG ? " /kg" : ""), true));
-        tabla.getColumns().add(columna("Importe", r -> Dinero.formato(r.importeCentavos()), true));
-        tabla.getColumns().get(0).setPrefWidth(320);
+        tabla.getColumns().add(columna("Cant.", r -> r.unidad().formato(r.cantidad()), true));
+        tabla.getColumns().add(importe);
+        tabla.getColumns().add(existencia);
+        // Doble clic en un renglón: escribir otra cantidad o el peso
+        tabla.setRowFactory(t -> {
+            TableRow<Renglon> fila = new TableRow<>();
+            fila.setOnMouseClicked(e -> {
+                if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && !fila.isEmpty()) {
+                    cantidad();
+                }
+            });
+            return fila;
+        });
     }
+
+    private TableColumn<Renglon, String> existencia;
+    /** Código y existencia de cada renglón en pantalla, en su orden. */
+    private List<VentaService.DatosRenglon> datos = List.of();
+
+    private VentaService.DatosRenglon dato(Renglon r) {
+        // Por identidad: dos renglones pueden ser iguales (el mismo producto a granel pesado dos veces)
+        List<Renglon> renglones = tabla.getItems();
+        for (int i = 0; i < renglones.size() && i < datos.size(); i++) {
+            if (renglones.get(i) == r) {
+                return datos.get(i);
+            }
+        }
+        return SIN_DATOS;
+    }
+
+    private static final VentaService.DatosRenglon SIN_DATOS = new VentaService.DatosRenglon("", "");
 
     private static TableColumn<Renglon, String> columna(String titulo, Function<Renglon, String> valor,
                                                         boolean numero) {
@@ -192,45 +300,96 @@ public class CajaController {
         return c;
     }
 
-    /** Vuelve a pintar ticket, totales y ventas en pausa. */
-    /** Vuelve a pintar el ticket (en memoria) y el número de pausadas; no lanza. */
-    /** En pantalla chica con letra grande, el que cede es el nombre: precio e importe nunca se cortan. */
+    /** En pantalla chica con letra grande, el que cede es el nombre: el código, el precio y el importe nunca se cortan. */
     private void cuidarCifras() {
-        for (TableColumn<Renglon, ?> c : tabla.getColumns().subList(1, tabla.getColumns().size())) {
-            double ancho = tabla.getItems().stream().mapToDouble(r -> {
-                Text texto = new Text(String.valueOf(c.getCellObservableValue(r).getValue()));
-                texto.setFont(articulos.getFont());
-                return texto.getLayoutBounds().getWidth();
-            }).max().orElse(0);
-            c.setMinWidth(Math.max(10, Math.ceil(ancho) + articulos.getFont().getSize()));
+        for (TableColumn<Renglon, ?> c : tabla.getColumns()) {
+            if (c == tabla.getColumns().get(1)) {
+                continue;
+            }
+            double ancho = Stream.concat(Stream.of(c.getText()), tabla.getItems().stream()
+                    .map(r -> String.valueOf(c.getCellObservableValue(r).getValue()))).mapToDouble(t -> {
+                        Text texto = new Text(t);
+                        texto.setFont(articulos.getFont());
+                        return texto.getLayoutBounds().getWidth();
+                    }).max().orElse(0);
+            c.setMinWidth(Math.max(10, Math.ceil(ancho) + 1.6 * articulos.getFont().getSize()));
         }
     }
 
+    /** Vuelve a pintar el ticket (en memoria), sus datos del catálogo y las pestañas; no lanza. */
     private void refrescar() {
         int seleccion = tabla.getSelectionModel().getSelectedIndex();
+        // Lo que se lee de la base es de adorno: si falla (incluso por un problema técnico), el ticket se pinta igual y
+        // refrescar no lanza. Así quien lo llama tras agregar un producto termina su trabajo (p. ej. vaciar el código
+        // escaneado) y nadie lo vuelve a escanear creyendo que no entró
+        List<VentaPausada> pendientes = List.of();
+        try {
+            datos = Contenedor.ventas().datosDe(ticket);
+            pendientes = Contenedor.turnos().abierto().isPresent() ? Contenedor.ventas().pausadas() : List.of();
+        } catch (ValidacionException e) {
+            datos = List.of();
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            datos = List.of();
+        }
         tabla.getItems().setAll(ticket.renglones());
         if (seleccion >= 0 && seleccion < tabla.getItems().size()) {
             tabla.getSelectionModel().select(seleccion);
         }
         cuidarCifras();
         total.setText(Dinero.formato(ticket.totalCentavos()));
-        long piezas = ticket.piezas();
-        long granel = ticket.renglonesGranel();
-        // Con un six o una caja, «pieza» confundiría: cuenta como un artículo
-        String cosa = ticket.renglones().stream().anyMatch(Renglon::dePaquete) ? " artículo" : " pieza";
-        articulos.setText(piezas + cosa + (piezas == 1 ? "" : "s")
-                + (granel > 0 ? " + " + granel + " a granel" : ""));
-        // El conteo de pausadas es lo único que lee la base: si falla (incluso por un problema técnico), el botón
-        // queda sin número y refrescar no lanza. Así quien lo llama tras agregar un producto termina su trabajo
-        // (p. ej. vaciar el código escaneado) y nadie lo vuelve a escanear creyendo que no entró.
-        try {
-            int pausadas = Contenedor.turnos().abierto().isPresent() ? Contenedor.ventas().pausadas().size() : 0;
-            botonReanudar.setText(pausadas > 0 ? "Reanudar  F7 (" + pausadas + ")" : "Reanudar  F7");
-        } catch (ValidacionException e) {
-            botonReanudar.setText("Reanudar  F7");
-        } catch (RuntimeException e) {
-            e.printStackTrace();
-            botonReanudar.setText("Reanudar  F7");
+        // Un six cuenta como uno, y cada renglón a granel también
+        long cuenta = ticket.piezas() + ticket.renglonesGranel();
+        cuantos.setText(Long.toString(cuenta));
+        articulos.setText(cuenta == 1 ? "Producto en la venta actual." : "Productos en la venta actual.");
+        pintarPestanas(pendientes);
+        if (!ticket.vacio()) {
+            // Si aun así no cabe todo, se queda a la vista la lista (el código se sigue escaneando aunque no se vea)
+            Platform.runLater(() -> desplazable.setVvalue(desplazable.getVmax()));
+        }
+    }
+
+    // ---------- Tickets pendientes ----------
+
+    /** Cómo se llama el ticket en pantalla: su nota («Señora del 5») o «Ticket 2». */
+    private String nombreTicket = "Ticket 1";
+
+    /** Una pestaña por ticket pendiente y al final la del que está en pantalla. */
+    private void pintarPestanas(List<VentaPausada> pendientes) {
+        nombreTicket = ticket.nota().isBlank() ? siguienteNombre(pendientes) : ticket.nota();
+        tituloVenta.setText("VENTA DE PRODUCTOS - " + corto(nombreTicket));
+        pestanas.getChildren().clear();
+        for (VentaPausada v : pendientes) {
+            Button b = pestana(v.nota().isBlank() ? "Sin nombre" : v.nota());
+            b.setTooltip(new Tooltip(Dinero.formato(v.totalCentavos())));
+            b.setOnAction(e -> cambiarA(v.id()));
+            pestanas.getChildren().add(b);
+        }
+        Button actual = pestana(nombreTicket);
+        actual.getStyleClass().add("pestana-actual");
+        actual.setOnAction(e -> enfocarEscaneo());
+        pestanas.getChildren().add(actual);
+        botonCambiar.setText(pendientes.isEmpty() ? "F5 - Cambiar" : "F5 - Cambiar (" + pendientes.size() + ")");
+    }
+
+    private static Button pestana(String nombre) {
+        Button b = new Button(corto(nombre));
+        b.getStyleClass().add("pestana-ticket");
+        b.setFocusTraversable(false); // con el teclado, F5
+        return b;
+    }
+
+    private static String corto(String nombre) {
+        return nombre.length() <= 24 ? nombre : nombre.substring(0, 23).trim() + "…";
+    }
+
+    /** El primer «Ticket n» que no esté usando un pendiente: así un ticket no cambia de nombre al cobrar otro. */
+    static String siguienteNombre(List<VentaPausada> pendientes) {
+        for (int n = 1; ; n++) {
+            String nombre = "Ticket " + n;
+            if (pendientes.stream().noneMatch(v -> nombre.equals(v.nota()))) {
+                return nombre;
+            }
         }
     }
 
@@ -241,14 +400,37 @@ public class CajaController {
 
     // ---------- Escaneo ----------
 
+    /** «5*7501055341344»: cinco de ese código. */
+    private static final Pattern CON_CANTIDAD = Pattern.compile("\\s*([\\d.]{1,8})\\s*\\*\\s*(\\S.*)");
+
     private void escanear() {
         String codigo = campoCodigo.getText();
+        Matcher veces = CON_CANTIDAD.matcher(codigo);
         intentar(() -> {
+            if (veces.matches()) {
+                agregarVarios(veces.group(2), veces.group(1));
+                campoCodigo.clear();
+                return;
+            }
             // El código se borra solo cuando el producto quedó en el ticket (en granel, al aplicar el peso):
             // ante un rechazo o si se cancela el peso, el código se queda para reintentar
             agregarOPedirPeso(Contenedor.catalogo().porCodigo(codigo), campoCodigo::clear);
         });
         campoCodigo.selectAll(); // si hubo error, el código queda seleccionado para reintentar
+    }
+
+    /** Agrega de una vez varias piezas (o los kilos) de un código. */
+    private void agregarVarios(String codigo, String cantidad) {
+        Articulo a = Contenedor.catalogo().porCodigo(codigo);
+        long cuanto;
+        try {
+            cuanto = a.producto().unidad().leer(cantidad);
+        } catch (IllegalArgumentException e) {
+            throw new ValidacionException(a.producto().esGranel()
+                    ? "«" + a.nombre() + "» va por kilo: escribe el peso, por ejemplo 0.350."
+                    : "Escribe cuántas piezas con un número entero.");
+        }
+        agregarDirecto(a, cuanto);
     }
 
     /**
@@ -296,28 +478,35 @@ public class CajaController {
         }
         boolean manejado = true;
         switch (e.getCode()) {
-            case F1 -> fiado();
+            case F1 -> enVentas();
+            case F2 -> clientes();
+            case F3 -> productos();
+            case F4 -> inventario();
+            case F5 -> reanudar();
+            case F6 -> pausar();
+            case F7 -> entradas();
+            case F8 -> salidas();
+            case F9 -> ventasDelDia();
+            case F10 -> buscar();
+            case F11 -> mayoreo();
+            case F12 -> cobrar();
             case P -> {
-                if (e.isShortcutDown() && botonTicket.isVisible()) {
-                    imprimirTicket();
+                if (e.isShortcutDown()) {
+                    comun();
                 } else {
                     manejado = false;
                 }
             }
-            case F2 -> buscar();
-            case F3 -> cantidad();
-            case F4 -> ventasDelDia();
-            case F5 -> irAlPanel();
-            case F10 -> corte();
-            case F11 -> dinero();
-            // Flechas desde el escaneo: elegir el renglón para F3 o Supr sin soltar el teclado
+            case INSERT -> {
+                if (e.isShiftDown() || e.isShortcutDown()) {
+                    manejado = false; // copiar y pegar con Ins
+                } else {
+                    varios();
+                }
+            }
+            // Flechas desde el código: elegir el renglón para +, −, F11 o Supr sin soltar el teclado
             case UP -> moverSeleccion(-1);
             case DOWN -> moverSeleccion(1);
-            case F6 -> pausar();
-            case F7 -> reanudar();
-            case F8 -> cancelar();
-            case F9 -> devolucion();
-            case F12 -> cobrar();
             // Supr quita el renglón elegido solo si no se está escribiendo un código
             case DELETE -> {
                 if (campoCodigo.getText().isEmpty()) {
@@ -331,6 +520,113 @@ public class CajaController {
         if (manejado) {
             e.consume();
         }
+    }
+
+    /** + y − cambian la cantidad del renglón elegido, si no se está escribiendo un código. */
+    private void masOMenos(KeyEvent e) {
+        boolean mas = "+".equals(e.getCharacter());
+        if (!mas && !"-".equals(e.getCharacter()) || capas.getChildren().size() > 1
+                || !campoCodigo.getText().isEmpty() || ticket.vacio()) {
+            return;
+        }
+        e.consume();
+        int i = renglonElegido();
+        Renglon r = ticket.renglones().get(i);
+        if (r.unidad() == Unidad.KG) {
+            cantidad(); // el peso no va de uno en uno: se escribe
+            return;
+        }
+        long nueva = r.cantidad() + (mas ? Unidad.MIL : -Unidad.MIL);
+        if (nueva <= 0) {
+            error("Solo queda uno. Para quitarlo usa DEL Borrar Art.");
+            return;
+        }
+        intentar(() -> Contenedor.ventas().cambiarCantidad(ticket, i, nueva));
+        seleccionar(i);
+        enfocarEscaneo();
+    }
+
+    // ---------- Módulos ----------
+
+    @FXML
+    private void enVentas() {
+        enfocarEscaneo(); // ya está en Ventas
+    }
+
+    @FXML
+    private void productos() {
+        irAlPanel(Seccion.PRODUCTOS);
+    }
+
+    @FXML
+    private void inventario() {
+        irAlPanel(Seccion.INVENTARIO);
+    }
+
+    @FXML
+    private void proveedores() {
+        irAlPanel(Seccion.PROVEEDORES);
+    }
+
+    @FXML
+    private void configuracion() {
+        irAlPanel(Seccion.CONFIGURACION);
+    }
+
+    @FXML
+    private void salir() {
+        Navegador.cerrarSesion();
+    }
+
+    // ---------- Venta ----------
+
+    @FXML
+    private void agregarProducto() {
+        escanear();
+        enfocarEscaneo();
+    }
+
+    @FXML
+    private void varios() {
+        mostrar(new VariosDialogo(campoCodigo.getText().trim(), this::agregarVarios), listo -> campoCodigo.clear());
+    }
+
+    /** Algo que no está en el catálogo, con su precio. */
+    @FXML
+    private void comun() {
+        if (!botonComun.isVisible()) {
+            error("El jefe no te ha dado permiso para vender artículos comunes.");
+            return;
+        }
+        mostrar(new ArticuloComunDialogo((nombre, cantidad, precio) -> {
+            boolean empiezaVenta = ticket.vacio();
+            int i = Contenedor.ventas().agregarComun(ticket, nombre, cantidad, precio);
+            if (empiezaVenta) {
+                aviso.setText("");
+            }
+            refrescar();
+            seleccionar(i);
+        }), listo -> { });
+    }
+
+    /** Le pone al renglón elegido su precio de mayoreo; otra vez, le regresa el normal. */
+    @FXML
+    private void mayoreo() {
+        if (!botonMayoreo.isVisible()) {
+            error("El jefe no te ha dado permiso para aplicar el precio de mayoreo.");
+            return;
+        }
+        int i = renglonElegido();
+        if (i < 0) {
+            return;
+        }
+        intentar(() -> {
+            boolean puesto = Contenedor.ventas().alternarMayoreo(ticket, i);
+            Renglon r = ticket.renglones().get(i);
+            aviso.setText(r.nombre() + (puesto ? " a precio de mayoreo: " : " a su precio normal: ")
+                    + Dinero.formato(r.precioUnitarioCentavos()) + ".");
+        });
+        enfocarEscaneo();
     }
 
     @FXML
@@ -347,7 +643,6 @@ public class CajaController {
         seleccionar(Math.max(0, Math.min(ticket.renglones().size() - 1, nuevo)));
     }
 
-    @FXML
     private void cantidad() {
         int i = renglonElegido();
         if (i < 0) {
@@ -371,22 +666,27 @@ public class CajaController {
     @FXML
     private void pausar() {
         if (ticket.vacio()) {
-            error("No hay productos para pausar.");
+            error("No hay productos para dejar pendientes.");
             return;
         }
-        mostrar(new NotaDialogo(ticket.nota()), nota -> intentar(() -> {
-            Contenedor.ventas().pausar(ticket, nota);
-            aviso.setText("Venta pausada. Recupérala con F7.");
+        String nombre = nombreTicket;
+        mostrar(new NotaDialogo(nombre), nota -> intentar(() -> {
+            Contenedor.ventas().pausar(ticket, nota.isBlank() ? nombre : nota);
+            aviso.setText("Ticket pendiente. Vuelve a él con su pestaña o con F5.");
         }));
     }
 
     @FXML
     private void reanudar() {
-        mostrar(new PausadasDialogo(), id -> intentar(() -> {
-            // Si hay una venta en curso, primero se pausa (con su nota, si tenía)
+        mostrar(new PausadasDialogo(), this::cambiarA);
+    }
+
+    /** Trae a la pantalla un ticket pendiente; el que estaba, si tenía productos, queda pendiente en su lugar. */
+    private void cambiarA(long id) {
+        intentar(() -> {
             boolean pausoLaActual = false;
             if (!ticket.vacio()) {
-                Contenedor.ventas().pausar(ticket, ticket.nota().isBlank() ? "En espera" : ticket.nota());
+                Contenedor.ventas().pausar(ticket, nombreTicket);
                 pausoLaActual = true;
             }
             VentaService.Reanudacion revision;
@@ -394,18 +694,19 @@ public class CajaController {
                 revision = Contenedor.ventas().reanudar(ticket, id);
             } catch (ValidacionException e) {
                 if (pausoLaActual) {
-                    aviso.setText("Tu venta anterior quedó en pausa (F7).");
+                    aviso.setText("Tu venta anterior quedó pendiente (F5).");
                 }
                 throw e;
             }
-            String reanudada = ticket.nota().isBlank() ? "Venta reanudada." : "Venta reanudada: " + ticket.nota();
+            String reanudada = ticket.nota().isBlank() ? "Ticket en pantalla." : "Ticket en pantalla: " + ticket.nota();
             String precios = textoPreciosCambiados(revision.preciosCambiados());
             aviso.setText(precios.isEmpty() || reanudada.endsWith(".") ? reanudada + precios : reanudada + "." + precios);
             if (!revision.noDisponibles().isEmpty()) {
                 // Antes de cobrar: se pide quitar lo que ya no se vende (el cobro lo rechazaría)
                 ofrecerQuitarLuego(revision.noDisponibles(), revision.preciosCambiados());
             }
-        }));
+        });
+        enfocarEscaneo();
     }
 
     /**
@@ -428,13 +729,13 @@ public class CajaController {
             texto.append(" y ").append(cambios.size() - mostrados).append(" más");
         }
         // Agregar primero: el último renglón de una reanudada no se puede quitar. Por pieza, el escaneo suma al renglón
-        // que ya tenga el precio nuevo (por eso F3 deja ahí TODAS las piezas); a granel, cada escaneo pide el peso y
+        // que ya tenga el precio nuevo (por eso + deja ahí TODAS las piezas); a granel, cada escaneo pide el peso y
         // abre su propio renglón (por eso se captura solo el peso del renglón anterior)
         boolean porPieza = cambios.stream().anyMatch(c -> !c.granel());
         boolean aGranel = cambios.stream().anyMatch(VentaService.CambioPrecio::granel);
         texto.append(". El ticket conserva el precio con que se agregó. Para cobrar el nuevo");
         if (porPieza) {
-            texto.append(aGranel ? ", por pieza" : "").append(": agrégalo otra vez, deja con F3 en el renglón del precio "
+            texto.append(aGranel ? ", por pieza" : "").append(": agrégalo otra vez, deja con + en el renglón del precio "
                     + "nuevo todas las piezas (también las del renglón anterior) y después quita el renglón anterior");
         }
         if (aGranel) {
@@ -480,11 +781,11 @@ public class CajaController {
         String lista = String.join(", ", nombres);
         if (posiciones.size() >= ticket.renglones().size()) {
             mostrar(new VentaSinProductosDialogo(lista).alVolver(() -> error(
-                    "Esta venta no se puede cobrar: páusala (F6) o cancélala (F8).")), pausar -> {
+                    "Esta venta no se puede cobrar: déjala pendiente (F6) o elimínala.")), pausar -> {
                 if (pausar) {
                     intentar(() -> {
                         Contenedor.ventas().pausar(ticket, ticket.nota().isBlank() ? "Revisar con el jefe" : ticket.nota());
-                        aviso.setText("La venta volvió a la pausa (F7).");
+                        aviso.setText("La venta volvió a los tickets pendientes (F5).");
                     });
                 } else {
                     cancelarConAutorizacion();
@@ -515,7 +816,7 @@ public class CajaController {
     @FXML
     private void cancelar() {
         if (ticket.vacio()) {
-            error("No hay venta que cancelar.");
+            error("No hay venta que eliminar.");
             return;
         }
         cancelarConAutorizacion();
@@ -530,38 +831,51 @@ public class CajaController {
                 }));
     }
 
+    /** Lo que se vendió en el turno: ver el detalle, reimprimir y devolver. */
     @FXML
-    private void devolucion() {
-        mostrar(new DevolucionDialogo(), aviso::setText);
+    private void ventasDelDia() {
+        mostrar(new VentasDelDiaDialogo(), aviso::setText);
     }
 
     @FXML
-    private void ventasDelDia() {
-        mostrar(new VentasDelDiaDialogo(), nada -> { });
+    private void entradas() {
+        dinero(TipoDinero.ENTRADA);
+    }
+
+    @FXML
+    private void salidas() {
+        dinero(TipoDinero.SALIDA);
     }
 
     /** Dinero que entra o sale del cajón sin ser venta: pagar a un proveedor, un gasto, cambio que mete el jefe… */
-    @FXML
-    private void dinero() {
-        intentar(() -> mostrar(new DineroDialogo(true), aviso::setText));
+    private void dinero(TipoDinero tipo) {
+        intentar(() -> mostrar(new DineroDialogo(true, tipo), aviso::setText));
     }
 
-    /** Cuentas de los clientes: cuánto deben y recibir abonos. */
+    /** Clientes a los que se les fía: cuánto deben y recibir abonos. El jefe pasa de ahí a sus datos. */
     @FXML
-    private void fiado() {
-        intentar(() -> mostrar(new CuentasDialogo(false), nada -> { }));
+    private void clientes() {
+        intentar(() -> mostrar(new CuentasDialogo(Sesion.usuario().esJefe() ? () -> irAlPanel(Seccion.CLIENTES) : null),
+                nada -> { }));
     }
 
-    /** Última venta cobrada en esta caja, para imprimir su ticket. */
+    /** Última venta cobrada en esta caja, para volver a imprimir su ticket. */
     private Long ultimoFolio;
 
+    /** Lo que se cobró, con cuánto pagó y su cambio: queda abajo hasta la siguiente venta. */
+    private void mostrarUltima(VentaCobrada v) {
+        ultimoTotal.setText(v == null ? "—" : Dinero.formato(v.totalCentavos()));
+        ultimoPago.setText(v == null ? "—" : Dinero.formato(v.totalCentavos() + v.cambioCentavos()));
+        ultimoCambio.setText(v == null ? "—" : Dinero.formato(v.cambioCentavos()));
+    }
+
     @FXML
-    private void imprimirTicket() {
+    private void reimprimir() {
         intentar(() -> {
             Long folio = ultimoFolio != null ? ultimoFolio : Contenedor.ventas().ventasDelTurno().stream().findFirst()
                     .map(v -> v.folio()).orElseThrow(() -> new ValidacionException("Todavía no hay ventas en este turno."));
             aviso.setText("Imprimiendo el ticket del folio " + folio + "…");
-            Impresion.mandar(() -> Contenedor.tickets().imprimirVenta(folio, false),
+            Impresion.mandar(() -> Contenedor.tickets().imprimirVenta(folio, true),
                     () -> aviso.setText("Se imprimió el ticket del folio " + folio + "."), texto -> {
                         aviso.setText("");
                         error(texto);
@@ -573,7 +887,7 @@ public class CajaController {
     @FXML
     private void corte() {
         if (!ticket.vacio()) {
-            error("Cobra o pausa la venta actual antes del corte.");
+            error("Cobra la venta actual o déjala pendiente (F6) antes del corte.");
             return;
         }
         mostrar(new CorteDialogo(), (Turno cerrado) -> {
@@ -609,11 +923,13 @@ public class CajaController {
                     revision.preciosCambiados());
             return;
         }
-        mostrar(new CobroDialogo(ticket), (VentaCobrada v) -> {
+        CobroDialogo cobro = new CobroDialogo(ticket);
+        mostrar(cobro, (VentaCobrada v) -> {
             ultimoFolio = v.folio();
+            mostrarUltima(v);
             aviso.setText("Folio " + v.folio() + " · Cambio " + Dinero.formato(v.cambioCentavos()));
             // La venta ya quedó: si la impresora falla, solo se avisa y se puede volver a imprimir
-            Impresion.mandar(() -> Contenedor.tickets().alCobrar(v.folio()), () -> { },
+            Impresion.mandar(() -> Contenedor.tickets().alCobrar(v.folio(), cobro.conTicket()), () -> { },
                     texto -> error("La venta sí quedó, pero no se imprimió su ticket. " + texto));
         });
     }
@@ -827,11 +1143,11 @@ public class CajaController {
         return bien;
     }
 
-    /** F5: al panel (el del jefe, o «Productos» del cajero con lo que el jefe le permite). La caja queda en espera. */
-    private void irAlPanel() {
+    /** Al panel (el del jefe, o el del cajero con lo que el jefe le permite), en esa sección. La caja queda en espera. */
+    private void irAlPanel(Seccion seccion) {
         try {
-            if (!com.pos.modulos.administrador.Seccion.hayPanelParaLaSesion()) {
-                error("El jefe no te ha dado permisos de productos, inventario ni proveedores.");
+            if (!seccion.permitida(Sesion.usuario().esJefe(), Contenedor.permisos().deLaSesion())) {
+                error("El jefe no te ha dado permiso para ver " + seccion.titulo() + ".");
                 return;
             }
         } catch (RuntimeException e) {
@@ -839,7 +1155,7 @@ public class CajaController {
             error("No se pudieron revisar tus permisos. Intenta de nuevo; si sigue, reinicia la aplicación.");
             return;
         }
-        com.pos.app.Navegador.irAlPanel();
+        Navegador.irAlPanel(seccion);
     }
 
     private void error(String texto) {
@@ -873,12 +1189,12 @@ public class CajaController {
                 fallo.printStackTrace(); // el aviso importa más que tener la lista al día
             }
             avisarAlSalir("No se pudo pausar la venta antes de salir: " + e.getMessage()
-                    + " Cóbrala, páusala o cancélala y vuelve a intentar salir.");
+                    + " Cóbrala, déjala pendiente o elimínala y vuelve a intentar salir.");
             return false;
         } catch (RuntimeException e) {
             e.printStackTrace(); // detalle técnico a la consola; al cajero, qué hacer
             avisarAlSalir("No se pudo guardar la venta antes de salir. Vuelve a intentar salir; "
-                    + "si sigue fallando, cobra o cancela la venta.");
+                    + "si sigue fallando, cobra o elimina la venta.");
             return false;
         }
     }

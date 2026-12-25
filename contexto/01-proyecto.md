@@ -43,6 +43,9 @@ Canasta básica mexicana (leche, huevo, tortillas, frijol, arroz, aceite…), sn
 12. **Fiado** (1.2.0): el jefe autoriza cliente por cliente y le pone límite; pasarse pide su contraseña.
 13. El cliente de referencia es una **tienda de la esquina** tipo Oxxo: casi todo es producto con código y se vende por
     pieza, six, caja o cajetilla; la fruta y la verdura son lo menos. La báscula conectada **no** es prioridad.
+14. **Caja se acomoda como Abarrotes Punto de Venta 2.12** (1.2.2), el programa que ya usa el cliente: mismos botones,
+    mismo lugar y mismas teclas, con el aspecto de OKZO. Es el único acomodo: no hay otro para elegir. Un botón nuevo de
+    Caja no se queda con una tecla de esa lista.
 
 ## Preguntas abiertas para el dueño
 - Horario permitido de venta de alcohol en Tampico (se dejó 10:00 a 22:00 provisional).

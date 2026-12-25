@@ -115,6 +115,33 @@ public final class Ticket {
         return renglones.size() - 1;
     }
 
+    /** Agrega un renglón ya armado (artículo común), siempre aparte: dos «dulces» pueden no ser el mismo. */
+    int agregar(Renglon r) {
+        validarCantidad(r.unidad(), r.cantidad());
+        validarImporte(r.unidad(), r.precioUnitarioCentavos(), r.cantidad());
+        aplicarConLimite(() -> renglones.add(r));
+        return renglones.size() - 1;
+    }
+
+    /** Renglón por pieza de ese producto (no de un paquete) con ese precio, o -1. */
+    int renglonDe(long productoId, long precioCentavos) {
+        for (int i = 0; i < renglones.size(); i++) {
+            Renglon r = renglones.get(i);
+            if (r.productoId() == productoId && !r.dePaquete() && r.unidad() == Unidad.PIEZA
+                    && r.precioUnitarioCentavos() == precioCentavos) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    void cambiarPrecio(int indice, long precioCentavos) {
+        Renglon r = renglon(indice);
+        validarImporte(r.unidad(), precioCentavos, r.cantidad());
+        aplicarConLimite(() -> renglones.set(indice, new Renglon(r.productoId(), r.nombre(), r.unidad(), r.esAlcohol(),
+                r.cantidad(), precioCentavos, r.paqueteId(), r.piezas())));
+    }
+
     Renglon renglon(int indice) {
         if (indice < 0 || indice >= renglones.size()) {
             throw new ValidacionException("Elige un renglón del ticket.");

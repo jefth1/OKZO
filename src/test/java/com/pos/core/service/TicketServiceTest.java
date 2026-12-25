@@ -162,4 +162,20 @@ class TicketServiceTest {
         assertEquals(sinLogo, caja.tickets.ajustes());
         assertTrue(caja.tickets.muestra(sinLogo).get(0).texto().contains("Abarrotes Mary"), "Al quitarlo regresa el nombre");
     }
+
+    /** Al cobrar: F1 imprime y F2 no, diga lo que diga Configuración; el cajón se abre igual. */
+    @Test
+    void elCajeroDecideSiSeImprimeYLaNotaSaleAlFinal() {
+        configurar(Papel.MM58, true, true);
+        caja.ventas.agregar(ticket, caja.leche, Unidad.MIL);
+        long folio = caja.ventas.cobrar(ticket, List.of(new Pago(MetodoPago.EFECTIVO, 2950, "")), null, null,
+                "Llevar a Hidalgo 12").folio();
+        assertFalse(caja.tickets.alCobrar(folio, false));
+        assertEquals(1, caja.impresora.vecesCajon);
+        assertFalse(caja.impresora.tickets.stream().anyMatch(t -> t.contains("Leche")), "Solo se registró");
+        configurar(Papel.MM58, false, false);
+        assertTrue(caja.tickets.alCobrar(folio, true));
+        String impreso = caja.impresora.tickets.get(caja.impresora.tickets.size() - 1);
+        assertTrue(impreso.contains("Nota: Llevar a Hidalgo 12"), impreso);
+    }
 }

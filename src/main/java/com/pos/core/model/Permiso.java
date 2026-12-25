@@ -24,6 +24,9 @@ public enum Permiso {
             "registrar entradas o salidas de dinero", true, false),
     FIADO("Fiar y recibir abonos", "Fiar solo a los clientes que tú autorices, hasta su límite, y recibir lo que abonan. "
             + "Pasarse del límite pide tu contraseña.", "fiar ni recibir abonos", true, false),
+    PRECIO_LIBRE("Artículo común y mayoreo", "Vender algo que no está en el catálogo escribiendo su nombre y su precio, y "
+            + "aplicar el precio de mayoreo que tú le pusiste a un producto.",
+            "vender artículos comunes ni aplicar el precio de mayoreo", true, false),
     ALTA_PRODUCTOS("Alta y edición de productos",
             "Proponer productos nuevos (tú los apruebas), cambiar nombre, código, categoría, proveedor y mínimo, y "
                     + "marcar un producto como bebida alcohólica (quitar la marca sigue siendo tuyo).",

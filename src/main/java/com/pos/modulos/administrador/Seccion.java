@@ -66,10 +66,4 @@ public enum Seccion {
         java.util.List<Seccion> suyas = permitidas(false, com.pos.app.Contenedor.permisos().deLaSesion());
         return suyas.equals(java.util.List.of(PROVEEDORES)) ? PROVEEDORES.titulo() : "Productos";
     }
-
-    /** ¿El usuario de la sesión tiene panel? (El jefe siempre; un cajero, si el jefe le permitió alguna sección.) */
-    public static boolean hayPanelParaLaSesion() {
-        com.pos.core.model.Usuario u = com.pos.core.session.Sesion.usuario();
-        return u.esJefe() || !permitidas(false, com.pos.app.Contenedor.permisos().deLaSesion()).isEmpty();
-    }
 }

@@ -61,6 +61,11 @@ public class DineroDialogo extends Dialogo<String> {
 
     /** @param desdeCaja true en Caja (siempre del cajón); false en el panel del jefe, que elige de dónde */
     public DineroDialogo(boolean desdeCaja) {
+        this(desdeCaja, TipoDinero.SALIDA);
+    }
+
+    /** @param inicial con qué abre: Caja tiene un botón para las entradas y otro para las salidas */
+    public DineroDialogo(boolean desdeCaja, TipoDinero inicial) {
         super("Entrada o salida de dinero");
         this.desdeCaja = desdeCaja;
         tarjeta.getStyleClass().add("dialogo-ancho");
@@ -123,7 +128,7 @@ public class DineroDialogo extends Dialogo<String> {
                 Campos.campo("Monto", monto, saldo), campoDetalle);
         tipo.selectedToggleProperty().addListener((o, a, n) -> mostrarMotivos());
         motivo.selectedToggleProperty().addListener((o, a, n) -> acomodar());
-        tipo.selectToggle(tipo.getToggles().get(0));
+        tipo.getToggles().stream().filter(t -> t.getUserData() == inicial).findFirst().ifPresent(tipo::selectToggle);
 
         botonCancelar();
         if (desdeCaja) {

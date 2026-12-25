@@ -39,7 +39,7 @@ class TarjetaTicket extends VBox {
 
     private final ComboBox<String> impresora = new ComboBox<>();
     private final ComboBox<Papel> papel = new ComboBox<>();
-    private final CheckBox automatico = new CheckBox("Imprimir el ticket al cobrar (si no, solo cuando se pide con Ctrl+P)");
+    private final CheckBox automatico = new CheckBox("Imprimir el ticket al cobrar (si no, solo cuando se cobra con F1)");
     private final CheckBox cajon = new CheckBox("Abrir el cajón de dinero al recibir o entregar efectivo");
     private final CheckBox sinAcentos = new CheckBox("Imprimir sin acentos (si salen letras raras en la prueba)");
     private final Button elegirLogo = new Button("Elegir imagen…");
@@ -323,7 +323,7 @@ class TarjetaTicket extends VBox {
             AjustesTicket a = Contenedor.tickets().guardar(capturado());
             decir(!a.hayImpresora() ? "Listo: no se imprimen tickets."
                     : a.automatico() ? "Listo: Caja imprime el ticket al cobrar."
-                    : "Listo: Caja imprime el ticket cuando se pide con Ctrl+P.", false);
+                    : "Listo: Caja imprime el ticket cuando se cobra con F1.", false);
         } catch (ValidacionException e) {
             decir(e.getMessage(), true);
         } catch (RuntimeException e) {

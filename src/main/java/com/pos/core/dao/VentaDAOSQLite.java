@@ -213,6 +213,29 @@ public class VentaDAOSQLite implements VentaDAO {
     }
 
     @Override
+    public void anotar(long ventaId, String nota) {
+        bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("UPDATE ventas SET nota = ? WHERE id = ?")) {
+                ps.setString(1, nota);
+                ps.setLong(2, ventaId);
+                return ps.executeUpdate();
+            }
+        });
+    }
+
+    @Override
+    public String nota(long ventaId) {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT nota FROM ventas WHERE id = ?")) {
+                ps.setLong(1, ventaId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() && rs.getString(1) != null ? rs.getString(1) : "";
+                }
+            }
+        });
+    }
+
+    @Override
     public List<ResumenVenta> cobradasDelTurno(long turnoId) {
         return bd.usar(c -> {
             String sql = "SELECT v.id, v.folio, v.cobrada_en, v.total_centavos, "

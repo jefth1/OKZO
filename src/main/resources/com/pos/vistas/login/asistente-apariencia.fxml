@@ -71,7 +71,7 @@
                     <Label text="Vista previa" styleClass="subtitulo"/>
                     <FlowPane styleClass="opciones">
                         <Button fx:id="botonVistaPrevia" styleClass="primario" focusTraversable="false"/>
-                        <Button text="Pausar  F6" focusTraversable="false"/>
+                        <Button text="F6 - Pendiente" focusTraversable="false"/>
                         <TextField promptText="Escanea o escribe el código" prefColumnCount="18" focusTraversable="false"/>
                     </FlowPane>
                     <Label text="Así se verán los botones y campos de tu caja." styleClass="texto-suave"/>
