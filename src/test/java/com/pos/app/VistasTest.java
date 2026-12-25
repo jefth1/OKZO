@@ -265,6 +265,12 @@ class VistasTest {
                         .filter(b -> "Corte".equals(b.getText())).findFirst().orElseThrow().fire());
     }
 
+    /** Los productos de una prueba ya no salen en las listas de las demás (comparten la base). */
+    private static void ocultarProductos(String codigos) {
+        bdConfigurada.usar(c -> c.createStatement().executeUpdate(
+                "UPDATE productos SET activo = 0 WHERE codigo_barras LIKE '" + codigos + "'"));
+    }
+
     /** 1.2.2: los botones y las teclas de Caja, acomodados como en Abarrotes Punto de Venta. */
     @Test
     void cajaAcomodadaComoAbarrotesPuntoDeVenta() throws Exception {
@@ -382,6 +388,7 @@ class VistasTest {
                 escanear(raiz, "7702");
             }, 1024, 768);
         } finally {
+            ocultarProductos("770_");
             Contenedor.ventas().recuperarReanudadas(new com.pos.core.service.Ticket());
             for (var v : Contenedor.ventas().pausadas().stream().skip(pendientesAntes).toList()) {
                 Contenedor.ventas().cancelarPausada(v.id(), Contenedor.auth().autorizarJefe("tortillas2026",
@@ -1693,6 +1700,14 @@ class VistasTest {
             ((TextField) llego.getLabelFor()).setText("24");
             return dialogo;
         };
+        // Una lista larga, como la de una tienda: el producto nuevo queda lejos de donde empieza
+        bdConfigurada.usar(c -> {
+            for (int i = 10; i < 50; i++) {
+                c.createStatement().executeUpdate("INSERT INTO productos (codigo_barras, nombre, unidad, precio_centavos) "
+                        + "VALUES ('66" + i + "', 'Abarrote de relleno " + i + "', 'PIEZA', 1000)");
+            }
+            return null;
+        });
         try {
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "19a-cajero-nuevo-producto", raiz -> {
                 Parent dialogo = altaDeAna.apply(raiz);
@@ -1707,10 +1722,12 @@ class VistasTest {
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "19b-cajero-alta-por-aprobar", raiz -> {
                 Parent dialogo = altaDeAna.apply(raiz);
                 boton(dialogo, "Guardar").fire();
-                raiz.applyCss();
-                raiz.layout();
-                visto.set(seVe.test(raiz, "Se dio de alta «Papas fritas 45 g». Queda por aprobar: Caja lo venderá "
-                        + "cuando el jefe lo revise.") + "|" + seVe.test(raiz, "Por aprobar"));
+                // La lista baja hasta el producto nuevo en el siguiente turno: hasta entonces puede no verse
+                Platform.runLater(() -> {
+                    refrescar(raiz);
+                    visto.set(seVe.test(raiz, "Se dio de alta «Papas fritas 45 g». Queda por aprobar: Caja lo venderá "
+                            + "cuando el jefe lo revise.") + "|" + seVe.test(raiz, "Por aprobar"));
+                });
             });
             assertEquals("true|true", visto.get());
             // Editar un producto aprobado: sin «Cambiar precios y costos», el precio y la unidad en gris; el alcohol
@@ -1775,6 +1792,7 @@ class VistasTest {
             assertEquals(0, Contenedor.productos().porAprobar());
             assertEquals("Papas fritas 45 g", Contenedor.catalogo().porCodigo("7620").nombre(), "Caja ya lo vende");
         } finally {
+            ocultarProductos("66__");
             Sesion.cerrar();
             Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
             Contenedor.usuarios().cambiarPermisos(ana.id(),
