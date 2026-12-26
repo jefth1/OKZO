@@ -14,6 +14,7 @@ import com.pos.core.tema.Apariencia;
 import com.pos.core.tema.EscenaOcaso;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Fechas;
+import com.pos.modulos.comun.BloqNum;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -25,6 +26,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -116,8 +119,26 @@ public class LoginController {
                     puntosPin.getChildren().get(i).getStyleClass().add("lleno");
                 }
             }
+            if (!ahora.isEmpty() && BloqNum.AVISO.equals(mensaje.getText())) {
+                mensaje.setText(""); // ya lo prendió
+            }
             if (ahora.length() == Secretos.LONGITUD_PIN) {
                 Platform.runLater(this::entrar); // fuera del listener, para poder limpiar el campo
+            }
+        });
+        BloqNum bloqNum = new BloqNum();
+        campoPin.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            // En el PIN no hay cursor que mover. Una flecha suelta pudo ser para cambiar de persona, y Supr para borrar
+            boolean flecha = e.getCode().isArrowKey();
+            if (bloqNum.noEscribio(e, !flecha && e.getCode() != KeyCode.DELETE, flecha)) {
+                e.consume();
+                mensaje.setText(BloqNum.AVISO);
+            }
+        });
+        campoContrasena.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (bloqNum.noEscribio(e, campoContrasena)) {
+                e.consume();
+                mensaje.setText(BloqNum.AVISO);
             }
         });
         // El anillo de los puntos indica que el teclado escribe en el PIN

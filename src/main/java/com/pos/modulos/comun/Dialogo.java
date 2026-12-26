@@ -114,6 +114,7 @@ public abstract class Dialogo<T> {
             javafx.application.Platform.runLater(tarjeta::requestLayout);
         });
         VBox.setVgrow(desplazable, Priority.SOMETIMES);
+        Controles.lugarParaElAnillo(desplazable, cuerpo);
         tarjeta.getChildren().addAll(etiqueta, desplazable, mensaje, botones);
 
         capa.getStyleClass().add("capa-base"); // si otro diálogo se abre encima, este no se desvanece
@@ -130,6 +131,7 @@ public abstract class Dialogo<T> {
                 }
             }
         });
+        capa.addEventFilter(KeyEvent.KEY_PRESSED, this::sinBloqNum);
         capa.addEventFilter(KeyEvent.KEY_TYPED, this::sentirElLector);
         capa.addEventFilter(KeyEvent.KEY_PRESSED, this::pararAlLector);
         capa.addEventFilter(ComboBoxBase.ON_HIDDEN, e -> listaCerrada = System.currentTimeMillis());
@@ -167,6 +169,19 @@ public abstract class Dialogo<T> {
                     && System.currentTimeMillis() - listaCerrada > ENTER_DE_LA_LISTA_MS;
             default -> false;
         };
+    }
+
+    private final BloqNum bloqNum = new BloqNum();
+
+    /** Con Bloq Num apagado no se escribe nada, y el Enter aceptaría lo que ya decía el campo («Pagó Con» trae el total). */
+    private void sinBloqNum(KeyEvent e) {
+        if (e.getTarget() instanceof TextField campo && bloqNum.noEscribio(e, campo)) {
+            e.consume();
+            if (!BloqNum.AVISO.equals(mensaje.getText())) {
+                Sonido.alerta();
+            }
+            error(BloqNum.AVISO);
+        }
     }
 
     // ---------- El lector de códigos ----------

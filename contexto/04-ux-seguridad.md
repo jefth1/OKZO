@@ -26,6 +26,8 @@
 11. **Los errores de una persona se preguntan, no se guardan en silencio** (1.2.4): lo que parece un dedazo se explica con sus
     cifras y otro Enter lo acepta (`Dialogo.confirmado`); lo que manda el lector con una ventana abierta nunca queda como
     dinero, cantidad o nombre; una tecla sostenida vale una vez; lo escaneado que no entró suena y no se olvida.
+12. **Un Enter de más nunca cuesta dinero** (1.2.5): lo que Enter acepta sin haber escrito nada es lo exacto o lo seguro. Un
+    dinero que falta no se propone como ya recibido.
 
 ## Reglas de seguridad
 1. **PIN y contraseñas** solo como hash BCrypt (costo 10). Nunca en texto plano, logs ni en la sesión.

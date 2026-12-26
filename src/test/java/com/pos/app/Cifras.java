@@ -17,7 +17,7 @@ final class Cifras {
     /** Todas las cifras y los códigos de las tablas que se ven salen completos. */
     static void completas(Parent raiz) {
         for (Node n : raiz.lookupAll(".table-cell")) {
-            if (n instanceof TableCell<?, ?> celda && !celda.isEmpty() && celda.getTableColumn() != null && seVe(celda)
+            if (n instanceof TableCell<?, ?> celda && !celda.isEmpty() && celda.getTableColumn() != null && Nodos.seVe(celda)
                     && (celda.getTableColumn().getStyleClass().contains("numero")
                     || celda.getTableColumn().getText().startsWith("Código"))) {
                 completo(celda, celda);
@@ -30,14 +30,5 @@ final class Cifras {
         if (l.getText() != null && !l.getText().isEmpty() && l.lookup(".text") instanceof Text visto) {
             assertEquals(l.getText(), visto.getText(), "Cortado en la columna «" + celda.getTableColumn().getText() + "»");
         }
-    }
-
-    private static boolean seVe(Node n) {
-        for (Node x = n; x != null; x = x.getParent()) {
-            if (!x.isVisible()) {
-                return false;
-            }
-        }
-        return true;
     }
 }

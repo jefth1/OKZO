@@ -3,7 +3,7 @@
 ## Módulo 1 · Login ✅
 - **Configuración inicial** (solo si no hay jefe): nombre de tienda, jefe + contraseña, cajeros opcionales. Transaccional.
 - **Login:** tarjetas de usuarios → PIN (cajero, envío automático a los 4 dígitos) o contraseña (jefe).
-- **Asistente de apariencia** la primera vez de cada usuario; después, botón "Apariencia".
+- **Asistente de apariencia** la primera vez de cada usuario; después, en el menú con su nombre.
 - Paneles por rol con barra superior (tienda, sección, usuario, Apariencia, Cerrar sesión).
 
 ## Módulo 2 · Caja (trabajador)
@@ -59,7 +59,8 @@
 ### Cobro (F12)
 - Total a cobrar, pagos agregados y restante. Métodos: **Efectivo, Tarjeta, Transferencia**, combinables.
 - Tarjeta y transferencia no pueden exceder el restante; referencia opcional (últimos 4 dígitos / folio).
-- Efectivo puede exceder → **cambio**. Enter con el campo vacío = efectivo exacto.
+- Efectivo puede exceder → **cambio**. Enter sin tocar «Pagó Con» = exacto. Con un pago ya puesto, el resto se escribe o se
+  elige cómo se paga: un Enter de más no lo da por recibido (1.2.5).
 - Al finalizar (transacción): venta COBRADA con folio consecutivo, detalle, pagos, descuento de stock,
   movimiento de inventario. Se valida otra vez la regla de alcohol.
 - El ticket sale después de guardar la venta; si la impresora falla, la venta queda igual (1.2.0).
@@ -323,6 +324,31 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   - Pantalla: `ImportarDialogo` (ancho) con resumen, tabla Fila/Producto/Acción/Qué pasará y el detalle completo del
     renglón elegido (el primer error queda elegido).
 
+## Versión 1.2.5 · seis ventas con teclas de verdad
+
+El dueño pidió vender en Caja y cambiar cantidades. Se hicieron seis ventas en la 1.2.4 publicada, tecleando y «escaneando» como
+quien atiende. Las cuentas y la existencia salieron bien; esto estorbaba o podía costar dinero:
+
+- **Un monto que no alcanza** (`CobroDialogo`): se proponía enseguida lo que faltaba, y un segundo Enter por costumbre lo daba
+  por recibido. Ahora «Pagó Con» queda en blanco y, en el lugar del cambio, dice «Falta: $80.00». Se termina escribiendo
+  cuánto más dio, o eligiendo cómo paga el resto (F5 a F8), que sí lo propone. Cobrar exacto sigue siendo F12 y Enter.
+- **Lo que no entró a la venta** (`olvidarSinAgregar`): su aviso rojo se quedaba en la venta siguiente. Se quita al cobrar, al
+  dejarla pendiente o al cancelarla. Y F12 pregunta una vez aunque después se haya escaneado otra cosa; antes solo si el código
+  seguía escrito en el campo.
+- **Bloq Num apagado** (`BloqNum`): los números de la derecha no escriben y nada lo decía. «5 Enter» dejaba una pieza, «200
+  Enter» cobraba como si dieran exacto y el punto (que apagado es Supr) borraba el producto. Ahora se avisa en Caja, en las
+  ventanas y en el PIN, y ese Enter no acepta nada.
+  - JavaFX no dice de qué lado del teclado vino una tecla. Cuentan como número las que en ese lugar no sirven de nada; una
+    flecha, en Caja y en el PIN, solo si enseguida se da Enter. En una laptop sin esos números, flechas y Supr siguen igual.
+  - No se prende solo: en algunas laptops cambia las letras por números.
+- Después de + o −, ya no se ofrece «¿Querías agregar…?»: su `*` habría regresado la cantidad de antes.
+- **La primera entrada de cada cajero:** el PIN entra solo con el cuarto dígito, y el Enter de costumbre caía en «Volver al
+  inicio de sesión». El asistente de apariencia empieza en «Guardar y entrar».
+- El anillo del control elegido se ve completo en las ventanas y en Inicio (`Controles.lugarParaElAnillo`; `Anillos` lo revisa
+  en todas las capturas).
+- En las pruebas, varias clases se buscan con `Nodos.todos`: `lookupAll(".a, .b")` no encuentra nada ni avisa, y dos revisiones
+  pasaban sin mirar.
+
 ## Versión 1.2.4 · sin ratón, y Productos en una sola pantalla
 
 Pedido del dueño: en Caja, escribir la cantidad y dar Enter agregaba un producto sin querer; que se vean todos los botones y
@@ -409,9 +435,9 @@ mencionan en las secciones anteriores a esta son las de antes; valen las de aqu�
 - **Eliminar** sigue pidiendo la contraseña del jefe (allá no la pide): es una decisión de control de OKZO.
 - Con poca altura para la letra elegida (`acomodarAlto`), los botones se aprietan y se quitan las pistas de abajo.
 
-**Cobro** (`CobroDialogo`): «Pagó Con» trae lo que falta y el cambio se ve al escribir. Enter cobra en un paso; si no
-alcanza, queda como un pago más. Con impresora: F1 con ticket, F2 sin ticket, Enter según Configuración, F4 nota
-(`ventas.nota`, sale al final del ticket).
+**Cobro** (`CobroDialogo`): «Pagó Con» trae el total y el cambio se ve al escribir. Enter cobra en un paso; si no alcanza,
+queda como un pago más y se dice cuánto falta (ver «Versión 1.2.5»). Con impresora: F1 con ticket, F2 sin ticket, Enter según
+Configuración, F4 nota (`ventas.nota`, sale al final del ticket).
 
 **Artículo común** (`VentaService.agregarComun`): el renglón apunta a un producto oculto único (`productos.comun`, V16) que
 se crea al usarlo por primera vez. No sale en listas ni búsquedas y `moverExistencia` lo ignora. En reportes se junta como

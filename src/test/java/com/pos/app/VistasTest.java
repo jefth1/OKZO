@@ -76,6 +76,7 @@ class VistasTest {
             listo.complete(null);
         }
         listo.get(10, TimeUnit.SECONDS);
+        com.pos.modulos.comun.BloqNum.usar(() -> true); // el teclado de quien corre las pruebas no decide
         // Si una prueba abre y cierra una ventana real, JavaFX no debe terminar al cerrarla
         Platform.setImplicitExit(false);
 
@@ -150,6 +151,27 @@ class VistasTest {
         // Al tocar la tarjeta de Ana aparece su teclado de PIN; la del jefe pide contraseña
         capturar(Vista.LOGIN, Apariencia.PREDETERMINADA, "2b-login-pin-cajero",
                 raiz -> ((ToggleButton) raiz.lookupAll(".tarjeta-usuario").iterator().next()).fire());
+        // Con Bloq Num apagado, el 5 de la derecha no escribe: se dice por qué, y al escribir se quita
+        com.pos.modulos.comun.BloqNum.usar(() -> false);
+        try {
+            CompletableFuture<String> visto = new CompletableFuture<>();
+            capturar(Vista.LOGIN, Apariencia.PREDETERMINADA, "2c-login-bloq-num", raiz -> {
+                ((ToggleButton) raiz.lookupAll(".tarjeta-usuario").iterator().next()).fire();
+                TextField pin = (TextField) raiz.lookup("#campoPin");
+                Consumer<javafx.scene.input.KeyCode> tecla = t -> pin.fireEvent(new javafx.scene.input.KeyEvent(
+                        javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", t, false, false, false, false));
+                tecla.accept(javafx.scene.input.KeyCode.CLEAR);
+                String alTeclear = textos(raiz);
+                pin.setText("4");
+                visto.complete(alTeclear.contains(com.pos.modulos.comun.BloqNum.AVISO) + " "
+                        + textos(raiz).contains(com.pos.modulos.comun.BloqNum.AVISO));
+                pin.clear();
+                tecla.accept(javafx.scene.input.KeyCode.CLEAR);
+            });
+            assertEquals("true false", visto.get());
+        } finally {
+            com.pos.modulos.comun.BloqNum.usar(() -> true);
+        }
     }
 
     @Test
@@ -3331,7 +3353,6 @@ class VistasTest {
         }
     }
 
-    /** Cada botón y etiqueta de una línea dentro de {@code zona} se ve con su texto completo y dentro de la ventana. */
     /** A 1280 de ancho (un monitor chico de tienda) ninguna columna queda escondida a la derecha, haya renglones o no. */
     private static void cabenLasColumnas(Parent raiz) {
         for (Node n : raiz.lookupAll(".table-view")) {
@@ -3345,6 +3366,7 @@ class VistasTest {
         }
     }
 
+    /** Cada botón y etiqueta de una línea dentro de {@code zona} se ve con su texto completo y dentro de la ventana. */
     private static void sinRecortes(Node zona) {
         assertNotNull(zona);
         for (int i = 0; i < 2; i++) { // la barra se reacomoda durante el primer layout
@@ -3353,14 +3375,15 @@ class VistasTest {
         }
         javafx.geometry.Bounds ventana = new javafx.geometry.BoundingBox(0, 0,
                 zona.getScene().getWidth(), zona.getScene().getHeight());
-        for (Node n : ((Parent) zona).lookupAll(".button, .label")) {
-            if (aLaVista(n) && n.getScene() != null) {
+        for (Node n : Nodos.todos(zona, ".button", ".label")) {
+            // Lo que se desplaza puede quedar más abajo: se llega a él
+            if (aLaVista(n) && n.getScene() != null && Nodos.desplazableDe(n) == null) {
                 javafx.geometry.Bounds b = n.localToScene(n.getLayoutBounds());
                 assertTrue(b.getMinX() >= -0.5 && b.getMinY() >= -0.5 && b.getMaxX() <= ventana.getMaxX() + 0.5
                         && b.getMaxY() <= ventana.getMaxY() + 0.5, "Fuera de la ventana: " + n + " " + b);
             }
         }
-        for (Node n : ((Parent) zona).lookupAll(".button, .chip, .desglose, .nav-item")) {
+        for (Node n : Nodos.todos(zona, ".button", ".toggle-button")) {
             var b = (javafx.scene.control.ButtonBase) n;
             if (aLaVista(b) && !b.isWrapText()) { // el que se parte en dos renglones no se recorta
                 assertTrue(b.getWidth() + 0.5 >= b.prefWidth(-1), "Recortado: «" + b.getText() + "» " + b.getWidth()
@@ -3980,6 +4003,7 @@ class VistasTest {
                         assertEquals(List.of(), List.copyOf(CssParser.errorsProperty()), "Errores de CSS en " + vista);
                         menuCompleto(raiz);
                         Cifras.completas(raiz);
+                        Anillos.completos(raiz);
                         imagen.complete(escena.snapshot(null));
                     } catch (Throwable t) {
                         imagen.completeExceptionally(t);

@@ -107,7 +107,7 @@ los OKZO instalados (1.1.0 o más nuevos) la ofrecen.
 3. Con todo en `main`, sube la etiqueta:
 
 ```bash
-git tag v1.2.4 && git push origin v1.2.4
+git tag v1.2.5 && git push origin v1.2.5
 ```
 
 La arquitectura, las reglas de negocio y las decisiones de diseño están en [`contexto/`](contexto/).

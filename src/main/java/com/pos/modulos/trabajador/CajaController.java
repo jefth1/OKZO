@@ -18,6 +18,7 @@ import com.pos.core.session.Sesion;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.comun.BloqNum;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.trabajador.dialogos.AperturaDialogo;
 import com.pos.modulos.trabajador.dialogos.ArticuloComunDialogo;
@@ -56,6 +57,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableCell;
@@ -480,6 +482,7 @@ public class CajaController {
 
     private void noEntro(String codigo) {
         sinAgregar.add(codigo);
+        cobrarSin = ""; // al cobrar se vuelve a preguntar, aunque ese mismo código ya se hubiera dejado fuera antes
         Sonido.alerta();
     }
 
@@ -595,9 +598,45 @@ public class CajaController {
         }
         // AltGr también cuenta como Ctrl, pero escribe: con él se hace la @ en un teclado en español
         boolean control = e.isShortcutDown() && !e.isAltDown();
-        if (atenderNumero(e, control) || (control ? conControl(e.getCode()) : conTecla(e))) {
+        if (sinBloqNum(e) || atenderNumero(e, control) || (control ? conControl(e.getCode()) : conTecla(e))) {
             e.consume();
         }
+    }
+
+    private final BloqNum bloqNum = new BloqNum();
+    /** El renglón que estaba elegido al empezar a teclear: apagado, el 8 y el 2 son flechas. */
+    private int renglonAlTeclear;
+
+    /**
+     * Los números de la derecha con Bloq Num apagado: la cantidad no cambiaría sin que nadie lo note, y el punto borraría el
+     * renglón.
+     *
+     * @return true si la tecla era uno de ellos, o el Enter que lo iba a aceptar: se avisa y no hace nada más
+     */
+    private boolean sinBloqNum(KeyEvent e) {
+        if (!campoCodigo.getText().isEmpty() || !numero.vacio() || e.getTarget() instanceof ButtonBase) {
+            return false; // mueven el cursor en lo que ya se escribió, o pasan de un botón a otro
+        }
+        boolean haceAlgo = switch (e.getCode()) {
+            case UP, DOWN -> pesando == null;
+            case INSERT -> pesando == null && !capturando;
+            case DELETE -> true;
+            default -> false;
+        };
+        if (!bloqNum.sigue()) {
+            renglonAlTeclear = tabla.getSelectionModel().getSelectedIndex();
+        }
+        if (!bloqNum.noEscribio(e, !haceAlgo, haceAlgo && e.getCode() != KeyCode.DELETE)) {
+            return false;
+        }
+        if (e.getCode() != KeyCode.ENTER && pesando == null && renglonAlTeclear >= 0) {
+            seleccionar(renglonAlTeclear); // lo que pareció una flecha era parte del número
+        }
+        if (!BloqNum.AVISO.equals(mensaje.getText())) {
+            Sonido.alerta();
+        }
+        error(BloqNum.AVISO);
+        return true;
     }
 
     /** @return true si la tecla hizo algo (si no, sigue su camino al campo del código) */
@@ -841,6 +880,7 @@ public class CajaController {
         if (r != null && ("+".equals(letra) || "-".equals(letra))) {
             e.consume();
             if (terminarNumero()) {
+                olvidarPuesta(); // ya cambió otra vez: «*» no debe regresarlo a como estaba antes del número
                 sumar("+".equals(letra) ? 1 : -1);
             }
         } else if (r != null && numero.cabe(r.unidad(), letra)) {
@@ -919,8 +959,14 @@ public class CajaController {
     /** Esc sin un número a medias: se borra el código escrito y lo que la pantalla estaba avisando. */
     private void olvidar() {
         campoCodigo.clear();
-        sinAgregar.clear();
         olvidarPuesta();
+        olvidarSinAgregar();
+    }
+
+    /** Ya se decidió seguir sin lo que el lector leyó y no entró, o esa venta terminó: deja de avisarse. */
+    private void olvidarSinAgregar() {
+        sinAgregar.clear();
+        cobrarSin = "";
         limpiarError();
     }
 
@@ -1234,7 +1280,7 @@ public class CajaController {
         String nombre = nombreTicket;
         mostrar(new NotaDialogo(nombre), nota -> intentar(() -> {
             Contenedor.ventas().pausar(ticket, nota.isBlank() ? nombre : nota);
-            sinAgregar.clear();
+            olvidarSinAgregar();
             aviso.setText("Ticket pendiente. Vuelve a él con F5.");
         }));
     }
@@ -1396,7 +1442,7 @@ public class CajaController {
                         "Cancelar la venta en curso de " + Dinero.formato(ticket.totalCentavos())),
                 autorizacion -> intentar(() -> {
                     Contenedor.ventas().cancelar(ticket, autorizacion);
-                    sinAgregar.clear();
+                    olvidarSinAgregar();
                     aviso.setText("Venta cancelada.");
                 }));
     }
@@ -1509,13 +1555,21 @@ public class CajaController {
             return;
         }
         String escrito = campoCodigo.getText().trim();
-        if (!escrito.isEmpty() && !escrito.equals(cobrarSin)) {
-            cobrarSin = escrito; // la segunda vez ya se sabe
-            error("El código «" + escrito + "» no se ha agregado. Enter para agregarlo, o F12 otra vez para cobrar sin él.");
+        LinkedHashSet<String> fuera = new LinkedHashSet<>(sinAgregar);
+        if (!escrito.isEmpty()) {
+            fuera.add(escrito);
+        }
+        String cuales = String.join(", ", fuera);
+        if (!fuera.isEmpty() && !cuales.equals(cobrarSin)) {
+            cobrarSin = cuales; // la segunda vez ya se sabe
+            String queHacer = escrito.isEmpty() ? "Búscalo con F10" : "Enter para agregarlo";
+            error(fuera.size() > 1
+                    ? "Los códigos " + cuales + " no se agregaron. Búscalos con F10, o F12 otra vez para cobrar sin ellos."
+                    : "El código «" + cuales + "» no se ha agregado. " + queHacer + ", o F12 otra vez para cobrar sin él.");
             return;
         }
-        cobrarSin = "";
         campoCodigo.clear();
+        olvidarSinAgregar();
         // Lo que ya no se vende se resuelve antes de capturar pagos (el cobro lo rechazaría al final)
         VentaService.Reanudacion revision;
         try {
@@ -1539,7 +1593,6 @@ public class CajaController {
         CobroDialogo cobro = new CobroDialogo(ticket);
         mostrar(cobro, (VentaCobrada v) -> {
             ultimoFolio = v.folio();
-            sinAgregar.clear();
             mostrarUltima(v);
             aviso.setText("Folio " + v.folio() + " · Cambio " + Dinero.formato(v.cambioCentavos()));
             ver(aviso, false); // la lista vacía ya lo dice en grande
