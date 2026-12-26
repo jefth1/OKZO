@@ -5,9 +5,10 @@
    (los de Abarrotes Punto de Venta desde la 1.2.2) F1 ventas · F2 clientes · F3 productos · F4 inventario · Ins varios ·
    Ctrl+P artículo común · F10 buscar · F11 mayoreo · F7 entradas · F8 salidas · Supr borrar artículo · F5 cambiar de
    ticket · F6 pendiente · F9 ventas del día y devoluciones · F12 cobrar (F1 con ticket, F2 sin ticket, F4 nota) ·
+   Ctrl+Supr eliminar el ticket · Ctrl+R reimprimir · Ctrl+T corte · Ctrl+D proveedores · Ctrl+G configuración · Ctrl+Q salir ·
    ↑↓ elegir renglón · + y − cantidad · Esc cerrar diálogo · Enter confirmar.
-   Cada atajo tiene también su botón (para ratón o pantalla táctil).
-   La barra de atajos pasa a otra fila si falta ancho (nunca se abrevian).
+   Cada atajo tiene su botón, siempre a la vista y con la tecla dibujada (1.2.4).
+   Los botones pasan a otra fila si falta ancho (nunca se abrevian).
    Con un diálogo abierto, el foco queda **confinado** a él (lo de abajo se deshabilita) y, al cerrarse un diálogo
    anidado, vuelve al de abajo. La apertura de caja no se cierra con Esc: su salida es su propio botón
    "Cerrar sesión" (la barra superior queda bloqueada con cualquier diálogo abierto).
@@ -21,6 +22,10 @@
 7. El cajero ve siempre: total, número de artículos, ventas en pausa y quién atiende.
 8. Mensajes cortos, en español, que digan qué pasó y qué hacer.
 9. Funciona igual con ratón, teclado o pantalla táctil (densidad táctil).
+10. **Un número y Enter nunca agrega un producto** si ya hay algo en la lista: es la cantidad del renglón elegido (1.2.4).
+11. **Los errores de una persona se preguntan, no se guardan en silencio** (1.2.4): lo que parece un dedazo se explica con sus
+    cifras y otro Enter lo acepta (`Dialogo.confirmado`); lo que manda el lector con una ventana abierta nunca queda como
+    dinero, cantidad o nombre; una tecla sostenida vale una vez; lo escaneado que no entró suena y no se olvida.
 
 ## Reglas de seguridad
 1. **PIN y contraseñas** solo como hash BCrypt (costo 10). Nunca en texto plano, logs ni en la sesión.

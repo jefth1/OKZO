@@ -6,22 +6,29 @@ import com.pos.core.model.Inventario.FiltroProductos;
 import com.pos.core.model.Inventario.Movimiento;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Unidad;
+import com.pos.core.util.Codigos;
 import com.pos.core.util.Textos;
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** Implementación SQLite de {@link ProductoDAO}. */
 public class ProductoDAOSQLite implements ProductoDAO {
 
     /** También las usa {@link CompraDAOSQLite}. */
     static final String COLUMNAS = "id, codigo_barras, nombre, categoria_id, proveedor_id, unidad, "
-            + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, por_aprobar";
+            + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, por_aprobar, "
+            + "precio_mayoreo_centavos";
 
     /**
      * Hay que resurtir: agotado o en negativo (aunque no tenga mínimo), o en su mínimo o por debajo; nunca uno por
@@ -38,13 +45,20 @@ public class ProductoDAOSQLite implements ProductoDAO {
 
     @Override
     public Optional<Producto> buscarPorCodigo(String codigoBarras) {
+        return conCodigo(codigoBarras, " AND activo = 1");
+    }
+
+    /** El que lo tiene tal cual; si nadie, el que lo tiene con más o menos ceros a la izquierda ({@link Codigos}). */
+    private Optional<Producto> conCodigo(String codigo, String ademas) {
+        List<String> formas = Codigos.formas(codigo);
         return bd.usar(c -> {
-            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE codigo_barras = ? AND activo = 1";
+            String sql = "SELECT " + COLUMNAS + " FROM productos WHERE codigo_barras IN ("
+                    + String.join(", ", Collections.nCopies(formas.size(), "?")) + ")" + ademas;
             try (PreparedStatement ps = c.prepareStatement(sql)) {
-                ps.setString(1, codigoBarras);
-                try (ResultSet rs = ps.executeQuery()) {
-                    return rs.next() ? Optional.of(mapear(rs)) : Optional.empty();
+                for (int i = 0; i < formas.size(); i++) {
+                    ps.setString(i + 1, formas.get(i));
                 }
+                return lista(ps).stream().min(Comparator.comparingInt(p -> formas.indexOf(p.codigoBarras())));
             }
         });
     }
@@ -76,14 +90,14 @@ public class ProductoDAOSQLite implements ProductoDAO {
                     + " ORDER BY nombre_busqueda, id LIMIT ?";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 ps.setString(1, patron);
-                ps.setString(2, patron);
+                ps.setString(2, "%" + escaparLike(Codigos.sinCeros(buscado)) + "%");
                 ps.setInt(3, limite);
                 encontrados.addAll(lista(ps));
             }
             try (PreparedStatement ps = c.prepareStatement(
                     "SELECT " + COLUMNAS + " FROM productos WHERE activo = 1 AND por_aprobar = 0"
                             + " AND nombre_busqueda IS NULL")) {
-                encontrados.addAll(filtrarPorTexto(lista(ps), texto));
+                encontrados.addAll(filtrarPorTexto(lista(ps), texto, Set.of()));
             }
             return ordenar(encontrados).stream().limit(limite).toList();
         });
@@ -97,18 +111,19 @@ public class ProductoDAOSQLite implements ProductoDAO {
     /** Por nombre sin que mayúsculas ni acentos cambien el orden ("Águila" junto a "aguacate", no al final). */
     private static List<Producto> ordenar(List<Producto> productos) {
         return productos.stream()
-                .sorted(java.util.Comparator.comparing((Producto p) -> Textos.normalizar(p.nombre())).thenComparing(Producto::id))
+                .sorted(Comparator.comparing((Producto p) -> Textos.normalizar(p.nombre())).thenComparing(Producto::id))
                 .toList();
     }
 
-    /** Productos cuyo nombre o código contiene el texto, sin distinguir mayúsculas ni acentos. */
-    private static List<Producto> filtrarPorTexto(List<Producto> productos, String texto) {
+    /** Productos cuyo nombre o código contiene el texto, sin distinguir mayúsculas ni acentos, y los de {@code ademas}. */
+    private static List<Producto> filtrarPorTexto(List<Producto> productos, String texto, Set<Long> ademas) {
         String buscado = Textos.normalizar(texto);
         if (buscado.isEmpty()) {
             return productos;
         }
         return productos.stream()
-                .filter(p -> Textos.contiene(p.nombre(), buscado) || Textos.contiene(p.codigoBarras(), buscado))
+                .filter(p -> Textos.contiene(p.nombre(), buscado)
+                        || Textos.contiene(p.codigoBarras(), Codigos.sinCeros(buscado)) || ademas.contains(p.id()))
                 .toList();
     }
 
@@ -120,7 +135,7 @@ public class ProductoDAOSQLite implements ProductoDAO {
         return bd.usar(c -> {
             String sql = "INSERT INTO productos (codigo_barras, nombre, categoria_id, proveedor_id, unidad, "
                     + "precio_centavos, costo_centavos, existencia, stock_minimo, es_alcohol, activo, nombre_busqueda, "
-                    + "por_aprobar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    + "por_aprobar, precio_mayoreo_centavos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, p.codigoBarras());
                 ps.setString(2, p.nombre());
@@ -135,6 +150,7 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 ps.setInt(11, p.activo() ? 1 : 0);
                 ps.setString(12, Textos.normalizar(p.nombre()));
                 ps.setInt(13, p.porAprobar() ? 1 : 0);
+                ponerLargoONulo(ps, 14, p.mayoreoCentavos());
                 ps.executeUpdate();
                 try (ResultSet llaves = ps.getGeneratedKeys()) {
                     llaves.next();
@@ -195,12 +211,16 @@ public class ProductoDAOSQLite implements ProductoDAO {
 
     @Override
     public Optional<Producto> buscarPorCodigoCualquiera(String codigoBarras) {
+        return conCodigo(codigoBarras, "");
+    }
+
+    @Override
+    public List<Producto> conNombre(String nombre) {
         return bd.usar(c -> {
-            try (PreparedStatement ps = c.prepareStatement("SELECT " + COLUMNAS + " FROM productos WHERE codigo_barras = ?")) {
-                ps.setString(1, codigoBarras);
-                try (ResultSet rs = ps.executeQuery()) {
-                    return rs.next() ? Optional.of(mapear(rs)) : Optional.empty();
-                }
+            try (PreparedStatement ps = c.prepareStatement("SELECT " + COLUMNAS
+                    + " FROM productos WHERE nombre_busqueda = ? AND comun = 0 ORDER BY activo DESC, id")) {
+                ps.setString(1, Textos.normalizar(nombre));
+                return lista(ps);
             }
         });
     }
@@ -224,9 +244,27 @@ public class ProductoDAOSQLite implements ProductoDAO {
                     ps.setLong(1, filtro.categoriaId());
                 }
                 // El texto se filtra en Java: sin mayúsculas ni acentos
-                return ordenar(filtrarPorTexto(lista(ps), filtro.texto()));
+                return ordenar(filtrarPorTexto(lista(ps), filtro.texto(), conPaquete(c, filtro.texto())));
             }
         });
+    }
+
+    /** Los que tienen un paquete cuyo código contiene el texto: escanear el six encuentra su producto, como en Caja. */
+    private static Set<Long> conPaquete(Connection c, String texto) throws SQLException {
+        Set<Long> ids = new HashSet<>();
+        String buscado = Codigos.sinCeros(Textos.normalizar(texto));
+        if (!buscado.isEmpty()) {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT producto_id FROM paquetes WHERE lower(codigo_barras) LIKE ? ESCAPE '\\'")) {
+                ps.setString(1, "%" + escaparLike(buscado) + "%");
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        ids.add(rs.getLong(1));
+                    }
+                }
+            }
+        }
+        return ids;
     }
 
     @Override
@@ -234,7 +272,7 @@ public class ProductoDAOSQLite implements ProductoDAO {
         bd.usar(c -> {
             String sql = "UPDATE productos SET codigo_barras = ?, nombre = ?, categoria_id = ?, proveedor_id = ?, "
                     + "unidad = ?, precio_centavos = ?, costo_centavos = ?, stock_minimo = ?, es_alcohol = ?, "
-                    + "nombre_busqueda = ? WHERE id = ?";
+                    + "nombre_busqueda = ?, precio_mayoreo_centavos = ? WHERE id = ?";
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 ps.setString(1, d.codigoBarras());
                 ps.setString(2, d.nombre());
@@ -246,7 +284,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 ps.setLong(8, d.stockMinimo());
                 ps.setInt(9, d.esAlcohol() ? 1 : 0);
                 ps.setString(10, Textos.normalizar(d.nombre()));
-                ps.setLong(11, id);
+                ponerLargoONulo(ps, 11, d.mayoreoCentavos());
+                ps.setLong(12, id);
                 if (ps.executeUpdate() != 1) {
                     throw new SQLException("Producto inexistente: " + id);
                 }
@@ -409,7 +448,8 @@ public class ProductoDAOSQLite implements ProductoDAO {
                 rs.getLong("stock_minimo"),
                 rs.getInt("es_alcohol") == 1,
                 rs.getInt("activo") == 1,
-                rs.getInt("por_aprobar") == 1);
+                rs.getInt("por_aprobar") == 1,
+                largoONulo(rs, "precio_mayoreo_centavos"));
     }
 
     @Override
@@ -474,33 +514,6 @@ public class ProductoDAOSQLite implements ProductoDAO {
                     "SELECT COUNT(*) FROM productos WHERE por_aprobar = 1 AND activo = 1");
                  ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getInt(1) : 0;
-            }
-        });
-    }
-
-    @Override
-    public Long precioMayoreo(long id) {
-        return bd.usar(c -> {
-            try (PreparedStatement ps = c.prepareStatement("SELECT precio_mayoreo_centavos FROM productos WHERE id = ?")) {
-                ps.setLong(1, id);
-                try (ResultSet rs = ps.executeQuery()) {
-                    return rs.next() ? largoONulo(rs, "precio_mayoreo_centavos") : null;
-                }
-            }
-        });
-    }
-
-    @Override
-    public void cambiarPrecioMayoreo(long id, Long centavos) {
-        bd.usar(c -> {
-            try (PreparedStatement ps = c.prepareStatement(
-                    "UPDATE productos SET precio_mayoreo_centavos = ? WHERE id = ?")) {
-                ponerLargoONulo(ps, 1, centavos);
-                ps.setLong(2, id);
-                if (ps.executeUpdate() != 1) {
-                    throw new SQLException("Producto inexistente: " + id);
-                }
-                return null;
             }
         });
     }

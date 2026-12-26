@@ -10,6 +10,7 @@ import com.pos.core.model.Articulo;
 import com.pos.core.model.Caja.MetodoPago;
 import com.pos.core.model.Caja.Pago;
 import com.pos.core.model.Inventario.DatosProducto;
+import com.pos.core.model.Inventario.FiltroProductos;
 import com.pos.core.model.Paquete;
 import com.pos.core.model.Permiso;
 import com.pos.core.model.Producto;
@@ -58,6 +59,8 @@ class PaquetesTest {
     void elSixSaleDelMismoInventarioQueLaLataYSeDevuelveCompleto() {
         Articulo escaneado = caja.catalogo.porCodigo("7501000000066");
         assertEquals("Cerveza lata 355 ml · Six", escaneado.nombre());
+        assertEquals(List.of("Cerveza lata 355 ml"), caja.productos.listar(new FiltroProductos("7501000000066", null, false,
+                false)).stream().map(Producto::nombre).toList(), "En Productos, su código encuentra el producto");
         caja.ventas.agregar(ticket, escaneado, Unidad.MIL);
         caja.ventas.agregar(ticket, escaneado, Unidad.MIL);
         caja.ventas.agregar(ticket, caja.catalogo.porCodigo("7501000000028"), Unidad.MIL);

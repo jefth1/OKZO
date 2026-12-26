@@ -117,7 +117,7 @@ public final class Finanzas {
     }
 
     /**
-     * Una compra a un proveedor, o una entrada suelta que se registró desde Inventario (id null).
+     * Una compra a un proveedor, o una entrada suelta que se registró desde Productos (id null).
      *
      * @param productos          cuántos productos distintos trae
      * @param detalladoCentavos  cuánto suman sus productos con costo

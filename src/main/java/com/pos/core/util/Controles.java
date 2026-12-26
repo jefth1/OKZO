@@ -26,6 +26,19 @@ public final class Controles {
         etiqueta.setManaged(hay);
     }
 
+    /**
+     * Pone el cursor en ese control. Lo que va dentro de un {@link ScrollPane} no es parte de la ventana hasta que JavaFX
+     * aplica los estilos, y pedir el foco antes no hace nada: quien atiende tendría que ir por el ratón.
+     *
+     * @param pantalla algo de la misma pantalla que no vaya dentro del desplazable
+     */
+    public static void enfocar(Node pantalla, Node control) {
+        if (control.getScene() == null && pantalla.getScene() != null) {
+            pantalla.getScene().getRoot().applyCss();
+        }
+        control.requestFocus();
+    }
+
     /** Desplaza el {@link ScrollPane} para que {@code nodo} quede a la vista (ScrollPane no lo hace solo al enfocar). */
     public static void desplazarHasta(ScrollPane desplazable, Node nodo) {
         Node contenido = desplazable.getContent();

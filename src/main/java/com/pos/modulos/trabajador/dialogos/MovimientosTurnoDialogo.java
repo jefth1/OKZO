@@ -5,6 +5,7 @@ import com.pos.core.model.Finanzas.Concepto;
 import com.pos.core.model.Finanzas.MovimientoDinero;
 import com.pos.core.service.AuthService.Autorizacion;
 import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.Tablas;
 import java.util.List;
@@ -25,7 +26,7 @@ public class MovimientosTurnoDialogo extends Dialogo<Void> {
         super("Entradas y salidas de este turno");
         tarjeta.getStyleClass().add("dialogo-ancho");
         tabla.getStyleClass().add("tabla-importacion");
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Hora", m -> m.fecha().substring(11, 16), false), 4));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Hora", m -> Fechas.hora(m.fecha()), false), 4));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Motivo",
                 (MovimientoDinero m) -> m.concepto().etiqueta() + (m.anulado() ? " (anulado)" : ""), false), 11));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Detalle", MovimientoDinero::descripcion, false), 11));
@@ -34,7 +35,7 @@ public class MovimientosTurnoDialogo extends Dialogo<Void> {
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarBoton());
         cuerpo.getChildren().addAll(tabla, resumen);
         boton("Volver  Esc", false, this::cerrar);
-        anular = boton("Anular el elegido", false, this::anular);
+        anular = boton("Anular el elegido  Del", false, this::anular);
         cargar();
     }
 
@@ -55,6 +56,11 @@ public class MovimientosTurnoDialogo extends Dialogo<Void> {
     private void actualizarBoton() {
         MovimientoDinero m = tabla.getSelectionModel().getSelectedItem();
         anular.setDisable(m == null || m.anulado());
+    }
+
+    @Override
+    protected void alAbrir() {
+        tabla.getSelectionModel().selectFirst(); // con las flechas se elige y con Supr se anula
     }
 
     private void anular() {

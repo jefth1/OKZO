@@ -5,13 +5,20 @@ import com.pos.core.util.Controles;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-import javafx.beans.value.ChangeListener;
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.event.EventTarget;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
@@ -69,6 +76,10 @@ public abstract class Dialogo<T> {
     private final ChangeListener<Node> seguirFoco = (o, antes, ahora) -> {
         if (ahora != null && dentroDelCuerpo(ahora)) {
             Platform.runLater(() -> {
+                if (tarjeta.getScene() == null) {
+                    return; // ya se cerró
+                }
+                tarjeta.getScene().getRoot().layout(); // recién abierto todavía no tiene medidas
                 if (!visibleEnLaVista(ahora)) {
                     Controles.desplazarHasta(desplazable, ahora);
                 }
@@ -84,7 +95,6 @@ public abstract class Dialogo<T> {
         etiqueta.getStyleClass().add("dialogo-titulo");
         cuerpo.getStyleClass().add("grupo");
         botones.getStyleClass().add("dialogo-botones");
-        mensaje.getStyleClass().add("mensaje-error");
         mensaje.setWrapText(true);
         // Nunca se recorta: si falta alto, cede el cuerpo desplazable, no el mensaje
         mensaje.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
@@ -120,6 +130,167 @@ public abstract class Dialogo<T> {
                 }
             }
         });
+        capa.addEventFilter(KeyEvent.KEY_TYPED, this::sentirElLector);
+        capa.addEventFilter(KeyEvent.KEY_PRESSED, this::pararAlLector);
+        capa.addEventFilter(ComboBoxBase.ON_HIDDEN, e -> listaCerrada = System.currentTimeMillis());
+        capa.addEventFilter(KeyEvent.KEY_PRESSED, this::presionarSuBoton);
+    }
+
+    // ---------- Todo con el teclado ----------
+
+    /** Elegir en una lista desplegable con Enter la cierra, y ese mismo Enter llega después al diálogo. */
+    private static final long ENTER_DE_LA_LISTA_MS = 300;
+    private long listaCerrada;
+
+    /** La tecla dibujada en un botón siempre funciona: se busca el botón que la enseña y se presiona. */
+    private void presionarSuBoton(KeyEvent e) {
+        boolean escribiendo = e.getTarget() instanceof TextInputControl;
+        if (e.isConsumed() || e.getCode() == KeyCode.DELETE && !e.isShortcutDown() && escribiendo
+                || e.getCode() == KeyCode.ENTER && !enterEsDelDialogo(e.getTarget())) {
+            return;
+        }
+        if (BotonTecla.presionar(tarjeta, e)) {
+            e.consume();
+        }
+    }
+
+    /**
+     * Un campo, una lista o un botón saben qué hacer con Enter. Sobre una casilla, una opción ya elegida o una lista
+     * desplegable cerrada, Enter es el del botón principal (esas se cambian con Espacio o las flechas).
+     */
+    private boolean enterEsDelDialogo(EventTarget donde) {
+        return switch (donde) {
+            case TextField campo -> campo.getOnAction() == null;
+            case CheckBox casilla -> true;
+            case ToggleButton opcion -> opcion.getToggleGroup() != null && opcion.isSelected();
+            case ComboBox<?> lista -> !lista.isShowing()
+                    && System.currentTimeMillis() - listaCerrada > ENTER_DE_LA_LISTA_MS;
+            default -> false;
+        };
+    }
+
+    // ---------- El lector de códigos ----------
+
+    /*
+     * El lector escribe donde esté el cursor y manda su propio Enter. Si alguien escanea lo siguiente con una ventana abierta,
+     * el código quedaría como lo que pagó el cliente, el fondo de la caja o la existencia de un producto, y ese Enter lo
+     * guardaría sin que nadie lo viera. Por eso ningún campo recibe códigos, salvo los marcados con recibeCodigos.
+     */
+
+    private static final String RECIBE_CODIGOS = "okzo.recibeCodigos";
+    /** Con estas teclas de corrido puede ser un código corto o alguien muy rápido: se pregunta en vez de borrar. */
+    private static final int CODIGO_CORTO = 3;
+    /** Recién abierta la ventana, lo que ya se había tecleado llega junto: eso no es el lector. */
+    private static final long AL_ABRIR_MS = 700;
+
+    private final RitmoTeclas ritmo = new RitmoTeclas();
+    private long abierto;
+    /** Lo que decía el campo antes de que empezara a llegar algo de corrido, y lo que llegó. */
+    private String antesDelLector = "";
+    private final StringBuilder leido = new StringBuilder();
+    /** Lo último que se preguntó: el siguiente Enter, con los mismos datos, lo confirma. */
+    private String preguntado;
+
+    /** Un campo donde sí va un código de barras (o su búsqueda). */
+    protected static <C extends TextInputControl> C recibeCodigos(C campo) {
+        campo.getProperties().put(RECIBE_CODIGOS, true);
+        return campo;
+    }
+
+    /**
+     * Se escaneó un código con el foco en otro lado (lo que cayó en el campo ya se quitó).
+     *
+     * @return true si el diálogo supo qué hacer con él
+     */
+    protected boolean alEscanear(String codigo) {
+        return false;
+    }
+
+    /**
+     * Algo poco común, que quizá sea un dedazo: se explica y se pide guardar otra vez. El cursor queda en el campo dudoso
+     * con todo seleccionado, así teclear lo corrige. Si los datos cambian, se vuelve a preguntar.
+     *
+     * @param rareza qué se ve raro, con sus cifras; null si nada
+     * @param campo  el que quizá esté mal, o null si no es cosa de un campo
+     * @return true si ya se puede guardar
+     */
+    protected boolean confirmado(String rareza, TextInputControl campo) {
+        String tecla = botones.getChildren().stream().filter(b -> b.getStyleClass().contains("primario"))
+                .map(BotonTecla::teclaDe).findFirst().orElse("");
+        return confirmado(rareza, campo, tecla.isEmpty() || tecla.equals("ENTER") ? "Enter" : tecla);
+    }
+
+    /** Algo que quizá es un error, y el campo donde se corrige. */
+    public record Duda(String que, TextInputControl campo) {
+    }
+
+    /** Varias a la vez: se explican juntas y el cursor queda en el campo de la primera. */
+    protected boolean confirmado(List<Duda> dudas) {
+        return dudas.isEmpty() ? confirmado(null, null)
+                : confirmado(String.join(" ", dudas.stream().map(Duda::que).toList()), dudas.get(0).campo());
+    }
+
+    private boolean confirmado(String rareza, TextInputControl campo, String tecla) {
+        if (rareza == null || rareza.equals(preguntado)) {
+            preguntado = null;
+            return true;
+        }
+        preguntado = rareza;
+        error(rareza + " Si está bien, " + tecla + " otra vez.");
+        if (campo != null) {
+            campo.requestFocus();
+            campo.selectAll();
+        }
+        return false;
+    }
+
+    /** El campo que cuidar, o null si el foco está en otro control o en uno que sí recibe códigos. */
+    private static TextInputControl campoCuidado(javafx.event.Event e) {
+        return e.getTarget() instanceof TextInputControl c && !(c instanceof PasswordField)
+                && !c.getProperties().containsKey(RECIBE_CODIGOS) ? c : null;
+    }
+
+    private void sentirElLector(KeyEvent e) {
+        if (e.getCharacter().length() != 1 || e.getCharacter().charAt(0) < ' ') {
+            return;
+        }
+        if (System.currentTimeMillis() - abierto < AL_ABRIR_MS || !ritmo.sigueDeCorrido()) {
+            ritmo.reiniciar();
+            leido.setLength(0);
+            TextInputControl campo = campoCuidado(e);
+            antesDelLector = campo == null ? "" : campo.getText();
+        }
+        ritmo.tecla();
+        leido.append(e.getCharacter());
+    }
+
+    private void pararAlLector(KeyEvent e) {
+        if (e.getCode() != KeyCode.ENTER || !ritmo.sigueDeCorrido() || ritmo.deCorrido() < CODIGO_CORTO) {
+            return;
+        }
+        boolean seguro = ritmo.deCorrido() >= RitmoTeclas.CODIGO;
+        ritmo.reiniciar();
+        TextInputControl campo = campoCuidado(e);
+        if (campo == null && e.getTarget() instanceof TextInputControl) {
+            return; // ahí sí van códigos, o es una contraseña
+        }
+        if (campo != null && !seguro) {
+            if (!confirmado("¿«" + campo.getText() + "» lo escribiste tú o fue el lector?", campo, "Enter")) {
+                e.consume();
+            }
+            return;
+        }
+        // Con el foco en un botón, el Enter del lector lo habría presionado
+        e.consume();
+        if (campo != null) {
+            campo.setText(antesDelLector);
+            campo.end();
+        }
+        if (alEscanear(leido.toString())) {
+            return;
+        }
+        Sonido.alerta();
+        error("Se escaneó un código con esta ventana abierta y no se tomó en cuenta. Termina aquí y vuelve a escanearlo.");
     }
 
     /** Muestra el diálogo sobre las capas de la pantalla. */
@@ -146,7 +317,11 @@ public abstract class Dialogo<T> {
             escena.focusOwnerProperty().addListener(seguirFoco);
         }
         alAbrir();
-        Platform.runLater(() -> enfoqueInicial().requestFocus());
+        abierto = System.currentTimeMillis();
+        Platform.runLater(() -> {
+            Controles.enfocar(tarjeta, enfoqueInicial());
+            abierto = System.currentTimeMillis(); // hasta aquí la pantalla no atendía el teclado
+        });
     }
 
     /** Dónde mostrar un aviso cuando el diálogo se cierra por algo que la pantalla debe explicar. */
@@ -235,7 +410,7 @@ public abstract class Dialogo<T> {
             // enfoqueInicial() dónde (p. ej. la devolución, en el renglón que hay que corregir).
             if (debajo != null) {
                 Dialogo<?> anterior = debajo;
-                Platform.runLater(() -> anterior.enfoqueInicial().requestFocus());
+                anterior.reenfocar();
             }
         }
     }
@@ -255,6 +430,16 @@ public abstract class Dialogo<T> {
     }
 
     protected void error(String texto) {
+        decir(texto, "mensaje-error");
+    }
+
+    /** Algo que conviene saber y no detiene nada: en el mismo lugar, sin el rojo de los errores. */
+    protected void avisar(String texto) {
+        decir(texto, "mensaje-aviso");
+    }
+
+    private void decir(String texto, String estilo) {
+        mensaje.getStyleClass().setAll("label", estilo);
         Controles.mostrarMensaje(mensaje, texto);
     }
 
@@ -268,7 +453,7 @@ public abstract class Dialogo<T> {
 
     /** Devuelve el foco a donde el diálogo lo pone al abrirse (p. ej. al volver a la pantalla que lo tiene). */
     public void reenfocar() {
-        Platform.runLater(() -> enfoqueInicial().requestFocus());
+        Platform.runLater(() -> Controles.enfocar(tarjeta, enfoqueInicial()));
     }
 
     /** El diálogo que está encima en esas capas, si hay uno abierto. */
@@ -290,10 +475,11 @@ public abstract class Dialogo<T> {
         }
     }
 
-    protected Button boton(String texto, boolean primario, Runnable accion) {
-        Button b = Botones.conTecla(texto);
+    /** @param texto la acción y su tecla: «Guardar  Enter» */
+    protected BotonTecla boton(String texto, boolean primario, Runnable accion) {
+        BotonTecla b = BotonTecla.de(texto);
         if (primario) {
-            b.getStyleClass().add("primario"); // Enter lo maneja cada campo (no defaultButton: hay diálogos anidados)
+            b.getStyleClass().add("primario"); // sin defaultButton: hay diálogos anidados (ver presionarSuBoton)
         }
         b.setOnAction(e -> accion.run());
         botones.getChildren().add(b);
@@ -301,7 +487,7 @@ public abstract class Dialogo<T> {
     }
 
     /** Botón "Cancelar (Esc)" estándar. */
-    protected Button botonCancelar() {
+    protected BotonTecla botonCancelar() {
         return boton("Cancelar  Esc", false, this::cerrar);
     }
 }

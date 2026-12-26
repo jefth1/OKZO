@@ -43,7 +43,7 @@ public class CompraService {
 
     /** Compras que se muestran de un proveedor (las más recientes). */
     public static final int MAX_COMPRAS = 300;
-    /** Cuántos días después se le pueden sumar, desde Inventario, los productos a una compra que no los trae. */
+    /** Cuántos días después se le pueden sumar, desde Productos, su mercancía a una compra que no los trae. */
     private static final int DIAS_PARA_DETALLAR = 7;
 
     private final ConexionBD bd;
@@ -97,6 +97,7 @@ public class CompraService {
             if (pago == Pago.CAJA) {
                 permisos.exigir(Permiso.MOVER_DINERO);
             }
+            exigirJefeSiEsDeFuera(pago, u);
             Proveedor p = proveedores.buscarPorId(proveedorId).filter(Proveedor::activo).orElseThrow(
                     () -> new ValidacionException("Ese proveedor ya no está disponible. Elige otro."));
             String fecha = Fechas.marca(reloj);
@@ -122,13 +123,13 @@ public class CompraService {
             Compra compra = exigirVigente(compraId);
             entrar(compraId, compra.proveedorId(), renglones, compra.nota());
             bitacora.registrar(u.id(), Evento.COMPRA, "Productos de la compra a " + compra.proveedor() + " del "
-                    + dia(compra) + ": " + cuantos(renglones.size()));
+                    + Fechas.dia(compra.fecha()) + ": " + cuantos(renglones.size()));
             return exigir(compraId);
         });
     }
 
     /**
-     * Entrada de un solo producto desde Inventario que es parte de una compra ya anotada (en la caja se pagó y ahora se
+     * Entrada de un solo producto desde Productos que es parte de una compra ya anotada (en la caja se pagó y ahora se
      * acomoda la mercancía): no cuenta como otro gasto.
      */
     public CambioExistencia entradaDeCompra(long compraId, long productoId, Unidad unidad, long cantidad,
@@ -166,6 +167,13 @@ public class CompraService {
                 : r.costoUnitarioCentavos() == null ? 0 : r.unidad().importe(r.costoUnitarioCentavos(), r.cantidad())).sum();
     }
 
+    /** Un gasto que nadie ve salir de la caja: si lo anotara un cajero, no habría con qué comprobarlo. */
+    private static void exigirJefeSiEsDeFuera(Pago pago, Usuario u) {
+        if (pago == Pago.FUERA && !u.esJefe()) {
+            throw new ValidacionException("Solo el jefe registra dinero que no pasa por la caja.");
+        }
+    }
+
     // ---------- Pagar lo que se debe ----------
 
     /** Paga una compra que quedó a deber. @param pago {@link Pago#CAJA} o {@link Pago#FUERA} (solo el jefe) */
@@ -175,9 +183,7 @@ public class CompraService {
         }
         return bd.enTransaccion(c -> {
             Usuario u = permisos.exigir(Permiso.MOVER_DINERO);
-            if (pago == Pago.FUERA && !u.esJefe()) {
-                throw new ValidacionException("Solo el jefe registra dinero que no pasa por la caja.");
-            }
+            exigirJefeSiEsDeFuera(pago, u);
             Compra compra = exigirVigente(compraId);
             if (!compra.porPagar()) {
                 throw new ValidacionException("Esa compra ya está pagada.");
@@ -212,7 +218,7 @@ public class CompraService {
             pago.ifPresent(m -> dinero.anular(m, quien, jefe, autorizacion.notaBitacora()));
             compras.anular(compraId, jefe.id(), Fechas.marca(reloj));
             bitacora.registrar(quien.id(), jefe.id(), Evento.COMPRA_ANULADA, compra.proveedor() + ": "
-                    + Dinero.formato(compra.totalCentavos()) + " del " + dia(compra) + autorizacion.notaBitacora());
+                    + Dinero.formato(compra.totalCentavos()) + " del " + Fechas.dia(compra.fecha()) + autorizacion.notaBitacora());
             return null;
         });
     }
@@ -315,9 +321,5 @@ public class CompraService {
 
     private static String cuantos(int n) {
         return n == 0 ? "sin productos" : n == 1 ? "1 producto" : n + " productos";
-    }
-
-    private static String dia(Compra c) {
-        return c.fecha().substring(8, 10) + "/" + c.fecha().substring(5, 7) + "/" + c.fecha().substring(0, 4);
     }
 }

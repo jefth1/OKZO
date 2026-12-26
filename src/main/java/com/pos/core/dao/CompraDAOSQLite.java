@@ -32,7 +32,7 @@ public class CompraDAOSQLite implements CompraDAO {
             + "c.anulada_en IS NOT NULL AS anulada "
             + "FROM compras c JOIN proveedores p ON p.id = c.proveedor_id JOIN usuarios u ON u.id = c.usuario_id ";
 
-    /** Entradas con costo que no son de ninguna compra: se registraron una por una desde Inventario. */
+    /** Entradas con costo que no son de ninguna compra: se registraron una por una desde Productos. */
     private static final String SUELTAS = "SELECT NULL AS id, m.proveedor_id AS proveedor_id, p.nombre AS proveedor, "
             + "m.fecha AS fecha, m.importe_compra_centavos AS total, NULL AS pago, NULL AS pagada_en, '' AS nota, "
             + "u.nombre AS usuario, 1 AS productos, m.importe_compra_centavos AS detallado, pr.nombre AS detalle, "

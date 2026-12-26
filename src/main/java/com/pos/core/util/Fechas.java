@@ -27,6 +27,21 @@ public final class Fechas {
         return momento.format(MARCA);
     }
 
+    /** El día de una marca guardada, igual en todas las listas y avisos: "01/12/26"; sin marca, "—". */
+    public static String dia(String marca) {
+        return marca == null ? "—" : marca.substring(8, 10) + "/" + marca.substring(5, 7) + "/" + marca.substring(2, 4);
+    }
+
+    /** "18:42". */
+    public static String hora(String marca) {
+        return marca.substring(11, 16);
+    }
+
+    /** "01/12/26 18:42". */
+    public static String diaYHora(String marca) {
+        return dia(marca) + " " + hora(marca);
+    }
+
     /** "Buenos días" hasta las 12, "Buenas tardes" hasta las 19, después "Buenas noches". */
     public static String saludo(LocalTime hora) {
         if (hora.isBefore(LocalTime.NOON)) {

@@ -1,6 +1,7 @@
 package com.pos.modulos.administrador.dialogos;
 
 import com.pos.core.model.Unidad;
+import com.pos.core.util.Codigos;
 import com.pos.core.util.Dinero;
 import java.math.BigDecimal;
 import javafx.scene.Node;
@@ -79,6 +80,13 @@ public final class Campos {
             throw new CampoInvalido(campo, "Revisa " + que + ": " + (unidad == Unidad.PIEZA
                     ? "piezas enteras, por ejemplo 12." : "kilos con punto, por ejemplo 2.5."));
         }
+    }
+
+    /** Con un número mal tecleado el lector nunca encontraría el producto. Null si el código está bien o es el de antes. */
+    public static String dudaDeCodigo(TextField campo, String antes) {
+        String codigo = campo.getText().trim();
+        return codigo.equals(antes) || Codigos.cuadra(codigo) ? null
+                : "El código no cuadra: quizá se tecleó mal un número. Escanéalo o revísalo.";
     }
 
     /** Un campo con un valor que no se entiende: el diálogo lo señala y le pone el foco. */

@@ -35,15 +35,19 @@ public class CatalogoService {
         if (limpio.isEmpty()) {
             throw new ValidacionException("Escanea o escribe un código.");
         }
-        // Caja no usa el costo (la venta lo toma de la base al cobrar): no se le entrega a nadie desde aquí
-        Articulo a = productos.buscarPorCodigo(limpio).map(Permisos::sinCosto).map(Articulo::de)
-                .or(() -> paquetePorCodigo(limpio))
-                .orElseThrow(() -> new ValidacionException(
-                        "No encontramos el código «" + limpio + "». Búscalo por nombre con F10."));
+        Articulo a = conCodigo(limpio).orElseThrow(() -> new ValidacionException(
+                "No encontramos el código «" + limpio + "». Búscalo por nombre con F10."));
         if (a.producto().porAprobar()) {
             throw new ValidacionException(VentaService.pendienteDeAprobacion(a.producto().nombre()));
         }
         return a;
+    }
+
+    /** Lo activo que tiene ese código, si hay (también lo que está por aprobar). */
+    public Optional<Articulo> conCodigo(String codigo) {
+        // Caja no usa el costo (la venta lo toma de la base al cobrar): no se le entrega a nadie desde aquí
+        return productos.buscarPorCodigo(codigo).map(Permisos::sinCosto).map(Articulo::de)
+                .or(() -> paquetePorCodigo(codigo));
     }
 
     private Optional<Articulo> paquetePorCodigo(String codigo) {

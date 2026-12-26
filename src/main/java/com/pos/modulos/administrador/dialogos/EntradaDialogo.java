@@ -5,16 +5,18 @@ import com.pos.core.model.Finanzas.Compra;
 import com.pos.core.model.Inventario.CambioExistencia;
 import com.pos.core.model.Inventario.Proveedor;
 import com.pos.core.model.Producto;
-import com.pos.core.service.InventarioService;
+import com.pos.core.model.Unidad;
 import com.pos.core.service.InventarioService.InventarioDesactualizadoException;
+import com.pos.core.service.InventarioService;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.dialogos.Campos.CampoInvalido;
-import com.pos.modulos.comun.Elegible;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.Dialogo;
+import com.pos.modulos.comun.Elegible;
 import java.util.List;
 import javafx.scene.Node;
-import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -38,7 +40,7 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
     /** Al proveedor ya se le anotó una compra sin productos (p. ej. se le pagó en la caja): esta entrada es parte de ella. */
     private final CheckBox deLaCompra = new CheckBox();
     private Compra compra;
-    private final Button usarCatalogo = new Button("Usar último costo y proveedor");
+    private final BotonTecla usarCatalogo = BotonTecla.de("Usar último costo y proveedor  F4");
     private final Label etiquetaCosto = new Label();
     /** Un cajero sin «Cambiar precios y costos» captura el costo de la factura, pero no ve el del catálogo. */
     private final boolean veCostos;
@@ -46,7 +48,7 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
     public EntradaDialogo(Producto producto, List<Proveedor> proveedores, boolean veCostos) {
         super("Entrada de mercancía");
         this.veCostos = veCostos;
-        usarCatalogo.setText(veCostos ? "Usar último costo y proveedor" : "Usar el proveedor de siempre");
+        usarCatalogo.poner(veCostos ? "Usar último costo y proveedor  F4" : "Usar el proveedor de siempre  F4");
         que.getStyleClass().add("subtitulo");
         que.setWrapText(true);
         costo.setPromptText("Opcional: a cuánto lo compraste");
@@ -100,8 +102,7 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
             }
         }
         if (compra != null) {
-            String f = compra.fecha();
-            deLaCompra.setText("Es de la compra del " + f.substring(8, 10) + "/" + f.substring(5, 7)
+            deLaCompra.setText("Es de la compra del " + Fechas.dia(compra.fecha())
                     + (veCostos ? " por " + Dinero.formato(compra.totalCentavos()) : "")
                     + ", ya anotada sin sus productos (no se cuenta otro gasto)");
         }
@@ -159,6 +160,26 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
         }
     }
 
+    /**
+     * Lo que casi siempre es un dedazo o un código escaneado sin querer, y cuesta notarlo después.
+     *
+     * @param costo a cuánto salió cada unidad, o null si no se sabe
+     * @return qué se ve raro, o null si nada
+     */
+    static String rareza(Producto p, long cantidad, Long costo) {
+        String por = p.esGranel() ? "kilo" : "pieza";
+        if (esMucho(p.unidad(), cantidad)) {
+            return "¿Llegaron " + p.unidad().formato(cantidad) + (p.esGranel() ? "" : " piezas") + " de «" + p.nombre() + "»?";
+        }
+        return costo == null || costo < p.precioCentavos() ? null : "«" + p.nombre() + "» se vende a "
+                + Dinero.formato(p.precioCentavos()) + " por " + por + " y escribiste que cuesta " + Dinero.formato(costo) + ".";
+    }
+
+    /** Mil piezas o 200 kilos de una vez: en una tienda de la esquina casi nunca pasa. */
+    static boolean esMucho(Unidad unidad, long cantidad) {
+        return cantidad >= (unidad == Unidad.KG ? 200_000 : 1_000_000);
+    }
+
     private void guardar() {
         try {
             limpiarError();
@@ -167,6 +188,9 @@ public class EntradaDialogo extends Dialogo<CambioExistencia> {
             }
             long c = Campos.leerCantidad(cantidad, producto.unidad(), "la cantidad que llegó");
             Long costoCentavos = costo.getText().isBlank() ? null : Campos.leerMonto(costo, "el costo", null);
+            if (!confirmado(rareza(producto, c, costoCentavos), esMucho(producto.unidad(), c) ? cantidad : costo)) {
+                return;
+            }
             aceptar(compra != null && deLaCompra.isSelected()
                     ? Contenedor.compras().entradaDeCompra(compra.id(), producto.id(), producto.unidad(), c, costoCentavos,
                             nota.getText())

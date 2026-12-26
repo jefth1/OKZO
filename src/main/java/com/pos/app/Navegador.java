@@ -72,6 +72,7 @@ public final class Navegador {
     public static void iniciar(Stage stage) {
         ventana = stage;
         escena = new Scene(new StackPane(), 1200, 760);
+        com.pos.modulos.comun.TeclaSostenida.cuidar(escena);
         stage.setScene(escena);
         stage.setTitle("OKZO · Punto de venta");
         URL icono = Navegador.class.getResource("/com/pos/imagenes/okzo.png");

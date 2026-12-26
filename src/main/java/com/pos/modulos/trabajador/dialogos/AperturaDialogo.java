@@ -50,6 +50,10 @@ public class AperturaDialogo extends Dialogo<Turno> {
                 error("Escribe el fondo en pesos, por ejemplo 500 o 500.50.");
                 return;
             }
+            // Un Enter por costumbre abriría en ceros y el corte saldría con sobrante (escribir 0 sí es a propósito)
+            if (!confirmado(fondo.getText().isBlank() ? "Vas a abrir la caja sin nada de cambio." : null, fondo)) {
+                return;
+            }
             try {
                 aceptar(Contenedor.turnos().abrir(centavos));
             } catch (TurnoService.TurnoYaAbiertoException e) {

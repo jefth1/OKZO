@@ -2,7 +2,7 @@
 
 <!-- Barra superior compartida por los paneles de Caja y Jefe. -->
 
-<?import javafx.scene.control.Button?>
+<?import com.pos.modulos.comun.BotonTecla?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.MenuButton?>
 <?import javafx.scene.control.MenuItem?>
@@ -23,7 +23,7 @@
          Si ni así caben junto al nombre, el controlador las baja a una fila propia debajo de él -->
     <FlowPane fx:id="acciones" styleClass="acciones-barra" HBox.hgrow="ALWAYS">
         <!-- Solo el jefe: pasa entre su panel y la caja (cada uno queda en espera tal como estaba) -->
-        <Button fx:id="cambiarPantalla" onAction="#cambiarPantalla" visible="false" managed="false"/>
+        <BotonTecla fx:id="cambiarPantalla" onAction="#cambiarPantalla" visible="false" managed="false"/>
         <!-- Quién es y lo suyo: apariencia y salir -->
         <MenuButton fx:id="usuario">
             <items>

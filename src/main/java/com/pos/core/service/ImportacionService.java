@@ -12,7 +12,9 @@ import com.pos.core.model.Inventario.FiltroProductos;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Unidad;
 import com.pos.core.model.Usuario;
+import com.pos.core.util.Codigos;
 import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
 import com.pos.core.util.Textos;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -66,7 +68,7 @@ public class ImportacionService {
 
     /** Qué pasará (o pasó) con un renglón. */
     public enum Accion {
-        NUEVO("Producto nuevo"), ENTRADA("Entrada"), SIN_CAMBIO("Sin cambios"),
+        NUEVO("Nuevo"), ENTRADA("Entrada"), SIN_CAMBIO("Sin cambios"),
         /** De otro punto de venta: OKZO no lo acepta y ese archivo no se puede corregir. Lo demás sí se importa. */
         OMITIDO("No se importa"), ERROR("Error");
 
@@ -100,9 +102,10 @@ public class ImportacionService {
      * @param deOtroPunto    viene de otro punto de venta y no de la plantilla de Excel
      * @param conExistencias si de ese otro punto de venta también se traen las existencias
      * @param aviso          lo que conviene saber de todo el archivo, o vacío
+     * @param repetido       cuándo se importó ya este mismo archivo («24/12/2026 18:30»), o null
      */
     public record Analisis(String archivo, String huella, List<Renglon> renglones, boolean deOtroPunto,
-                           boolean conExistencias, String aviso) {
+                           boolean conExistencias, String aviso, String repetido) {
 
         public Analisis {
             renglones = List.copyOf(renglones);
@@ -115,6 +118,11 @@ public class ImportacionService {
         /** Hay algo que importar y ningún error. */
         public boolean sePuedeImportar() {
             return cuantos(Accion.ERROR) == 0 && cuantos(Accion.NUEVO) + cuantos(Accion.ENTRADA) > 0;
+        }
+
+        /** Importarlo otra vez sumaría la misma mercancía. */
+        public boolean duplicaria() {
+            return repetido != null && cuantos(Accion.ENTRADA) > 0;
         }
     }
 
@@ -181,8 +189,18 @@ public class ImportacionService {
             throw new IllegalStateException("La vista previa nunca confirma");
         } catch (Simulacro s) {
             return new Analisis(archivo.getFileName().toString(), leido.huella(), s.renglones, leido.deOtroPunto(),
-                    conExistencias, leido.aviso());
+                    conExistencias, leido.aviso(), importadoEl(leido.huella()));
         }
+    }
+
+    /** La bitácora guarda la huella de lo que se importa: el mismo archivo se reconoce aunque cambie de nombre. */
+    private String importadoEl(String huella) {
+        return bitacora.desde(Evento.IMPORTACION_INVENTARIO, 0).stream().filter(r -> r.detalle().endsWith(marca(huella)))
+                .reduce((antes, despues) -> despues).map(r -> Fechas.diaYHora(r.fecha())).orElse(null);
+    }
+
+    private static String marca(String huella) {
+        return " · huella " + huella.substring(0, 16);
     }
 
     /**
@@ -227,11 +245,11 @@ public class ImportacionService {
                 throw new ValidacionException("El archivo no trae nada que importar.");
             }
             bitacora.registrar(jefe.id(), Evento.IMPORTACION_INVENTARIO, archivo.getFileName() + ": " + nuevos
-                    + " productos nuevos, " + entradas + " entradas");
+                    + " productos nuevos, " + entradas + " entradas" + marca(huella));
             return r;
         });
         return new Analisis(archivo.getFileName().toString(), huella, renglones, vista.deOtroPunto(),
-                vista.conExistencias(), vista.aviso());
+                vista.conExistencias(), vista.aviso(), vista.repetido());
     }
 
     /** Para que la vista previa revierta todo llevándose el resultado. */
@@ -306,7 +324,7 @@ public class ImportacionService {
     private static void indexar(Producto p, Map<String, Producto> porCodigo, Map<String, Producto> porNombre,
                                 java.util.Set<String> repetidos) {
         if (p.codigoBarras() != null && !p.codigoBarras().isBlank()) {
-            porCodigo.put(p.codigoBarras(), p);
+            porCodigo.put(Codigos.sinCeros(p.codigoBarras()), p);
         }
         String clave = Textos.normalizar(p.nombre());
         Producto previo = porNombre.putIfAbsent(clave, p);
@@ -338,7 +356,8 @@ public class ImportacionService {
             throw new ValidacionException("Hay varios productos llamados «" + nombre + "»: escribe su código de barras "
                     + "(o renombra uno en Productos) para saber a cuál sumarle.");
         }
-        Producto existente = !codigo.isEmpty() ? porCodigo.get(codigo) : porNombre.get(Textos.normalizar(nombre));
+        Producto existente = !codigo.isEmpty() ? porCodigo.get(Codigos.sinCeros(codigo))
+                : porNombre.get(Textos.normalizar(nombre));
         Unidad unidad = unidad(f.valor("Unidad"));
         String textoCantidad = f.valor("Cantidad que entra");
         String textoCosto = f.valor("Costo");
@@ -410,13 +429,10 @@ public class ImportacionService {
         }
         Producto creado = productos.crear(new DatosProducto(codigo.isEmpty() ? null : codigo, nombre, categoriaId, null,
                 unidad, dinero(precio, "El precio"), costo == null ? 0 : costo,
-                minimo.isEmpty() ? 0 : cantidad(minimo, unidad), alcohol(f.valor("Alcohol"))), cantidad);
-        if (f.mayoreo() != null) {
-            productosDAO.cambiarPrecioMayoreo(creado.id(), f.mayoreo());
-        }
+                minimo.isEmpty() ? 0 : cantidad(minimo, unidad), alcohol(f.valor("Alcohol")), f.mayoreo()), cantidad);
         indexar(creado, porCodigo, porNombre, repetidos);
         return new Renglon(f.numero(), codigo, creado.nombre(), Accion.NUEVO,
-                "Alta a " + Dinero.formato(creado.precioCentavos()) + " por " + unidad.abreviatura()
+                "A " + Dinero.formato(creado.precioCentavos()) + " por " + unidad.abreviatura()
                         + (cantidad > 0 ? ", con " + unidad.formato(cantidad) + " en existencia." : ", sin existencia.")
                         + (creado.costoCentavos() > 0 ? " Costo: " + Dinero.formato(creado.costoCentavos()) + "." : " Sin costo.")
                         + " Alcohol: " + (creado.esAlcohol() ? "Sí." : "No.") + notaCategoria
@@ -491,7 +507,11 @@ public class ImportacionService {
             return new Contenido(huella, leido.filas(), true, leido.aviso());
         }
         byte[] bytes = leer(archivo);
-        return new Contenido(huella(bytes), filas(bytes), false, "");
+        List<String> sinUsar = new ArrayList<>();
+        List<Fila> filas = filas(bytes, sinUsar);
+        return new Contenido(huella(bytes), filas, false, sinUsar.isEmpty() ? "" : "No se importa"
+                + (sinUsar.size() == 1 ? " la columna " : "n las columnas ") + String.join(", ", sinUsar)
+                + ". Lo que llegó se escribe en «Cantidad que entra».");
     }
 
     /** Se reconoce por lo que trae dentro, no por su nombre. */
@@ -538,8 +558,12 @@ public class ImportacionService {
         }
     }
 
-    /** Las filas con datos de la primera hoja; las columnas se reconocen por su encabezado (sin importar acentos). */
-    private static List<Fila> filas(byte[] bytes) {
+    /**
+     * Las filas con datos de la primera hoja; las columnas se reconocen por su encabezado (sin importar acentos).
+     *
+     * @param sinUsar aquí se anotan las columnas que no son de la plantilla: nadie debe creer que se importaron
+     */
+    private static List<Fila> filas(byte[] bytes, List<String> sinUsar) {
         try (Workbook libro = WorkbookFactory.create(new ByteArrayInputStream(bytes))) {
             Sheet hoja = libro.getSheetAt(0);
             Row encabezados = hoja.getRow(hoja.getFirstRowNum());
@@ -558,6 +582,9 @@ public class ImportacionService {
                         }
                         columnas.put(c.getColumnIndex(), nombre);
                     }
+                }
+                if (!titulo.isBlank() && !columnas.containsKey(c.getColumnIndex())) {
+                    sinUsar.add("«" + formato.formatCellValue(c).trim() + "»");
                 }
             }
             if (!columnas.containsValue("Nombre")) {

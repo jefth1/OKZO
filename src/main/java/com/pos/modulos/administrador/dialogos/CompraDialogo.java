@@ -1,6 +1,5 @@
 package com.pos.modulos.administrador.dialogos;
 
-import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Contacto;
 import com.pos.core.model.Finanzas.Compra;
@@ -12,24 +11,27 @@ import com.pos.core.model.Producto;
 import com.pos.core.service.CompraService;
 import com.pos.core.service.DineroService;
 import com.pos.core.service.ValidacionException;
+import com.pos.core.session.Sesion;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.dialogos.Campos.CampoInvalido;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.Dialogo;
+import com.pos.modulos.comun.Sonido;
 import com.pos.modulos.trabajador.dialogos.BusquedaDialogo;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import javafx.geometry.HPos;
 import javafx.scene.Node;
-import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextFormatter;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
@@ -59,7 +61,7 @@ public class CompraDialogo extends Dialogo<Compra> {
     private final Label ayudaTotal = new Label();
     private final ToggleGroup pago = new ToggleGroup();
     private final TextField nota = new TextField();
-    private final Button agregar = Botones.conTecla("Agregar otro producto  F2");
+    private final BotonTecla agregar = BotonTecla.de("Agregar otro producto  F2");
     /** El total lo escribió el usuario: ya no sigue a la suma de los productos. */
     private boolean totalPropio;
     /** Un campo se está llenando solo (costo ↔ importe ↔ total): no es captura del usuario. */
@@ -74,9 +76,9 @@ public class CompraDialogo extends Dialogo<Compra> {
         tarjeta.getStyleClass().add("dialogo-ancho");
 
         Label ayuda = new Label((existente == null ? "" : "Se pagaron " + Dinero.formato(existente.totalCentavos()) + " el "
-                + fecha(existente.fecha()) + "; aquí solo entra la mercancía, sin contar otro gasto. ")
-                + "Escribe cuánto llegó de cada producto; los que dejes vacíos no se registran. Puedes poner el costo por "
-                + "unidad o lo que pagaste por todo: el otro se calcula.");
+                + Fechas.dia(existente.fecha()) + "; aquí solo entra la mercancía, sin contar otro gasto. ")
+                + "Escanea un producto o búscalo en la lista y escribe cuánto llegó; los que dejes vacíos no se registran. "
+                + "Puedes poner el costo por unidad o lo que pagaste por todo: el otro se calcula.");
         ayuda.getStyleClass().add("texto-suave");
         ayuda.setWrapText(true);
         ayuda.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
@@ -111,14 +113,9 @@ public class CompraDialogo extends Dialogo<Compra> {
                     Campos.campo("¿Cómo se pagó?", pagos()), Campos.campo("Nota", nota));
         }
         actualizarTotal();
-        tarjeta.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == KeyCode.F2) {
-                e.consume();
-                agregarOtro();
-            }
-        });
         botonCancelar();
-        boton(existente == null ? "Registrar compra" : "Agregar al inventario", true, this::guardar);
+        // En los renglones Enter baja al siguiente producto: F12 termina desde cualquier campo, como al cobrar
+        boton((existente == null ? "Registrar compra" : "Agregar al inventario") + "  F12", true, this::guardar);
     }
 
     private FlowPane pagos() {
@@ -126,8 +123,13 @@ public class CompraDialogo extends Dialogo<Compra> {
         opciones.getStyleClass().add("opciones");
         boolean cajaAbierta = Contenedor.turnos().abierto().isPresent()
                 && Contenedor.permisos().deLaSesion().contains(Permiso.MOVER_DINERO);
+        boolean jefe = Sesion.vigente().map(s -> s.usuario().esJefe()).orElse(false);
         for (Pago p : Pago.values()) {
-            ToggleButton b = new ToggleButton(p == Pago.CAJA && !cajaAbierta ? "De la caja (cerrada)" : p.etiqueta());
+            if (p == Pago.FUERA && !jefe) {
+                continue; // un cajero paga de la caja o lo deja a deber
+            }
+            ToggleButton b = BotonTecla.ponerEn(new ToggleButton(p == Pago.CAJA && !cajaAbierta ? "De la caja (cerrada)"
+                    : p.etiqueta()), "F" + (5 + p.ordinal())); // cada una la suya, aunque falte otra
             b.getStyleClass().add("chip");
             b.setUserData(p);
             b.setToggleGroup(pago);
@@ -168,16 +170,35 @@ public class CompraDialogo extends Dialogo<Compra> {
     }
 
     private void agregarOtro() {
-        new BusquedaDialogo(false).mostrar(capas(), a -> intentar(() -> {
-            Producto p = a.producto();
-            Renglon r = renglones.stream().filter(x -> x.producto.id() == p.id()).findFirst().orElseGet(() -> {
-                // La búsqueda no trae el costo: se lee aparte (viene en 0 si quien captura no puede verlo)
-                Producto completo = Contenedor.productos().buscar(p.id());
-                return nuevoRenglon(completo, completo.costoCentavos());
-            });
-            siguiente = r.cantidad;
-            javafx.application.Platform.runLater(r.cantidad::requestFocus);
+        new BusquedaDialogo(false).mostrar(capas(), a -> intentar(() -> irA(a.producto())));
+    }
+
+    /** Escanear lleva a la cantidad de ese producto (si no estaba, lo agrega): se recibe caja por caja, sin ratón. */
+    @Override
+    protected boolean alEscanear(String codigo) {
+        intentar(() -> Contenedor.catalogo().conCodigo(codigo).ifPresentOrElse(a -> {
+            irA(a.producto());
+            if (a.paquete() != null) {
+                int trae = a.paquete().piezas();
+                avisar("Ese código es de «" + a.paquete().nombre() + "», que trae " + trae + " piezas. Si llegaron 4, escribe "
+                        + "4x" + trae + ".");
+            }
+        }, () -> {
+            Sonido.alerta();
+            error("Ningún producto tiene el código «" + codigo + "». Búscalo por su nombre con F2, o dalo de alta en "
+                    + "Productos.");
         }));
+        return true;
+    }
+
+    private void irA(Producto p) {
+        Renglon r = renglones.stream().filter(x -> x.producto.id() == p.id()).findFirst().orElseGet(() -> {
+            // La búsqueda no trae el costo: se lee aparte (viene en 0 si quien captura no puede verlo)
+            Producto completo = Contenedor.productos().buscar(p.id());
+            return nuevoRenglon(completo, completo.costoCentavos());
+        });
+        siguiente = r.cantidad;
+        javafx.application.Platform.runLater(r.cantidad::requestFocus);
     }
 
     /** Dónde queda el foco al volver de la búsqueda. */
@@ -297,8 +318,11 @@ public class CompraDialogo extends Dialogo<Compra> {
             return;
         }
         long suma;
+        long sinCosto;
         try {
-            suma = CompraService.suma(leerRenglones());
+            List<RenglonCompra> llegaron = leerRenglones();
+            suma = CompraService.suma(llegaron);
+            sinCosto = llegaron.stream().filter(r -> CompraService.costoUnitario(r) == null).count();
         } catch (RuntimeException e) {
             return; // un campo a medio escribir: el total espera
         }
@@ -309,7 +333,28 @@ public class CompraDialogo extends Dialogo<Compra> {
         }
         ayudaTotal.setText(suma == 0 ? "Si todavía no tienes los productos a la mano, escribe solo lo que se pagó y "
                 + "agrégalos después." : totalPropio ? "Los productos suman " + Dinero.formato(suma)
-                + "; cuenta como gasto el total que escribiste." : "Es la suma de los productos.");
+                + "; cuenta como gasto el total que escribiste." : "Es la suma de los productos" + (sinCosto == 0 ? "."
+                : sinCosto == 1 ? "; a uno le falta el costo." : "; a " + sinCosto + " les falta el costo."));
+    }
+
+    /** Lo raro que ya se confirmó en otro renglón: F12 pasa a preguntar por el siguiente. */
+    private final Set<String> confirmados = new HashSet<>();
+
+    /** Pregunta, uno por uno, por los productos con una cantidad o un costo que parece dedazo. */
+    private boolean sinDedazos(List<RenglonCompra> llegaron) {
+        for (RenglonCompra l : llegaron) {
+            Renglon r = renglones.stream().filter(x -> x.producto.id() == l.productoId()).findFirst().orElseThrow();
+            String rareza = EntradaDialogo.rareza(r.producto, l.cantidad(), CompraService.costoUnitario(l));
+            if (rareza == null || confirmados.contains(rareza)) {
+                continue;
+            }
+            if (!confirmado(rareza, EntradaDialogo.esMucho(l.unidad(), l.cantidad()) ? r.cantidad
+                    : r.mandaImporte ? r.importe : r.costo)) {
+                return false;
+            }
+            confirmados.add(rareza);
+        }
+        return true;
     }
 
     private void guardar() {
@@ -317,6 +362,9 @@ public class CompraDialogo extends Dialogo<Compra> {
         try {
             limpiarError();
             List<RenglonCompra> llegaron = leerRenglones();
+            if (!sinDedazos(llegaron)) {
+                return;
+            }
             if (existente != null) {
                 hecha = Contenedor.compras().agregarProductos(existente.id(), llegaron);
             } else {
@@ -339,10 +387,6 @@ public class CompraDialogo extends Dialogo<Compra> {
             return;
         }
         aceptar(hecha); // fuera del try: ya quedó registrada
-    }
-
-    private static String fecha(String marca) {
-        return marca.substring(8, 10) + "/" + marca.substring(5, 7) + "/" + marca.substring(0, 4);
     }
 
     @Override

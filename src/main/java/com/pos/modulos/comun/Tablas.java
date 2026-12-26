@@ -4,9 +4,14 @@ import com.pos.core.session.Sesion;
 import com.pos.core.tema.Opciones.TamanoLetra;
 import java.util.function.Function;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.event.EventHandler;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 
 /** Ayudas para armar tablas con el mismo estilo en todas las pantallas. */
 public final class Tablas {
@@ -77,6 +82,57 @@ public final class Tablas {
             tabla.getScene().getRoot().layout();
         }
         tabla.scrollTo(Math.max(0, tabla.getItems().indexOf(renglon) - 1));
+    }
+
+    /**
+     * Buscar sin ratón. Enter o flecha abajo pasan de la búsqueda a la lista (Enter sin resultados deja el texto listo para
+     * reemplazarlo). Escribir o escanear con el foco en la lista empieza otra búsqueda, y Esc regresa a todo.
+     *
+     * @param todo vuelve a mostrar la lista completa
+     */
+    public static void conBusqueda(TextField buscar, TableView<?> tabla, Runnable todo) {
+        buscar.setOnAction(e -> aLaLista(buscar, tabla));
+        buscar.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.DOWN) {
+                e.consume();
+                aLaLista(buscar, tabla);
+            }
+        });
+        escribirBusca(tabla, buscar);
+        EventHandler<KeyEvent> conEsc = e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                e.consume();
+                todo.run();
+                buscar.requestFocus();
+            }
+        };
+        buscar.addEventFilter(KeyEvent.KEY_PRESSED, conEsc);
+        tabla.addEventFilter(KeyEvent.KEY_PRESSED, conEsc);
+    }
+
+    /** Escribir (o escanear) con el foco en la lista empieza otra búsqueda. */
+    public static void escribirBusca(Node lista, TextField buscar) {
+        lista.addEventFilter(KeyEvent.KEY_TYPED, e -> {
+            String letra = e.getCharacter();
+            boolean atajo = e.isControlDown() != e.isAltDown() || e.isMetaDown(); // AltGr llega como Ctrl y Alt juntas
+            if (letra.length() == 1 && letra.charAt(0) > ' ' && letra.charAt(0) != 0x7F && !atajo) {
+                e.consume();
+                buscar.requestFocus();
+                buscar.setText(letra);
+                buscar.end();
+            }
+        });
+    }
+
+    private static void aLaLista(TextField buscar, TableView<?> tabla) {
+        if (tabla.getItems().isEmpty()) {
+            buscar.selectAll();
+            return;
+        }
+        if (tabla.getSelectionModel().isEmpty()) {
+            tabla.getSelectionModel().select(0);
+        }
+        tabla.requestFocus();
     }
 
     /** Cambia el mensaje de la tabla vacía (p. ej. "no hay coincidencias" en vez de "aún no hay"). */

@@ -4,16 +4,17 @@ import com.pos.app.Actualizaciones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.DiasVisita;
 import com.pos.core.model.Producto;
-import com.pos.core.model.Reportes;
 import com.pos.core.model.Reportes.ResumenInicio;
 import com.pos.core.model.Reportes.TotalDia;
+import com.pos.core.model.Reportes;
+import com.pos.core.session.Sesion;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
-import com.pos.core.session.Sesion;
 import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
 import com.pos.modulos.administrador.dialogos.ActualizarDialogo;
+import com.pos.modulos.comun.BotonTecla;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import javafx.geometry.Pos;
@@ -35,12 +36,12 @@ import javafx.scene.layout.VBox;
  */
 public class InicioSeccion extends VistaSeccion {
 
-    /** Renglones del aviso de stock en Inicio; el resto se ve en Inventario. */
+    /** Renglones del aviso de stock en Inicio; el resto se ve en Productos. */
     private static final int MAX_STOCK = 5;
     private static final DateTimeFormatter DIA_CORTO = DateTimeFormatter.ofPattern("EEE d", Fechas.ES_MX);
 
     private final VBox listaStock = new VBox();
-    private final Button verInventario = new Button("Ver inventario");
+    private final Button verPorResurtir = new Button("Ver por resurtir");
     private final FlowPane tarjetas = new FlowPane();
     /** La fecha se pone al mostrar la sección (con el reloj de la app): pasada la medianoche, ya es otro día. */
     private final Label fecha = new Label();
@@ -147,11 +148,7 @@ public class InicioSeccion extends VistaSeccion {
         detallePorAprobar.setMinHeight(Region.USE_PREF_SIZE);
         Button revisarPorAprobar = new Button("Revisar productos");
         revisarPorAprobar.getStyleClass().add("primario");
-        revisarPorAprobar.setOnAction(e -> panel.irA(Seccion.PRODUCTOS, v -> {
-            if (v instanceof ProductosSeccion productos) {
-                productos.mostrarPorAprobar();
-            }
-        }));
+        revisarPorAprobar.setOnAction(e -> irAProductos(ProductosSeccion::mostrarPorAprobar));
         avisoPorAprobar.getChildren().addAll(tituloPorAprobar, detallePorAprobar, revisarPorAprobar);
         avisoPorAprobar.getStyleClass().add("tarjeta");
         mostrarSi(avisoPorAprobar, false);
@@ -178,8 +175,8 @@ public class InicioSeccion extends VistaSeccion {
         Label tituloStock = new Label("Por resurtir");
         tituloStock.getStyleClass().add("subtitulo");
         listaStock.getStyleClass().add("grupo");
-        verInventario.setOnAction(e -> panel.irA(Seccion.INVENTARIO));
-        VBox panelStock = new VBox(tituloStock, listaStock, verInventario);
+        verPorResurtir.setOnAction(e -> irAProductos(ProductosSeccion::mostrarPorResurtir));
+        VBox panelStock = new VBox(tituloStock, listaStock, verPorResurtir);
         panelStock.getStyleClass().addAll("tarjeta", "panel-stock");
         FlowPane indicadores = new FlowPane(hoy, semana);
         indicadores.getStyleClass().add("rejilla-indicadores");
@@ -218,14 +215,25 @@ public class InicioSeccion extends VistaSeccion {
         getChildren().add(desplazable);
     }
 
+    private void irAProductos(java.util.function.Consumer<ProductosSeccion> filtro) {
+        panel.irA(Seccion.PRODUCTOS, v -> filtro.accept((ProductosSeccion) v));
+    }
+
     private Button tarjeta(Seccion s) {
         Label titulo = new Label(s.titulo());
         titulo.getStyleClass().add("subtitulo");
         // Una línea por texto: un Label con salto de línea dentro de un botón calcula mal su alto
         Label descripcion = new Label(s.descripcion());
         descripcion.getStyleClass().add("texto-suave");
-        VBox texto = new VBox(titulo, descripcion);
+        HBox encabezado = new HBox(titulo);
+        encabezado.getStyleClass().add("fila");
+        encabezado.setAlignment(Pos.CENTER_LEFT);
+        VBox texto = new VBox(encabezado, descripcion);
         Button b = new Button();
+        if (!s.tecla().isEmpty()) {
+            encabezado.getChildren().add(BotonTecla.dibujar(s.tecla()));
+            b.getStyleClass().add("con-tecla");
+        }
         b.setMaxHeight(Region.USE_PREF_SIZE);
         b.setGraphic(texto);
         b.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
@@ -330,7 +338,7 @@ public class InicioSeccion extends VistaSeccion {
                 listaStock.getChildren().add(renglon);
             }
             if (bajos.size() > MAX_STOCK) {
-                Label mas = new Label("…y " + (bajos.size() - MAX_STOCK) + " más en Inventario.");
+                Label mas = new Label("…y " + (bajos.size() - MAX_STOCK) + " más.");
                 mas.getStyleClass().add("texto-suave");
                 listaStock.getChildren().add(mas);
             }
@@ -390,6 +398,6 @@ public class InicioSeccion extends VistaSeccion {
 
     @Override
     public Node enfoqueInicial() {
-        return panel.conTarjetas() && !tarjetas.getChildren().isEmpty() ? tarjetas.getChildren().get(0) : verInventario;
+        return panel.conTarjetas() && !tarjetas.getChildren().isEmpty() ? tarjetas.getChildren().get(0) : verPorResurtir;
     }
 }

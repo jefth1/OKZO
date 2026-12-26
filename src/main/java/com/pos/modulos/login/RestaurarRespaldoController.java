@@ -35,6 +35,7 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.VBox;
 
 /**
@@ -157,10 +158,20 @@ public class RestaurarRespaldoController {
                 usarElegido();
             }
         });
+        lista.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER) {
+                e.consume();
+                usarElegido();
+            }
+        });
         nombreJefe.setOnAction(e -> contrasena.requestFocus());
         contrasena.setOnAction(e -> restaurar());
         nombreTienda.setOnAction(e -> (nombreJefe.isVisible() ? nombreJefe : contrasena).requestFocus());
-        Platform.runLater(() -> (lista.getItems().isEmpty() ? buscarArchivo : lista).requestFocus());
+        Platform.runLater(this::enfocarLista);
+    }
+
+    private void enfocarLista() {
+        Controles.enfocar(desplazamiento, lista.getItems().isEmpty() ? buscarArchivo : lista);
     }
 
     /**
@@ -304,7 +315,7 @@ public class RestaurarRespaldoController {
                 cargarLista();
                 mostrarPaso(pasoEleccion);
                 Controles.mostrarMensaje(mensajeEleccion, textoDeError(e));
-                Platform.runLater(() -> (lista.getItems().isEmpty() ? buscarArchivo : lista).requestFocus());
+                Platform.runLater(this::enfocarLista);
                 return;
             }
             Controles.mostrarMensaje(mensajeConfirmacion, textoDeError(e));
@@ -320,7 +331,7 @@ public class RestaurarRespaldoController {
         RestauracionService.descartar(preparada);
         preparada = null;
         mostrarPaso(pasoEleccion);
-        Platform.runLater(() -> (lista.getItems().isEmpty() ? buscarArchivo : lista).requestFocus());
+        Platform.runLater(this::enfocarLista);
     }
 
     // ---------- Paso 3 y salida ----------

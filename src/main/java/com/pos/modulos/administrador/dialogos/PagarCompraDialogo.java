@@ -29,8 +29,8 @@ public class PagarCompraDialogo extends Dialogo<Compra> {
         ayuda.setWrapText(true);
         cuerpo.getChildren().addAll(monto, ayuda);
         botonCancelar();
-        conOtro = boton(Pago.FUERA.etiqueta(), false, () -> pagar(Pago.FUERA));
-        deLaCaja = boton(Pago.CAJA.etiqueta(), true, () -> pagar(Pago.CAJA));
+        conOtro = boton(Pago.FUERA.etiqueta() + "  F6", false, () -> pagar(Pago.FUERA)); // las teclas de «¿Cómo se pagó?»
+        deLaCaja = boton(Pago.CAJA.etiqueta() + "  F5", true, () -> pagar(Pago.CAJA));
         deLaCaja.setDisable(!abierta);
         conOtro.setVisible(Sesion.usuario().esJefe());
         conOtro.setManaged(conOtro.isVisible());

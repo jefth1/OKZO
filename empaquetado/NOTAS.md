@@ -1,4 +1,4 @@
-## OKZO 1.2.3 · Punto de venta
+## OKZO 1.2.4 · Punto de venta
 
 Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java): no hay que instalar nada más.
 
@@ -14,19 +14,33 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 > Windows puede mostrar «Windows protegió su PC» porque el instalador no está firmado: elige
 > **Más información → Ejecutar de todas formas**.
 
-### Qué hay de nuevo en la 1.2.3
+### Qué hay de nuevo en la 1.2.4
+
+- **En Caja, un número y Enter es la cantidad. Siempre.** Escaneas, tecleas 5, das Enter y quedan 5; ya no se agrega otro
+  producto porque su código sea 5. Si quieres vender el del código 5, teclea **\*5** (y **3\*5** para tres).
+- **Todos los botones a la vista, con su tecla dibujada.** Vender, cobrar, recibir mercancía, el corte: todo se puede hacer
+  sin tocar el ratón. En cualquier ventana, la tecla que ves en un botón funciona.
+- **Productos, Inventario y Categorías son una sola pantalla.** Escaneas un producto y desde ahí cambias su precio (Enter) o
+  registras lo que llegó (Ctrl+E). Lo de vez en cuando está en «Ver más» (F9). F3 y F4 la abren.
+- El precio de **mayoreo**, los **paquetes** y las **categorías** se ponen al editar el producto.
+- **OKZO cuida los errores de dedo.** Pregunta antes de guardar un precio que cambia mucho, un costo mayor que el precio, un
+  producto que ya tienes o mil piezas de entrada.
+- **Si un código no entró a la venta, suena** y el aviso se queda hasta que lo resuelves. Escanear con una ventana abierta ya
+  no escribe el código como si fuera dinero.
+- **Corregido:**
+  - Los códigos que empiezan con cero, traídos de Abarrotes Punto de Venta, ya se encuentran al escanearlos.
+  - Al abrir algunas ventanas, el cursor no quedaba listo para escribir.
+  - Con el reloj de la computadora atrasado, se podía borrar el respaldo más reciente.
+  - Una compra «Con otro dinero» ya solo la registra el jefe.
+
+### Lo que trajo la 1.2.3
 
 - **Más sencilla.** Cada pantalla abre con lo necesario y arriba a la derecha dice **«Ver más»**: ahí están las demás
   columnas, cifras y botones. OKZO recuerda cómo la deja cada persona.
-- **Vender varios es más rápido.** Escanea y teclea cuántos son: la cantidad cambia en su renglón, sin abrir ninguna ventana.
-  Lo que va por kilo queda en la lista esperando su peso y se teclea ahí mismo. Si escribes un código a mano, OKZO lo
-  distingue. Con **Ins** o doble clic también cambias la cantidad de cualquier renglón.
-- **Caja más limpia.** Quedan el código, la lista, la cantidad y cobrar. Lo demás está en **«Más opciones»**, acomodado como
-  en Abarrotes Punto de Venta, y las teclas funcionan igual aunque no esté desplegado.
+- **La cantidad se teclea en su renglón**, sin abrir ninguna ventana. Lo que va por kilo queda en la lista esperando su peso.
 - **El cambio en grande** al terminar de cobrar, hasta que escaneas lo siguiente.
 - El corte de caja pide solo contar el dinero; «Ver cómo salió» muestra las cuentas.
 - Configuración es una lista corta: toca cada apartado para abrirlo. Apariencia y Cerrar sesión están en el menú con tu nombre.
-- **Corregido:** al elegir un producto y luego otro, las letras del primero se quedaban oscuras y en modo oscuro no se leían.
 
 ### Lo que trajo la 1.2.2
 
@@ -35,7 +49,7 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 
   | Tecla | Qué hace |
   |---|---|
-  | F1 · F2 · F3 · F4 | Ventas · Clientes (fiado y abonos) · Productos · Inventario |
+  | F1 · F2 · F3 y F4 | Ventas · Clientes (fiado y abonos) · Productos |
   | Ins · Ctrl+P | Varios (la cantidad) · Artículo común |
   | F10 · F11 · Supr | Buscar · Mayoreo · Borrar artículo |
   | F7 · F8 | Entradas · Salidas de dinero |
@@ -44,11 +58,11 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
   | + y − | Cambian la cantidad del renglón elegido |
 
 - También puedes escribir **5\*código** para agregar cinco. Los tickets pendientes se ven en pestañas.
-- **Trae tus productos de Abarrotes Punto de Venta.** En **Inventario → «Ver más» → «Importar productos…»** eliges su archivo
+- **Trae tus productos de Abarrotes Punto de Venta.** En **Productos → «Ver más» → «Importar productos…»** eliges su archivo
   `pdvdata.fdb` y ves qué va a pasar antes de guardar. Pasan los productos con su departamento, precio, costo, mínimo y
   existencia. Los clientes y las ventas no pasan.
 - **Artículo común:** cobra algo que no está dado de alta escribiendo su nombre y su precio.
-- **Precio de mayoreo:** se pone en **Productos → «Mayoreo»** y en Caja se aplica con F11.
+- **Precio de mayoreo:** se pone en **Productos**, al editar el producto, y en Caja se aplica con F11.
 - **Al cobrar**, F1 imprime el ticket, F2 solo registra la venta y F4 agrega una nota al ticket. El cambio se ve mientras
   escribes con cuánto te pagan.
 - Tú decides qué cajeros pueden usar el artículo común y el mayoreo, en **Usuarios → Permisos**. Al actualizar, todos pueden.
@@ -69,8 +83,8 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
   - Tú decides, en **Clientes**, a quién se le fía y hasta cuánto. Si se pasa, Caja pide tu contraseña.
   - Al cobrar, «Fiado» es una forma de pago más: puede dejar una parte y deber el resto.
   - En Caja, con **F2**, ves cuánto debe cada quien y recibes sus abonos; los de efectivo ya cuentan en el corte.
-- **Six, cajas y sueltos.** En **Productos → «Paquetes (six, caja…)»** pones el precio y el código del six, la caja o la
-  cajetilla. Se vende el paquete o la pieza y todo sale de la misma existencia.
+- **Six, cajas y sueltos.** En **Productos**, al editar uno, abre **«Más datos» → «Paquetes (six, caja…)»** y pon el precio
+  y el código del six, la caja o la cajetilla. Se vende el paquete o la pieza y todo sale de la misma existencia.
 - Al recibir mercancía puedes escribir **3x24** si llegaron 3 cajas de 24.
 
 ### Al actualizar

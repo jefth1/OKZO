@@ -102,9 +102,8 @@ public class VentaService {
         vincularAlTurno(ticket, listo.turno());
         Producto vigente = listo.vigente().producto();
         // Si ese producto ya va a precio de mayoreo, las piezas que se escanean después también
-        Long mayoreo = articulo.paquete() != null || vigente.esGranel() ? null : productos.precioMayoreo(vigente.id());
-        int conMayoreo = mayoreo == null || mayoreo == vigente.precioCentavos() ? -1
-                : ticket.renglonDe(vigente.id(), mayoreo);
+        Long mayoreo = articulo.paquete() != null || vigente.esGranel() ? null : vigente.mayoreoVigente();
+        int conMayoreo = mayoreo == null ? -1 : ticket.renglonDe(vigente.id(), mayoreo);
         if (conMayoreo >= 0) {
             Ticket.validarCantidad(vigente.unidad(), cantidad);
             ticket.cambiarCantidad(conMayoreo, ticket.renglon(conMayoreo).cantidad() + cantidad);
@@ -169,12 +168,14 @@ public class VentaService {
                 throw new ValidacionException("«" + r.nombre() + "» no está en el catálogo: su precio es el que escribiste.");
             }
             Producto vigente = productoALaVenta(r.productoId(), r.nombre());
-            Long mayoreo = productos.precioMayoreo(r.productoId());
-            if (mayoreo == null) {
-                throw new ValidacionException("«" + r.nombre() + "» no tiene precio de mayoreo. Se pone en Productos, con "
-                        + "el botón «Mayoreo».");
+            Long mayoreo = vigente.mayoreoVigente();
+            if (mayoreo == null && r.precioUnitarioCentavos() == vigente.precioCentavos()) {
+                throw new ValidacionException(vigente.mayoreoCentavos() == null
+                        ? "«" + r.nombre() + "» no tiene precio de mayoreo. Se pone en Productos (F3), al editarlo."
+                        : "El precio de mayoreo de «" + r.nombre() + "» (" + Dinero.formato(vigente.mayoreoCentavos())
+                                + ") ya no es menor que el normal: corrígelo en Productos (F3), al editarlo.");
             }
-            boolean aplicar = r.precioUnitarioCentavos() != mayoreo;
+            boolean aplicar = mayoreo != null && r.precioUnitarioCentavos() != mayoreo;
             long precio = aplicar ? mayoreo : vigente.precioCentavos();
             bitacora.registrar(u.id(), Evento.PRECIO_MAYOREO, r.nombre() + " (" + r.unidad().formato(r.cantidad()) + "): "
                     + Dinero.formato(r.precioUnitarioCentavos()) + " → " + Dinero.formato(precio));
@@ -397,7 +398,7 @@ public class VentaService {
                 continue;
             }
             long precio = paquete == null ? vigente.precioCentavos() : paquete.precioCentavos();
-            if (precio != r.precioUnitarioCentavos() && !conSuPrecio(r)) {
+            if (precio != r.precioUnitarioCentavos() && !conSuPrecio(r, vigente)) {
                 cambios.add(new CambioPrecio(r.nombre(), r.precioUnitarioCentavos(), precio, r.unidad() == Unidad.KG));
             }
         }
@@ -405,11 +406,11 @@ public class VentaService {
     }
 
     /** ¿Su precio no es el del catálogo a propósito? (Artículo común, o el de mayoreo vigente.) */
-    private boolean conSuPrecio(Renglon r) {
+    private boolean conSuPrecio(Renglon r, Producto vigente) {
         if (r.dePaquete()) {
             return false;
         }
-        Long mayoreo = productos.precioMayoreo(r.productoId());
+        Long mayoreo = vigente.mayoreoVigente();
         return mayoreo != null && mayoreo == r.precioUnitarioCentavos() || productos.esComun(r.productoId());
     }
 

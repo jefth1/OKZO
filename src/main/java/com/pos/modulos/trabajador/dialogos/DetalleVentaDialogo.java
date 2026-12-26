@@ -4,6 +4,7 @@ import com.pos.core.model.Caja.LineaVendida;
 import com.pos.core.model.Caja.Pago;
 import com.pos.core.model.Caja.VentaDetalle;
 import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
 import com.pos.modulos.comun.Dialogo;
 import javafx.geometry.HPos;
 import javafx.scene.Node;
@@ -18,7 +19,7 @@ public class DetalleVentaDialogo extends Dialogo<Void> {
     private final Button cerrar;
 
     public DetalleVentaDialogo(VentaDetalle venta) {
-        super("Folio " + venta.folio() + " · " + venta.cobradaEn().substring(11, 16));
+        super("Folio " + venta.folio() + " · " + Fechas.hora(venta.cobradaEn()));
         tarjeta.getStyleClass().add("dialogo-ancho");
 
         GridPane productos = rejilla();

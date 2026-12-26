@@ -10,6 +10,8 @@ import com.pos.core.service.AuthService.Autorizacion.Operacion;
 import com.pos.core.session.Sesion;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.Impresion;
 import com.pos.modulos.comun.Tablas;
@@ -28,8 +30,8 @@ public class CuentaDialogo extends Dialogo<Void> {
     private final Label hecho = new Label();
     private final TableView<Movimiento> tabla = Tablas.nueva("Todavía no se le ha fiado nada.");
     private final Button abonar;
-    private final Button anular = new Button("Anular el abono elegido");
-    private final Button recibo = new Button("Imprimir recibo");
+    private final Button anular = BotonTecla.de("Anular el abono elegido  Del");
+    private final Button recibo = BotonTecla.de("Imprimir recibo  Ctrl+R");
     private final boolean hayImpresora = Impresion.hayImpresora();
     private Cuenta cuenta;
 
@@ -41,11 +43,11 @@ public class CuentaDialogo extends Dialogo<Void> {
         limite.getStyleClass().add("texto-suave");
         limite.setWrapText(true);
         tabla.getStyleClass().add("tabla-importacion");
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Fecha", m -> dia(m.fecha()), false), 9));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Qué", CuentaDialogo::que, false), 13));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Monto", CuentaDialogo::monto, true), 8));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Fecha", m -> Fechas.diaYHora(m.fecha()), false), 7.7));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Qué", CuentaDialogo::que, false), 11.5));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Monto", CuentaDialogo::monto, true), 6.5));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Quedó debiendo",
-                m -> m.anulado() ? "" : Dinero.formato(m.quedoCentavos()), true), 9));
+                m -> m.anulado() ? "" : Dinero.formato(m.quedoCentavos()), true), 7.5));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Quién", Movimiento::usuario, false), 6));
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarBotones());
 
@@ -57,7 +59,7 @@ public class CuentaDialogo extends Dialogo<Void> {
             acciones.getChildren().add(recibo);
         }
         if (Sesion.vigente().map(s -> s.usuario().esJefe()).orElse(false)) {
-            Button corregir = new Button("Corregir lo que debe");
+            Button corregir = BotonTecla.de("Corregir lo que debe  F4");
             corregir.setOnAction(e -> new AjusteFiadoDialogo(cuenta).mostrar(capas(), c -> {
                 cargar();
                 decir("Listo: ahora debe " + Dinero.formato(c.debeCentavos()) + ".");
@@ -70,8 +72,8 @@ public class CuentaDialogo extends Dialogo<Void> {
         cuerpo.getChildren().addAll(debe, limite, hecho, tabla, acciones);
         boton("Cerrar  Esc", false, this::cerrar);
         abonar = boton("Recibir abono  Enter", true, this::abonar);
-        abonar.setDefaultButton(false);
-        abonar.setOnKeyPressed(e -> {
+        // El foco vive en la tabla: las flechas eligen un movimiento y Enter siempre recibe un abono
+        tabla.setOnKeyPressed(e -> {
             if (e.getCode() == javafx.scene.input.KeyCode.ENTER) {
                 e.consume();
                 abonar();
@@ -148,12 +150,8 @@ public class CuentaDialogo extends Dialogo<Void> {
         return (m.montoCentavos() < 0 ? "−" : "+") + Dinero.formato(Math.abs(m.montoCentavos()));
     }
 
-    private static String dia(String marca) {
-        return DineroDialogo.dia(marca) + " " + marca.substring(11, 16);
-    }
-
     @Override
     protected Node enfoqueInicial() {
-        return abonar.isDisabled() ? tabla : abonar;
+        return tabla;
     }
 }

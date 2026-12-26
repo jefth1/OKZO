@@ -34,12 +34,17 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.SequencedSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.sqlite.SQLiteConfig;
 
@@ -758,9 +763,12 @@ public class RespaldoService {
         return indices.stream().map(lista::get).toList();
     }
 
-    /** Nombres de archivo con constancia de respaldo terminado en la bitácora de esa base (vacío si no tiene bitácora). */
-    private static Set<String> confirmadosEn(Connection c) throws SQLException {
-        Set<String> nombres = new java.util.HashSet<>();
+    /**
+     * Nombres de archivo con constancia de respaldo terminado en la bitácora de esa base, en el orden en que se hicieron
+     * (vacío si no tiene bitácora).
+     */
+    private static SequencedSet<String> confirmadosEn(Connection c) throws SQLException {
+        SequencedSet<String> nombres = new LinkedHashSet<>();
         try (var st = c.createStatement()) {
             try (var rs = st.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'bitacora'")) {
                 if (!rs.next()) {
@@ -768,7 +776,7 @@ public class RespaldoService {
                 }
             }
         }
-        try (PreparedStatement ps = c.prepareStatement("SELECT detalle FROM bitacora WHERE evento = ?")) {
+        try (PreparedStatement ps = c.prepareStatement("SELECT detalle FROM bitacora WHERE evento = ? ORDER BY id")) {
             ps.setString(1, Evento.RESPALDO.name());
             try (var rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -784,7 +792,7 @@ public class RespaldoService {
 
     /** Rota la carpeta de respaldos contando solo los respaldos confirmados en la bitácora. */
     private void rotar() {
-        Set<String> confirmados;
+        SequencedSet<String> confirmados;
         try {
             confirmados = bd.usar(RespaldoService::confirmadosEn);
         } catch (RuntimeException e) {
@@ -795,23 +803,20 @@ public class RespaldoService {
     }
 
     /**
-     * Deja solo los {@value #AUTOMATICOS_QUE_SE_CONSERVAN} respaldos de corte confirmados más recientes (el orden es
-     * por la fecha del nombre). Los manuales no se tocan, y tampoco los de antes de actualizar: son la única copia que
-     * una versión anterior de OKZO puede abrir (así se vuelve a ella, ver el README) y hay uno por actualización. Un
-     * respaldo de corte sin confirmar (su publicación o su constancia
-     * fallaron) ni cuenta ni se borra: no desplaza a uno confirmado. Limpia también los temporales ocultos de intentos
-     * cortados hace más de un día.
+     * Deja solo los {@value #AUTOMATICOS_QUE_SE_CONSERVAN} respaldos de corte confirmados más recientes. El orden es el
+     * de la bitácora y no la fecha del nombre: si el reloj de la computadora se atrasa, el respaldo recién hecho parecería
+     * el más viejo y sería el primero en borrarse. Los manuales no se tocan, y tampoco los de antes de actualizar: son la
+     * única copia que una versión anterior de OKZO puede abrir (así se vuelve a ella, ver el README) y hay uno por
+     * actualización. Un respaldo de corte sin confirmar (su publicación o su constancia fallaron) ni cuenta ni se borra:
+     * no desplaza a uno confirmado. Limpia también los temporales ocultos de intentos cortados hace más de un día.
      *
-     * @param confirmados nombres de archivo anotados en bitácora como respaldo terminado
+     * @param confirmados nombres de archivo anotados en bitácora como respaldo terminado, en orden
      */
-    static void rotar(Path carpeta, Clock reloj, Set<String> confirmados) {
-        List<Respaldo> automaticos = listar(carpeta).stream()
-                .filter(r -> r.tipo() == Tipo.CORTE && confirmados.contains(r.archivo().getFileName().toString()))
-                .toList();
-        for (Respaldo viejo : automaticos.subList(Math.min(AUTOMATICOS_QUE_SE_CONSERVAN, automaticos.size()),
-                automaticos.size())) {
-            borrarSinFallar(viejo.archivo());
-        }
+    static void rotar(Path carpeta, Clock reloj, SequencedSet<String> confirmados) {
+        Map<String, Path> deCorte = listar(carpeta).stream().filter(r -> r.tipo() == Tipo.CORTE)
+                .collect(Collectors.toMap(r -> r.archivo().getFileName().toString(), Respaldo::archivo));
+        confirmados.reversed().stream().map(deCorte::get).filter(Objects::nonNull).skip(AUTOMATICOS_QUE_SE_CONSERVAN)
+                .forEach(RespaldoService::borrarSinFallar);
         Instant limite = Instant.now(reloj).minus(TEMPORAL_ABANDONADO);
         try (Stream<Path> archivos = Files.list(carpeta)) {
             for (Path p : (Iterable<Path>) archivos::iterator) {

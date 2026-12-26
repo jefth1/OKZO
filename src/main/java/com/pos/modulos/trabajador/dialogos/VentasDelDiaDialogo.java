@@ -3,6 +3,7 @@ package com.pos.modulos.trabajador.dialogos;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Caja.ResumenVenta;
 import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.Impresion;
 import javafx.beans.property.SimpleStringProperty;
@@ -25,7 +26,7 @@ public class VentasDelDiaDialogo extends Dialogo<String> {
         tabla.setPlaceholder(new Label("Todavía no hay ventas en este turno."));
         tabla.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         tabla.getColumns().add(columna("Folio", v -> Long.toString(v.folio()), true));
-        tabla.getColumns().add(columna("Hora", v -> v.cobradaEn().substring(11, 16), false));
+        tabla.getColumns().add(columna("Hora", v -> Fechas.hora(v.cobradaEn()), false));
         tabla.getColumns().add(columna("Artículos", ResumenVenta::articulos, false));
         tabla.getColumns().add(columna("Total", v -> Dinero.formato(v.totalCentavos()), true));
         tabla.getColumns().add(columna("Pago", ResumenVenta::metodos, false));
@@ -42,9 +43,9 @@ public class VentasDelDiaDialogo extends Dialogo<String> {
         cuerpo.getChildren().add(tabla);
         boton("Ver detalle  Enter", false, this::verDetalle);
         if (Impresion.hayImpresora()) {
-            boton("Imprimir ticket", false, this::imprimir);
+            boton("Imprimir ticket  Ctrl+R", false, this::imprimir);
         }
-        boton("Devolver…", false, this::devolver);
+        boton("Devolver…  Del", false, this::devolver);
         boton("Cerrar  Esc", true, this::cerrar);
     }
 

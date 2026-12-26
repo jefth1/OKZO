@@ -54,6 +54,23 @@ class BusquedaProductosTest {
         assertEquals(List.of("Jamón de pavo"), nombres("1002"), "También por código");
     }
 
+    /** El punto de venta anterior los guardó sin su cero; el lector sí lo manda (o al revés). */
+    @Test
+    void elMismoCodigoConSuCeroOSinEl() {
+        long avena = alta("12345678905", "Avena en hojuelas 400 g");
+        long arroz = alta("036000291452", "Arroz 1 kg");
+        alta("5", "Chicle");
+        for (String leido : List.of("12345678905", "012345678905", "0012345678905")) {
+            assertEquals(avena, productos.buscarPorCodigo(leido).orElseThrow().id(), leido);
+            assertEquals(List.of("Avena en hojuelas 400 g"), nombres(leido));
+        }
+        assertEquals(arroz, productos.buscarPorCodigoCualquiera("36000291452").orElseThrow().id());
+        assertEquals(List.of("Arroz 1 kg"), nombres("36000291452"));
+        assertTrue(productos.buscarPorCodigo("05").isEmpty(), "Teclear 05 no es pedir el 5");
+        long tal = alta("012345678905", "Avena con cero");
+        assertEquals(tal, productos.buscarPorCodigo("012345678905").orElseThrow().id(), "Si existe tal cual, es ese");
+    }
+
     @Test
     void elPorcentajeYElGuionBajoSeBuscanLiterales() {
         alta(null, "Leche 100% entera");

@@ -1,27 +1,28 @@
 package com.pos.modulos.administrador.secciones;
 
-import javafx.scene.layout.Region;
-import javafx.scene.layout.Priority;
-import com.pos.modulos.comun.Desglose;
-import com.pos.modulos.administrador.dialogos.ImportarDialogo;
-import com.pos.modulos.comun.Archivos;
-import com.pos.modulos.comun.SegundoPlano;
-import java.io.UncheckedIOException;
 import com.pos.core.service.ExcelService;
 import com.pos.core.service.Permisos;
-import com.pos.core.util.LibroExcel.Destino;
-import java.util.function.Function;
-import java.util.function.IntFunction;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
+import com.pos.core.util.LibroExcel.Destino;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.administrador.dialogos.ImportarDialogo;
+import com.pos.modulos.comun.Archivos;
+import com.pos.modulos.comun.BotonTecla;
+import com.pos.modulos.comun.Desglose;
+import com.pos.modulos.comun.SegundoPlano;
+import java.io.UncheckedIOException;
+import java.util.function.Function;
+import java.util.function.IntFunction;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
@@ -53,7 +54,7 @@ public abstract class VistaSeccion extends VBox {
         titulo.getStyleClass().add("titulo");
         Region espacio = new Region();
         HBox.setHgrow(espacio, Priority.ALWAYS);
-        verMas = new Desglose(seccion.name());
+        verMas = new Desglose(seccion.name()).conTecla();
         mostrarSi(verMas, false); // aparece si la sección tiene algo secundario
         cabecera.getChildren().addAll(titulo, espacio, verMas);
         mensaje.setWrapText(true);
@@ -114,9 +115,20 @@ public abstract class VistaSeccion extends VBox {
         return enfoqueInicial();
     }
 
-    /** Atajos de teclado de la sección (solo sin diálogos abiertos). @return true si lo atendió */
-    public boolean atajo(KeyEvent evento) {
-        return false;
+    /** Su tecla (F9) despliega o recoge lo secundario. @return false si la sección no tiene nada más que enseñar */
+    public final boolean alternarVerMas() {
+        if (verMas.isVisible()) {
+            verMas.fire();
+        }
+        return verMas.isVisible();
+    }
+
+    /**
+     * La tecla dibujada en un botón de la sección siempre funciona (sin diálogos abiertos), también con «Ver más» recogido.
+     * Aquí, las que llevan Ctrl: Enter y Supr son de la lista. @return true si lo atendió
+     */
+    public final boolean atajo(KeyEvent e) {
+        return e.isShortcutDown() && BotonTecla.presionar(this, e, verMas::guarda);
     }
 
     protected void error(String texto) {

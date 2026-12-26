@@ -4,6 +4,7 @@ import com.pos.app.Contenedor;
 import com.pos.core.model.Caja.VentaPausada;
 import com.pos.core.service.AuthService.Autorizacion.Operacion;
 import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
 import com.pos.modulos.comun.Dialogo;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -29,7 +30,7 @@ public class PausadasDialogo extends Dialogo<Long> {
             protected void updateItem(VentaPausada v, boolean vacio) {
                 super.updateItem(v, vacio);
                 setText(vacio || v == null ? null
-                        : (v.nota().isBlank() ? "Sin nota" : v.nota()) + "   ·   " + v.creadaEn().substring(11, 16)
+                        : (v.nota().isBlank() ? "Sin nota" : v.nota()) + "   ·   " + Fechas.hora(v.creadaEn())
                         + "   ·   " + v.renglones().size() + (v.renglones().size() == 1 ? " producto" : " productos")
                         + "   ·   " + Dinero.formato(v.totalCentavos()));
             }
@@ -45,7 +46,7 @@ public class PausadasDialogo extends Dialogo<Long> {
             }
         });
         cuerpo.getChildren().add(lista);
-        boton("Eliminar este ticket", false, this::cancelarVenta);
+        boton("Eliminar este ticket  Del", false, this::cancelarVenta);
         botonCancelar();
         boton("Cambiar  Enter", true, this::reanudar);
     }

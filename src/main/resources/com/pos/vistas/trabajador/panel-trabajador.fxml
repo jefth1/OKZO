@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!--
-  Caja (Módulo 2). Abre con lo que se necesita para vender: código, lista y cobrar; la cantidad se teclea en su renglón. «Más opciones» despliega el
-  resto acomodado como en «Abarrotes Punto de Venta» (1.2.2); las teclas funcionan igual desplegado o no.
-  Teclado primero: el campo del código siempre recupera el foco.
+  Caja (Módulo 2). Los botones van acomodados como en «Abarrotes Punto de Venta» y siempre se ven todos los que le tocan a
+  quien atiende, cada uno con su tecla: se vende sin soltar el teclado. La cantidad se teclea en su renglón.
+  El campo del código siempre recupera el foco; los botones no lo toman (focusTraversable="false").
   Los diálogos se muestran como capas sobre "capas" (ver modulos/comun/Dialogo).
 -->
 
+<?import com.pos.modulos.comun.BotonTecla?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
@@ -27,43 +28,44 @@
             <!-- Los que no le tocan a este cajero no se ven (permisos) -->
             <HBox styleClass="modulos-caja">
                 <FlowPane styleClass="modulos-lista" HBox.hgrow="ALWAYS">
-                    <Button text="F1 Ventas" styleClass="modulo-actual" onAction="#enVentas" focusTraversable="false"/>
-                    <Button fx:id="botonClientes" text="F2 Clientes" onAction="#clientes" focusTraversable="false"/>
-                    <Button fx:id="botonProductos" text="F3 Productos" onAction="#productos" focusTraversable="false"/>
-                    <Button fx:id="botonInventario" text="F4 Inventario" onAction="#inventario" focusTraversable="false"/>
-                    <Button fx:id="botonProveedores" text="Proveedores" onAction="#proveedores"/>
-                    <Button fx:id="botonConfiguracion" text="Configuración" onAction="#configuracion"/>
-                    <Button text="Corte" onAction="#corte"/>
+                    <BotonTecla tecla="F1" text="Ventas" styleClass="modulo-actual" onAction="#enVentas" focusTraversable="false"/>
+                    <BotonTecla fx:id="botonClientes" tecla="F2" text="Clientes" onAction="#clientes" focusTraversable="false"/>
+                    <!-- Los dos abren la misma sección; quien viene de «Abarrotes» busca los dos -->
+                    <BotonTecla fx:id="botonProductos" tecla="F3" text="Productos" onAction="#productos" focusTraversable="false"/>
+                    <BotonTecla fx:id="botonInventario" tecla="F4" text="Inventario" onAction="#productos" focusTraversable="false"/>
+                    <BotonTecla fx:id="botonProveedores" tecla="CTRL+D" text="Proveedores" onAction="#proveedores" focusTraversable="false"/>
+                    <BotonTecla fx:id="botonConfiguracion" tecla="CTRL+G" text="Configuración" onAction="#configuracion" focusTraversable="false"/>
+                    <BotonTecla tecla="CTRL+T" text="Corte" onAction="#corte" focusTraversable="false"/>
                 </FlowPane>
-                <!-- Aquí va «Más opciones» (lo pone el controlador) -->
-                <HBox fx:id="lugarDeMas" minWidth="-Infinity"/>
-                <Button text="Salir" onAction="#salir" minWidth="-Infinity"/>
+                <BotonTecla tecla="CTRL+Q" text="Salir" onAction="#salir" focusTraversable="false" minWidth="-Infinity"/>
             </HBox>
         </VBox>
     </top>
     <center>
         <StackPane fx:id="capas">
             <BorderPane styleClass="capa-base">
+                <top>
+                    <!-- Fuera del desplazable: el código nunca se pierde de vista -->
+                    <HBox styleClass="fila, fila-codigo">
+                        <TextField fx:id="campoCodigo" styleClass="campo-escaneo" HBox.hgrow="ALWAYS"
+                                   promptText="Escanea o escribe el código del producto"/>
+                        <BotonTecla tecla="ENTER" text="Agregar Producto" onAction="#agregarProducto"
+                                    focusTraversable="false" minWidth="-Infinity"/>
+                    </HBox>
+                </top>
                 <center>
                     <!-- Desplazable: con letra grande en un monitor chico la lista no se aplasta -->
                     <ScrollPane fx:id="desplazable" fitToWidth="true" fitToHeight="true" hbarPolicy="NEVER"
                                 styleClass="venta-desplazable">
                         <VBox styleClass="caja-contenido">
-                            <HBox styleClass="fila, fila-codigo">
-                                <TextField fx:id="campoCodigo" styleClass="campo-escaneo" HBox.hgrow="ALWAYS"
-                                           promptText="Escanea o escribe el código del producto"/>
-                                <!-- Solo mientras hay algo escrito: el lector ya manda su propio Enter -->
-                                <Button fx:id="botonAgregar" text="ENTER - Agregar Producto" onAction="#agregarProducto"
-                                        focusTraversable="false" minWidth="-Infinity"/>
-                                <Button text="F10 Buscar" onAction="#buscar" focusTraversable="false" minWidth="-Infinity"/>
-                            </HBox>
-                            <FlowPane fx:id="teclasVenta" styleClass="teclas-venta">
-                                <Button text="INS Varios" onAction="#varios" focusTraversable="false"/>
-                                <Button fx:id="botonComun" text="CTRL+P Art. Común" onAction="#comun" focusTraversable="false"/>
-                                <Button fx:id="botonMayoreo" text="F11 Mayoreo" onAction="#mayoreo" focusTraversable="false"/>
-                                <Button fx:id="botonEntradas" text="F7 Entradas" onAction="#entradas" focusTraversable="false"/>
-                                <Button fx:id="botonSalidas" text="F8 Salidas" onAction="#salidas" focusTraversable="false"/>
-                                <Button text="DEL Borrar Art." onAction="#quitar" focusTraversable="false"/>
+                            <FlowPane styleClass="teclas-venta">
+                                <BotonTecla tecla="INS" text="Varios" onAction="#varios" focusTraversable="false"/>
+                                <BotonTecla fx:id="botonComun" tecla="CTRL+P" text="Art. Común" onAction="#comun" focusTraversable="false"/>
+                                <BotonTecla tecla="F10" text="Buscar" onAction="#buscar" focusTraversable="false"/>
+                                <BotonTecla fx:id="botonMayoreo" tecla="F11" text="Mayoreo" onAction="#mayoreo" focusTraversable="false"/>
+                                <BotonTecla fx:id="botonEntradas" tecla="F7" text="Entradas" onAction="#entradas" focusTraversable="false"/>
+                                <BotonTecla fx:id="botonSalidas" tecla="F8" text="Salidas" onAction="#salidas" focusTraversable="false"/>
+                                <BotonTecla fx:id="botonBorrar" tecla="DEL" text="Borrar Art." onAction="#quitar" focusTraversable="false"/>
                             </FlowPane>
                             <!-- Corte sin respaldo: franja fija bajo el escaneo (Tab desde el escaneo llega al botón).
                                  Se ve en cualquier Caja hasta que haya un respaldo correcto después del corte. -->
@@ -95,22 +97,22 @@
                                     <Label fx:id="articulos" minWidth="-Infinity"/>
                                 </HBox>
                                 <HBox styleClass="fila">
-                                    <Button fx:id="botonCambiar" text="F5 - Cambiar" onAction="#reanudar"
-                                            focusTraversable="false" minWidth="-Infinity"/>
-                                    <Button fx:id="botonPendiente" text="F6 - Pendiente" onAction="#pausar"
-                                            focusTraversable="false" minWidth="-Infinity"/>
-                                    <Button fx:id="botonBorrar" text="DEL Borrar Art." onAction="#quitar"
-                                            focusTraversable="false" minWidth="-Infinity"/>
-                                    <Button fx:id="botonEliminar" text="Eliminar" onAction="#cancelar" minWidth="-Infinity"/>
+                                    <BotonTecla fx:id="botonCambiar" tecla="F5" text="Cambiar" onAction="#reanudar"
+                                                focusTraversable="false" minWidth="-Infinity"/>
+                                    <BotonTecla tecla="F6" text="Pendiente" onAction="#pausar" focusTraversable="false"
+                                                minWidth="-Infinity"/>
+                                    <BotonTecla tecla="CTRL+DEL" text="Eliminar" onAction="#cancelar" focusTraversable="false"
+                                                minWidth="-Infinity"/>
                                 </HBox>
                             </VBox>
                             <Region HBox.hgrow="ALWAYS"/>
                             <!-- fx:id sin campo en el controlador a propósito: lo usan las pruebas de pantalla -->
-                            <Button fx:id="botonCobrar" text="F12 - Cobrar" styleClass="primario, boton-grande"
-                                    onAction="#cobrar" focusTraversable="false" minWidth="-Infinity"/>
+                            <BotonTecla fx:id="botonCobrar" tecla="F12" text="Cobrar" styleClass="primario, boton-grande"
+                                        onAction="#cobrar" focusTraversable="false" minWidth="-Infinity"/>
                             <Label fx:id="total" styleClass="total-grande" minWidth="-Infinity"/>
                         </HBox>
-                        <HBox fx:id="filaUltima" styleClass="fila-ultima">
+                        <!-- Cómo quedó la última venta: el cambio sigue a la vista mientras se entrega -->
+                        <HBox styleClass="fila-ultima">
                             <HBox styleClass="ultima-venta">
                                 <VBox><Label text="Total:"/><Label fx:id="ultimoTotal" styleClass="cifra"/></VBox>
                                 <VBox><Label text="Pagó Con:"/><Label fx:id="ultimoPago" styleClass="cifra"/></VBox>
@@ -118,12 +120,14 @@
                             </HBox>
                             <Region HBox.hgrow="ALWAYS"/>
                             <!-- Solo con impresora elegida en Configuración -->
-                            <Button fx:id="botonReimprimir" text="Reimprimir Último Ticket" onAction="#reimprimir"/>
-                            <Button fx:id="botonVentas" text="Ventas del día y Devoluciones" onAction="#ventasDelDia"/>
+                            <BotonTecla fx:id="botonReimprimir" tecla="CTRL+R" text="Reimprimir Último Ticket" onAction="#reimprimir"
+                                        focusTraversable="false"/>
+                            <BotonTecla fx:id="botonVentas" tecla="F9" text="Ventas del día y Devoluciones" onAction="#ventasDelDia"
+                                        focusTraversable="false"/>
                         </HBox>
+                        <!-- Qué hace el teclado en este momento (lo cambia el controlador) -->
                         <HBox fx:id="pistas" styleClass="teclas-caja">
-                            <Label text="↑↓ elige el renglón   ·   Un número es su cantidad, también + y −   ·   F9 ventas del día"
-                                   HBox.hgrow="ALWAYS" maxWidth="Infinity" minWidth="0"/>
+                            <Label fx:id="pista" HBox.hgrow="ALWAYS" maxWidth="Infinity" minWidth="0"/>
                             <Label fx:id="fechaHora" minWidth="-Infinity"/>
                         </HBox>
                     </VBox>

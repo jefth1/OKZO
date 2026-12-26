@@ -1,7 +1,5 @@
 package com.pos.modulos.administrador.secciones;
 
-import javafx.scene.control.TableColumn;
-import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Finanzas.MovimientoDinero;
 import com.pos.core.model.Finanzas.ResumenDinero;
@@ -10,8 +8,10 @@ import com.pos.core.model.Reportes.Periodo;
 import com.pos.core.service.AuthService.Autorizacion.Operacion;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.Tablas;
 import com.pos.modulos.trabajador.dialogos.AutorizacionDialogo;
 import com.pos.modulos.trabajador.dialogos.DineroDialogo;
@@ -19,11 +19,10 @@ import com.pos.modulos.trabajador.dialogos.MovimientosTurnoDialogo;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -52,7 +51,7 @@ public class DineroSeccion extends VistaSeccion {
     private final TableView<TotalPorNombre> porGasto = Tablas.nueva("");
     private final ToggleGroup vistas = new ToggleGroup();
     private final StackPane listas = new StackPane();
-    private final Button registrar = Botones.conTecla("Registrar entrada o salida  Ctrl+N");
+    private final BotonTecla registrar = BotonTecla.de("Registrar entrada o salida  Ctrl+N");
     private final Button anular = new Button("Anular la elegida");
     /** Lo que se está viendo (null si la última carga falló): es lo que se exporta. */
     private ResumenDinero actual;
@@ -75,7 +74,7 @@ public class DineroSeccion extends VistaSeccion {
         Controles.mostrarMensaje(notaCosto, null);
 
         movimientos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Fecha",
-                (MovimientoDinero m) -> ProveedoresSeccion.fecha(m.fecha()) + " " + m.fecha().substring(11, 16), false), 9));
+                (MovimientoDinero m) -> Fechas.diaYHora(m.fecha()), false), 9));
         movimientos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Motivo",
                 (MovimientoDinero m) -> m.concepto().etiqueta() + (m.anulado() ? " (anulado)" : ""), false), 11));
         movimientos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Detalle", MovimientoDinero::descripcion, false), 13));
@@ -139,15 +138,6 @@ public class DineroSeccion extends VistaSeccion {
     @Override
     public Node enfoqueInicial() {
         return selector.enfoque();
-    }
-
-    @Override
-    public boolean atajo(KeyEvent e) {
-        if (e.isShortcutDown() && e.getCode() == KeyCode.N) {
-            registrar();
-            return true;
-        }
-        return false;
     }
 
     /** Si falla, no quedan a la vista las cifras del periodo anterior bajo las fechas nuevas. */

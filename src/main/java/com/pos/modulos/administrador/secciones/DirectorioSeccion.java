@@ -1,7 +1,5 @@
 package com.pos.modulos.administrador.secciones;
 
-import javafx.scene.control.TableColumn;
-import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Contacto;
 import com.pos.core.model.Fiado.Cuenta;
@@ -10,6 +8,7 @@ import com.pos.core.util.Dinero;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
 import com.pos.modulos.administrador.dialogos.ContactoDialogo;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Tablas;
 import com.pos.modulos.trabajador.dialogos.CuentaDialogo;
@@ -20,9 +19,9 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -40,7 +39,7 @@ public class DirectorioSeccion extends VistaSeccion {
     private final CheckBox desactivados = new CheckBox("Ver desactivados");
     private final TableView<Contacto> tabla;
     private final Button nuevo;
-    private final Button editar = Botones.conTecla("Editar  Enter");
+    private final BotonTecla editar = BotonTecla.de("Editar  Enter");
     private final Button estado = new Button("Desactivar");
     private final Button verCuenta = new Button("Ver su cuenta");
     private final Label deben = new Label();
@@ -55,7 +54,7 @@ public class DirectorioSeccion extends VistaSeccion {
         this.singular = singular;
         this.plural = plural;
         tabla = Tablas.nueva("");
-        nuevo = Botones.conTecla("Nuevo " + singular + "  Ctrl+N");
+        nuevo = BotonTecla.de("Nuevo " + singular + "  Ctrl+N");
         nuevo.getStyleClass().add("primario");
         nuevo.setOnAction(e -> nuevo());
         editar.setOnAction(e -> editar());
@@ -111,15 +110,6 @@ public class DirectorioSeccion extends VistaSeccion {
     @Override
     public Node enfoqueInicial() {
         return tabla.getItems().isEmpty() ? nuevo : tabla;
-    }
-
-    @Override
-    public boolean atajo(KeyEvent e) {
-        if (e.isShortcutDown() && e.getCode() == KeyCode.N) {
-            nuevo();
-            return true;
-        }
-        return false;
     }
 
     /** @return true si la lista quedó al día */

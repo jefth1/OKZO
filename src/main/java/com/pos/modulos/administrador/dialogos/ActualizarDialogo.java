@@ -5,6 +5,7 @@ import com.pos.core.actualizacion.Actualizador;
 import com.pos.core.actualizacion.Actualizador.Preparada;
 import com.pos.core.actualizacion.VersionDisponible;
 import com.pos.core.service.ValidacionException;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.SegundoPlano;
 import java.io.IOException;
@@ -30,7 +31,7 @@ public class ActualizarDialogo extends Dialogo<Void> {
     private final Label estado = texto("", false);
     private final ProgressBar barra = new ProgressBar(0);
     private final VBox avance = new VBox(estado, barra);
-    private final Button salir;
+    private final BotonTecla salir;
     private final Button principal;
     private final AtomicBoolean cancelado = new AtomicBoolean();
     private boolean cerrando;
@@ -87,7 +88,7 @@ public class ActualizarDialogo extends Dialogo<Void> {
     private void actualizar() {
         limpiarError();
         principal.setDisable(true);
-        salir.setText("Cancelar  Esc");
+        salir.poner("Cancelar  Esc");
         estado.setText("Descargando…");
         barra.setProgress(0);
         ver(avance, true);
@@ -127,7 +128,7 @@ public class ActualizarDialogo extends Dialogo<Void> {
         cerrando = false;
         ver(avance, false);
         salir.setDisable(false);
-        salir.setText("Más tarde  Esc");
+        salir.poner("Más tarde  Esc");
         principal.setDisable(false);
         if (e instanceof ValidacionException) {
             error(e.getMessage());

@@ -2,6 +2,7 @@ package com.pos.core.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,6 +106,16 @@ class JefeExcelTest {
         throw new AssertionError("No está «" + texto + "» en " + hoja.getSheetName());
     }
 
+    /** La celda de ese renglón bajo ese encabezado. */
+    private static org.apache.poi.ss.usermodel.Cell columna(Row r, String encabezado) {
+        for (org.apache.poi.ss.usermodel.Cell c : r.getSheet().getRow(0)) {
+            if (encabezado.equals(c.getStringCellValue())) {
+                return r.getCell(c.getColumnIndex());
+            }
+        }
+        throw new AssertionError("No hay columna «" + encabezado + "»");
+    }
+
     // ---------- Exportar ----------
 
     @Test
@@ -126,7 +137,7 @@ class JefeExcelTest {
     }
 
     @Test
-    void exportarInventarioVentasReporteYCortes() throws IOException {
+    void exportarProductosVentasReporteYCortes() throws IOException {
         Sesion.iniciar(caja.ana, null);
         caja.abrirCaja(50_000);
         Ticket t = new Ticket();
@@ -134,8 +145,8 @@ class JefeExcelTest {
         caja.ventas.cobrar(t, List.of(new Pago(MetodoPago.EFECTIVO, 6_000, "")));
         Sesion.iniciar(caja.jefe, null);
 
-        Path inventario = carpeta.resolve("inventario.xlsx");
-        caja.excel.exportarInventario(d(inventario));
+        Path productos = carpeta.resolve("productos.xlsx");
+        caja.excel.exportarProductos(d(productos));
         Path ventas = carpeta.resolve("ventas.xlsx");
         assertEquals(1, caja.excel.exportarVentas(caja.reportes.hoy(), d(ventas)).registros());
         Path reporte = carpeta.resolve("reporte.xlsx");
@@ -143,8 +154,11 @@ class JefeExcelTest {
         Path cortes = carpeta.resolve("cortes.xlsx");
         assertEquals(1, caja.excel.exportarCortes(caja.reportes.hoy(), d(cortes)).registros());
 
-        try (Workbook libro = WorkbookFactory.create(inventario.toFile())) {
-            assertEquals(18.0, fila(libro.getSheet("Existencias"), 0, "Leche entera 1 L").getCell(2).getNumericCellValue(), 0.001);
+        try (Workbook libro = WorkbookFactory.create(productos.toFile())) {
+            Row leche = fila(libro.getSheet("Productos"), 1, "Leche entera 1 L");
+            assertEquals(18.0, columna(leche, "Existencia").getNumericCellValue(), 0.001);
+            assertEquals(columna(leche, "Costo").getNumericCellValue() * 18, columna(leche, "Valor al costo").getNumericCellValue(),
+                    0.001);
             assertTrue(libro.getSheet("Movimientos").getLastRowNum() >= 4, "Entradas iniciales y la venta");
         }
         try (Workbook libro = WorkbookFactory.create(ventas.toFile())) {
@@ -219,8 +233,8 @@ class JefeExcelTest {
 
     @Test
     void importarEsTodoONadaYQuedaEnLaBitacora() throws IOException {
-        Path p = archivo("bueno.xlsx",
-                new Object[] {7501000000011L, "Leche entera 1 L", null, "Pieza", null, "15.00", null, 10L, null},
+        Path p = archivo("bueno.xlsx", // el código de la leche, con un cero a la izquierda: es el mismo
+                new Object[] {"07501000000011", "Leche entera 1 L", null, "Pieza", null, "15.00", null, 10L, null},
                 new Object[] {null, "Frijol a granel", "Granos", "Kg", "36.00", "24.00", "2", "12.5", null});
         Analisis vista = caja.importacion.analizar(p);
         assertTrue(vista.sePuedeImportar());
@@ -244,6 +258,36 @@ class JefeExcelTest {
         ValidacionException e = assertThrows(ValidacionException.class, () -> caja.importacion.importar(p, vista));
         assertTrue(e.getMessage().contains("cambió"), e.getMessage());
         assertEquals(20_000, caja.existencia(caja.leche));
+    }
+
+    @Test
+    void elMismoArchivoSeReconoceAunqueCambieDeNombre() throws IOException {
+        Path lunes = archivo("lunes.xlsx", new Object[] {null, "Leche entera 1 L", null, null, null, null, null, "10", null});
+        Analisis primera = caja.importacion.analizar(lunes);
+        assertNull(primera.repetido());
+        caja.importacion.importar(lunes, primera);
+
+        Path otraVez = Files.copy(lunes, carpeta.resolve("copia de lunes.xlsx"));
+        Analisis segunda = caja.importacion.analizar(otraVez);
+        assertTrue(segunda.repetido().matches("\\d{2}/\\d{2}/\\d{2} \\d{2}:\\d{2}"), segunda.repetido());
+        assertTrue(segunda.duplicaria(), "Entrarían otras 10 piezas que no llegaron");
+        // Si de verdad llegó lo mismo otra vez, se puede; otro archivo con lo mismo no se confunde
+        caja.importacion.importar(otraVez, segunda);
+        assertEquals(40_000, caja.existencia(caja.leche));
+        Path martes = archivo("martes.xlsx", new Object[] {null, "Leche entera 1 L", null, null, null, null, null, "11", null});
+        assertNull(caja.importacion.analizar(martes).repetido());
+    }
+
+    @Test
+    void lasColumnasQueNoSonDeLaPlantillaSeDicen() throws IOException {
+        // Lo que sale de «Exportar a Excel» trae «Existencia»: nadie debe creer que al importarlo se corrige
+        Path exportado = carpeta.resolve("exportado.xlsx");
+        caja.excel.exportarProductos(d(exportado));
+        String aviso = caja.importacion.analizar(exportado).aviso();
+        assertTrue(aviso.startsWith("No se importan las columnas ") && aviso.contains("«Existencia»")
+                && aviso.endsWith("Lo que llegó se escribe en «Cantidad que entra»."), aviso);
+        assertEquals("", caja.importacion.analizar(archivo("limpio.xlsx",
+                new Object[] {null, "Leche entera 1 L", null, null, null, null, null, "1", null})).aviso());
     }
 
     @Test

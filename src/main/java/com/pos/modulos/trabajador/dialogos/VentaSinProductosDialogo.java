@@ -28,7 +28,7 @@ public class VentaSinProductosDialogo extends Dialogo<Boolean> {
         ayuda.setWrapText(true);
         cuerpo.getChildren().addAll(que, ayuda);
         boton("Volver  Esc", false, this::cerrar);
-        boton("Cancelar la venta", false, () -> elegir(false));
+        boton("Cancelar la venta  Ctrl+Del", false, () -> elegir(false));
         // Lo que no se puede deshacer no queda en Enter: el foco empieza en dejarla en pausa
         pausar = boton("Dejar en pausa  Enter", true, () -> elegir(true));
         pausar.setOnKeyPressed(e -> {

@@ -32,12 +32,20 @@ public final class Inventario {
             long precioCentavos,
             long costoCentavos,
             long stockMinimo,
-            boolean esAlcohol) {
+            boolean esAlcohol,
+            Long mayoreoCentavos) {
+
+        /** Sin precio de mayoreo. */
+        public DatosProducto(String codigoBarras, String nombre, Long categoriaId, Long proveedorId, Unidad unidad,
+                             long precioCentavos, long costoCentavos, long stockMinimo, boolean esAlcohol) {
+            this(codigoBarras, nombre, categoriaId, proveedorId, unidad, precioCentavos, costoCentavos, stockMinimo,
+                    esAlcohol, null);
+        }
 
         /** Los datos capturables de un producto tal como está guardado. */
         public static DatosProducto de(Producto p) {
             return new DatosProducto(p.codigoBarras(), p.nombre(), p.categoriaId(), p.proveedorId(), p.unidad(),
-                    p.precioCentavos(), p.costoCentavos(), p.stockMinimo(), p.esAlcohol());
+                    p.precioCentavos(), p.costoCentavos(), p.stockMinimo(), p.esAlcohol(), p.mayoreoCentavos());
         }
     }
 

@@ -5,6 +5,7 @@ import com.pos.core.model.Fiado.Cuenta;
 import com.pos.core.util.Dinero;
 import com.pos.core.util.Textos;
 import com.pos.modulos.comun.Dialogo;
+import com.pos.modulos.comun.Tablas;
 import java.util.List;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -70,6 +71,7 @@ public class CuentasDialogo extends Dialogo<Cuenta> {
                 setGraphic(vacio || c == null ? null : renglon(c));
             }
         });
+        Tablas.escribirBusca(lista, texto);
         lista.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER) {
                 elegir();
@@ -83,7 +85,7 @@ public class CuentasDialogo extends Dialogo<Cuenta> {
         resumen.getStyleClass().add("texto-suave");
         cuerpo.getChildren().addAll(texto, lista, resumen);
         if (irASusDatos != null) {
-            boton("Alta y datos", false, () -> {
+            boton("Alta y datos  F2", false, () -> {
                 cerrar();
                 irASusDatos.run();
             });

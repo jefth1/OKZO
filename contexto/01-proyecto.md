@@ -44,11 +44,16 @@ Canasta básica mexicana (leche, huevo, tortillas, frijol, arroz, aceite…), sn
 13. El cliente de referencia es una **tienda de la esquina** tipo Oxxo: casi todo es producto con código y se vende por
     pieza, six, caja o cajetilla; la fruta y la verdura son lo menos. La báscula conectada **no** es prioridad.
 14. **Caja se acomoda como Abarrotes Punto de Venta 2.12** (1.2.2), el programa que ya usa el cliente: mismos botones,
-    mismo lugar y mismas teclas, con el aspecto de OKZO. Desde la 1.2.3 Caja abre solo con lo necesario y ese acomodo
-    completo se despliega con «Más opciones»; las teclas valen siempre. Un botón nuevo no se queda con una de esas teclas.
+    mismo lugar y mismas teclas, con el aspecto de OKZO. **Todos los botones se ven siempre** (en la 1.2.3 se escondieron tras
+    «Más opciones» y el dueño no lo quiso). Un botón nuevo no se queda con una de esas teclas.
 15. **Minimalista** (1.2.3): a la vista, solo lo útil; lo demás, en un desglose. Antes de agregar algo a una pantalla,
     decidir si va a la vista o en «Ver más». Lo que se puede capturar en la misma pantalla (la cantidad, el peso) no abre
-    una ventana.
+    una ventana. Caja es la excepción: enseña todos sus botones (decisión 14).
+16. **Casi sin ratón** (1.2.4): la tienda no tiene pantalla táctil y quien atiende no debería buscar el ratón. Todo lo
+    frecuente tiene su tecla, dibujada en su botón.
+17. En Caja, **un número y Enter es la cantidad y nunca agrega un producto** (1.2.4). La cantidad se teclea en su renglón: ni
+    ventana ni números en la pantalla. Un código corto se agrega con asterisco: `*5`.
+18. **Productos, Inventario y Categorías son una sola pantalla** (1.2.4), «Productos».
 
 ## Preguntas abiertas para el dueño
 - Horario permitido de venta de alcohol en Tampico (se dejó 10:00 a 22:00 provisional).

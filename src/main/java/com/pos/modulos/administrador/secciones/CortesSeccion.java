@@ -7,6 +7,7 @@ import com.pos.core.model.Caja.Turno;
 import com.pos.core.model.Reportes.CorteHistorial;
 import com.pos.core.model.Reportes.Periodo;
 import com.pos.core.util.Dinero;
+import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
 import com.pos.modulos.comun.Tablas;
@@ -41,20 +42,20 @@ public class CortesSeccion extends VistaSeccion {
         resumen.setWrapText(true);
         resumen.setMinHeight(Region.USE_PREF_SIZE);
 
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Turno", (CorteHistorial c) -> horario(c.turno()), false), 13));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Cajero", CortesSeccion::cajeros, false), 9));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Turno", (CorteHistorial c) -> horario(c.turno()), false), 12));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Cajero", CortesSeccion::cajeros, false), 8));
         TableColumn<CorteHistorial, String> ventas = Tablas.anchoMinimo(
-                Tablas.columna("Ventas", (CorteHistorial c) -> Integer.toString(c.ventas()), true), 5);
+                Tablas.columna("Ventas", (CorteHistorial c) -> Integer.toString(c.ventas()), true), 4.5);
         tabla.getColumns().add(ventas);
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Vendido", (CorteHistorial c) -> Dinero.formato(c.vendidoCentavos()), true), 8));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Vendido", (CorteHistorial c) -> Dinero.formato(c.vendidoCentavos()), true), 7));
         TableColumn<CorteHistorial, String> esperado = Tablas.anchoMinimo(Tablas.columna("Esperado",
-                (CorteHistorial c) -> c.turno().esperadoCentavos() == null ? "—" : Dinero.formato(c.turno().esperadoCentavos()), true), 8);
+                (CorteHistorial c) -> c.turno().esperadoCentavos() == null ? "—" : Dinero.formato(c.turno().esperadoCentavos()), true), 7);
         TableColumn<CorteHistorial, String> contado = Tablas.anchoMinimo(Tablas.columna("Contado",
-                (CorteHistorial c) -> c.turno().contadoCentavos() == null ? "—" : Dinero.formato(c.turno().contadoCentavos()), true), 8);
+                (CorteHistorial c) -> c.turno().contadoCentavos() == null ? "—" : Dinero.formato(c.turno().contadoCentavos()), true), 7);
         tabla.getColumns().add(esperado);
         tabla.getColumns().add(contado);
         secundarias(ventas, esperado, contado);
-        tabla.getColumns().add(Tablas.anchoMinimo(diferencia(), 11));
+        tabla.getColumns().add(Tablas.anchoMinimo(diferencia(), 10));
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> mostrarDetalle(n));
 
         tituloDetalle.getStyleClass().add("subtitulo");
@@ -114,24 +115,19 @@ public class CortesSeccion extends VistaSeccion {
         return (d < 0 ? "Faltante " : "Sobrante ") + Dinero.formato(Math.abs(d));
     }
 
-    /** "01/12/2026 08:00 a 15:30", "01/12/2026 22:00 a 02/12/2026 06:00" o "01/12/2026 08:00 · abierto". */
+    /** "01/12/26 08:00 a 15:30", "01/12/26 22:00 a 02/12/26 06:00" o "01/12/26 08:00 · abierto". */
     static String horario(Turno t) {
-        String inicio = momento(t.abiertoEn());
+        String inicio = Fechas.diaYHora(t.abiertoEn());
         if (t.abierto()) {
             return inicio + " · abierto";
         }
         boolean mismoDia = t.abiertoEn().substring(0, 10).equals(t.cerradoEn().substring(0, 10));
-        return inicio + " a " + (mismoDia ? t.cerradoEn().substring(11, 16) : momento(t.cerradoEn()));
+        return inicio + " a " + (mismoDia ? Fechas.hora(t.cerradoEn()) : Fechas.diaYHora(t.cerradoEn()));
     }
 
     /** Quién abrió y, si fue otra persona, quién cerró ("Ana López → Pedro Sánchez"). */
     private static String cajeros(CorteHistorial c) {
         return c.cerro() == null || c.cerro().equals(c.abrio()) ? c.abrio() : c.abrio() + " → " + c.cerro();
-    }
-
-    /** "2026-12-01 18:30:05" → "01/12/2026 18:30". */
-    private static String momento(String marca) {
-        return marca.substring(8, 10) + "/" + marca.substring(5, 7) + "/" + marca.substring(0, 4) + " " + marca.substring(11, 16);
     }
 
     @Override

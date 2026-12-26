@@ -43,7 +43,7 @@ public class ReportesSeccion extends VistaSeccion {
     private final Indicador promedio = new Indicador("Ticket promedio");
     private final Indicador devoluciones = new Indicador("Devoluciones");
     private final Indicador neto = new Indicador("Neto");
-    private final Indicador ganancia = new Indicador("Ganancia estimada");
+    private final Indicador ganancia = new Indicador("Ganancia antes de gastos");
     private final Label notaCosto = new Label();
     private final TableView<TotalDia> porDia = Tablas.nueva("No hay días en este periodo.");
     private final TableView<TotalTrabajador> porTrabajador = Tablas.nueva("Nadie cobró ni devolvió en este periodo.");
@@ -58,8 +58,9 @@ public class ReportesSeccion extends VistaSeccion {
         FlowPane otros = new FlowPane(promedio, devoluciones, neto);
         indicadores.getStyleClass().add("rejilla-indicadores");
         otros.getStyleClass().add("rejilla-indicadores");
-        Label explicacion = new Label("Neto = vendido − devoluciones. Ganancia estimada = neto − costo de lo vendido, "
-                + "con el costo que tenía cada producto al cobrarse. Para que salga bien, escribe el costo de cada uno en Productos.");
+        Label explicacion = new Label("Neto = vendido − devoluciones. Ganancia antes de gastos = neto − costo de lo vendido, "
+                + "con el costo que tenía cada producto al cobrarse; lo que queda después de los gastos está en Dinero. Para que "
+                + "salga bien, escribe el costo de cada uno en Productos.");
         explicacion.setWrapText(true);
         explicacion.setMinHeight(Region.USE_PREF_SIZE);
         explicacion.getStyleClass().add("texto-suave");

@@ -5,6 +5,7 @@ import com.pos.core.model.Paquete;
 import com.pos.core.model.Producto;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.Tablas;
@@ -24,8 +25,8 @@ public class PaquetesDialogo extends Dialogo<Void> {
             + "el paquete con «Agregar paquete».");
     private final Label hecho = new Label();
     private final Button agregar;
-    private final Button editar = new Button("Editar");
-    private final Button quitar = new Button("Quitar");
+    private final Button editar = BotonTecla.de("Editar  Enter");
+    private final Button quitar = BotonTecla.de("Quitar  Del");
 
     public PaquetesDialogo(Producto producto, boolean veCostos) {
         super("Paquetes de " + producto.nombre());
@@ -67,7 +68,7 @@ public class PaquetesDialogo extends Dialogo<Void> {
         hecho.setWrapText(true);
         cuerpo.getChildren().addAll(explicacion, tabla, acciones, hecho);
         boton("Cerrar  Esc", false, this::cerrar);
-        agregar = boton("Agregar paquete", true, () -> abrir(null));
+        agregar = boton("Agregar paquete  Ctrl+N", true, () -> abrir(null));
         agregar.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER) {
                 e.consume();
@@ -83,6 +84,7 @@ public class PaquetesDialogo extends Dialogo<Void> {
 
     private void cargar() {
         tabla.getItems().setAll(Contenedor.paquetes().de(producto.id()));
+        tabla.getSelectionModel().selectFirst();
         actualizarBotones();
     }
 

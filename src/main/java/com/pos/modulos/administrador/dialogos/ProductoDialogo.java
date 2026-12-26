@@ -12,12 +12,14 @@ import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.administrador.dialogos.Campos.CampoInvalido;
-import com.pos.modulos.comun.Elegible;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.Desglose;
 import com.pos.modulos.comun.Dialogo;
+import com.pos.modulos.comun.Elegible;
 import java.util.List;
 import java.util.Objects;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -30,8 +32,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 
 /**
- * Alta o edición de un producto. La existencia no se edita aquí: al dar de alta se captura la
- * existencia inicial (entra como movimiento ENTRADA); después cambia desde Inventario.
+ * Alta o edición de un producto, con su precio de mayoreo, sus paquetes y su categoría. La existencia no se edita aquí: al
+ * dar de alta se captura la inicial (entra como movimiento ENTRADA); después cambia con una entrada o un ajuste.
  *
  * <p>Un cajero (G3c) solo puede cambiar lo que el jefe le permite ({@link Alcance}); lo demás se ve en gris. Su alta
  * queda por aprobar. El jefe abre un producto por aprobar en modo «Revisar y aprobar», con lo que llegó con el alta.
@@ -42,7 +44,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
      * Qué puede cambiar quien abre el formulario. El servicio lo vuelve a exigir campo por campo.
      *
      * @param datos    nombre, código, categoría, proveedor y mínimo («Alta y edición de productos»)
-     * @param precios  precio, costo y unidad («Cambiar precios y costos»)
+     * @param precios  precio, costo, unidad, mayoreo y paquetes («Cambiar precios y costos»)
      * @param veCostos ve el costo (sin él, el campo no se muestra y el servicio conserva el guardado)
      * @param entradas captura lo que llegó con el alta («Registrar entradas»)
      */
@@ -62,6 +64,8 @@ public class ProductoDialogo extends Dialogo<Producto> {
      * lo guardado: si otra ventana lo cambió, no se pisa su cambio.
      */
     private DatosProducto original;
+    /** Lo que se vio al abrir: contra eso se nota un dedazo. */
+    private final DatosProducto alAbrir;
     /**
      * En qué unidad está pensado el valor de cada campo numérico (precio, costo, mínimo): la del producto
      * al abrir, la elegida cuando el jefe lo escribió, la de la otra ventana si se adoptó de ella, o la
@@ -83,8 +87,8 @@ public class ProductoDialogo extends Dialogo<Producto> {
     private boolean sincronizando;
     private final TextField codigo = new TextField();
     private final TextField nombre = new TextField();
-    /** Categoría, proveedor y mínimo: no hacen falta para empezar a venderlo. */
-    private final Desglose masDatos = new Desglose("PRODUCTO", "Más datos", "Menos datos");
+    /** Lo que no hace falta para empezar a venderlo. */
+    private final Desglose masDatos;
     private final ComboBox<Elegible> categoria = new ComboBox<>();
     private final ComboBox<Elegible> proveedor = new ComboBox<>();
     private final ToggleGroup unidad = new ToggleGroup();
@@ -94,11 +98,15 @@ public class ProductoDialogo extends Dialogo<Producto> {
     private final TextField costo = new TextField();
     private final Label margen = new Label();
     private final TextField minimo = new TextField();
+    private final TextField mayoreo = new TextField();
     private final TextField inicial = new TextField();
     private final Label ayudaUnidad = new Label();
     private final Label etiquetaPrecio = new Label();
     private final Label etiquetaCosto = new Label();
     private final Label etiquetaMinimo = new Label();
+    private final Label etiquetaMayoreo = new Label();
+    /** A dónde vuelve el foco al cerrar una ventana que se abrió desde aquí (null: donde empieza). */
+    private Node volverA;
     private final CheckBox alcohol = new CheckBox("Es bebida alcohólica (Caja no la vende fuera del horario permitido)");
 
     /**
@@ -122,12 +130,16 @@ public class ProductoDialogo extends Dialogo<Producto> {
         this.puedePrecio = alcance.jefe() || alcance.precios()
                 || (alcance.datos() && (actual == null || actual.porAprobar()));
         this.original = actual == null ? null : DatosProducto.de(actual);
+        this.alAbrir = original;
+        this.masDatos = new Desglose("PRODUCTO", alcance.precios() ? "Más datos: mayoreo, paquetes, categoría…"
+                : "Más datos: categoría, proveedor…", "Menos datos").conTecla();
         tarjeta.getStyleClass().add("dialogo-ancho");
 
-        codigo.setPromptText("Escanéalo o escríbelo; vacío si no tiene");
+        recibeCodigos(codigo).setPromptText("Escanéalo o escríbelo; vacío si no tiene");
         nombre.setPromptText("Por ejemplo: Leche entera 1 L");
         precio.setPromptText("Por ejemplo 29.50");
         costo.setPromptText("A cuánto lo compras (opcional)");
+        mayoreo.setPromptText("Vacío si no tiene");
 
         llenar(categoria, "Sin categoría", categorias.stream().map(c -> new Elegible(c.id(), c.nombre())).toList(),
                 actual == null ? null : actual.categoriaId());
@@ -136,8 +148,8 @@ public class ProductoDialogo extends Dialogo<Producto> {
 
         pieza.setUserData(Unidad.PIEZA);
         kilo.setUserData(Unidad.KG);
-        pieza.getStyleClass().add("chip");
-        kilo.getStyleClass().add("chip");
+        BotonTecla.ponerEn(pieza, "F5").getStyleClass().add("chip");
+        BotonTecla.ponerEn(kilo, "F6").getStyleClass().add("chip");
         pieza.setToggleGroup(unidad);
         kilo.setToggleGroup(unidad);
         Controles.evitarDeseleccion(unidad);
@@ -156,6 +168,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
             precio.setText(Campos.montoParaEditar(actual.precioCentavos()));
             costo.setText(actual.costoCentavos() == 0 ? "" : Campos.montoParaEditar(actual.costoCentavos()));
             minimo.setText(actual.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(actual.unidad(), actual.stockMinimo()));
+            mayoreo.setText(monto(actual.mayoreoCentavos()));
             alcohol.setSelected(actual.esAlcohol());
         }
         precio.textProperty().addListener((o, a, n) -> actualizarMargen());
@@ -188,7 +201,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
 
         // El lector de códigos manda Enter al final: en el código, Enter pasa al nombre (no guarda a medias)
         codigo.setOnAction(e -> nombre.requestFocus());
-        for (TextField campo : List.of(nombre, precio, costo, minimo, inicial)) {
+        for (TextField campo : List.of(nombre, precio, costo, minimo, mayoreo, inicial)) {
             // Al aprobar, Enter lleva primero a la marca de alcohol (para verla antes de aprobar); Enter ahí aprueba
             campo.setOnAction(e -> {
                 if (pendiente != null) {
@@ -198,15 +211,6 @@ public class ProductoDialogo extends Dialogo<Producto> {
                 }
             });
         }
-        if (pendiente != null) {
-            alcohol.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
-                if (e.getCode() == javafx.scene.input.KeyCode.ENTER) {
-                    e.consume();
-                    guardar();
-                }
-            });
-        }
-
         HBox chips = new HBox(pieza, kilo);
         chips.getStyleClass().add("fila");
         GridPane rejilla = new GridPane();
@@ -244,8 +248,15 @@ public class ProductoDialogo extends Dialogo<Producto> {
         } else {
             rejilla.add(alcohol, 0, 5, 2, 1);
         }
-        // Lo que no hace falta para empezar a venderlo, desplegable
-        javafx.scene.layout.VBox suCategoria = Campos.campo("Categoría", categoria);
+        Button nuevaCategoria = new Button("Nueva…");
+        nuevaCategoria.setOnAction(e -> nuevaCategoria());
+        HBox conNueva = new HBox(categoria);
+        conNueva.getStyleClass().add("fila");
+        HBox.setHgrow(categoria, Priority.ALWAYS);
+        if (alcance.jefe()) {
+            conNueva.getChildren().add(nuevaCategoria);
+        }
+        javafx.scene.layout.VBox suCategoria = Campos.campo("Categoría", conNueva);
         javafx.scene.layout.VBox suProveedor = Campos.campo("Proveedor", proveedor, proveedores.isEmpty()
                 ? new Label("Aún no hay proveedores: se agregan en la sección Proveedores.") : null);
         javafx.scene.layout.VBox suMinimo = conEtiqueta(etiquetaMinimo, minimo);
@@ -254,13 +265,28 @@ public class ProductoDialogo extends Dialogo<Producto> {
         rejilla.add(suProveedor, 1, 9);
         rejilla.add(suMinimo, 0, 10);
         masDatos.nodos(suCategoria, suProveedor, suMinimo);
+        if (alcance.precios()) {
+            javafx.scene.layout.VBox suMayoreo = conEtiqueta(etiquetaMayoreo, mayoreo);
+            rejilla.add(suMayoreo, 1, 10);
+            masDatos.nodos(suMayoreo);
+            if (actual != null && pendiente == null) {
+                Button paquetes = new Button("Paquetes (six, caja…)");
+                paquetes.disableProperty().bind(kilo.selectedProperty()); // lo que va por kilo no lleva paquetes
+                paquetes.setOnAction(e -> {
+                    volverA = paquetes;
+                    new PaquetesDialogo(actual, alcance.veCostos()).mostrar(capas(), nada -> { });
+                });
+                rejilla.add(paquetes, 0, 11);
+                masDatos.nodos(paquetes);
+            }
+        }
         if (pendiente != null) {
             rejilla.add(Campos.campo("Lo que llegó con el alta", inicial, new Label(pendiente.cantidad() > 0
                     ? "Lo capturó " + pendiente.propuestoPor() + ". Entra al inventario al aprobar."
                     : "No capturó mercancía. Si llegó, escríbela: entra al inventario al aprobar.")), 0, 7, 2, 1);
         } else if (actual == null && alcance.jefe()) {
             rejilla.add(Campos.campo("Existencia inicial", inicial,
-                    new Label("Lo que tienes hoy en tienda. Después se cambia desde Inventario.")), 0, 7, 2, 1);
+                    new Label("Lo que tienes hoy en tienda. Después cambia con «Registrar entrada».")), 0, 7, 2, 1);
         } else if (actual == null && alcance.entradas()) {
             rejilla.add(Campos.campo("Lo que llegó", inicial,
                     new Label("Queda pendiente: entra al inventario cuando el jefe apruebe el producto.")), 0, 7, 2, 1);
@@ -272,7 +298,8 @@ public class ProductoDialogo extends Dialogo<Producto> {
         } else {
             Label existencia = new Label(actual.unidad().formato(actual.existencia()));
             existencia.getStyleClass().add("cifra");
-            rejilla.add(Campos.campo("Existencia", existencia, new Label("Se cambia desde Inventario.")), 0, 7, 2, 1);
+            rejilla.add(Campos.campo("Existencia", existencia,
+                    new Label("Cambia con «Registrar entrada» o «Ajustar existencia».")), 0, 7, 2, 1);
         }
         if (!alcance.datos()) {
             alcohol.setDisable(true); // marcar alcohol es dato del producto («Alta y edición»)
@@ -303,6 +330,35 @@ public class ProductoDialogo extends Dialogo<Producto> {
 
         botonCancelar();
         boton(pendiente != null ? "Aprobar  Enter" : "Guardar  Enter", true, this::guardar);
+    }
+
+    /** Lo que ya se buscó y no estaba: no se vuelve a escribir. */
+    public void proponer(String suCodigo, String suNombre) {
+        codigo.setText(suCodigo);
+        nombre.setText(suNombre);
+        volverA = suCodigo.isEmpty() ? codigo : nombre;
+    }
+
+    /** Con el foco en cualquier campo, el código escaneado cae en el suyo (si aún no tiene otro). */
+    @Override
+    protected boolean alEscanear(String leido) {
+        if (codigo.isDisabled() || !codigo.getText().isBlank() && !codigo.getText().trim().equals(leido)) {
+            return false;
+        }
+        codigo.setText(leido);
+        return true;
+    }
+
+    private void nuevaCategoria() {
+        volverA = categoria;
+        new CategoriaDialogo(null).mostrar(capas(), c -> {
+            recargarOpciones();
+            elegir(categoria, c.id());
+        });
+    }
+
+    private static String monto(Long centavos) {
+        return centavos == null || centavos == 0 ? "" : Campos.montoParaEditar(centavos);
     }
 
     /** Qué hace este formulario, según quién lo abre y para qué. */
@@ -364,6 +420,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
         etiquetaPrecio.setText("Precio de venta por " + (kg ? "kilo" : "pieza"));
         etiquetaCosto.setText("Costo por " + (kg ? "kilo" : "pieza"));
         etiquetaMinimo.setText("Stock mínimo en " + (kg ? "kilos" : "piezas") + " (avisa para resurtir)");
+        etiquetaMayoreo.setText("Mayoreo por " + (kg ? "kilo" : "pieza") + " (en Caja, F11)");
     }
 
     /** Un campo con su rótulo (que cambia con la unidad). */
@@ -409,7 +466,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
                 c.getStyleClass().add("campo-a-revisar");
             }
         }
-        if (pendientes.contains(minimo)) {
+        if (pendientes.contains(minimo) || pendientes.contains(mayoreo)) {
             masDatos.abrirPorAhora();
         }
     }
@@ -489,11 +546,20 @@ public class ProductoDialogo extends Dialogo<Producto> {
             long precioCentavos = Campos.leerMonto(precio, "el precio de venta", null);
             long costoCentavos = Campos.leerMonto(costo, "el costo", 0L);
             long minimoMilesimas = Campos.leerCantidad(minimo, u, "el stock mínimo");
+            Long mayoreoCentavos = !alcance.precios() ? original == null ? null : original.mayoreoCentavos()
+                    : mayoreo.getText().isBlank() ? null : (Long) Campos.leerMonto(mayoreo, "el precio de mayoreo", null);
+            if (mayoreoCentavos != null && alcance.precios() && mayoreoCentavos >= precioCentavos) {
+                throw new CampoInvalido(mayoreo, "El mayoreo (" + Dinero.formato(mayoreoCentavos) + ") debe ser menor que el "
+                        + "precio normal (" + Dinero.formato(precioCentavos) + "). Si ya no tiene, déjalo vacío.");
+            }
             long inicialMilesimas = actual == null || pendiente != null
                     ? Campos.leerCantidad(inicial, u, nombreDe(inicial)) : 0;
             DatosProducto datos = new DatosProducto(codigo.getText(), nombre.getText(),
                     categoria.getValue().id(), proveedor.getValue().id(), u, precioCentavos, costoCentavos,
-                    minimoMilesimas, alcohol.isSelected());
+                    minimoMilesimas, alcohol.isSelected(), mayoreoCentavos);
+            if (!confirmado(dudas(datos))) {
+                return;
+            }
             guardado = actual == null
                     ? Contenedor.productos().crear(datos, inicialMilesimas)
                     : pendiente != null
@@ -501,7 +567,7 @@ public class ProductoDialogo extends Dialogo<Producto> {
                             : Contenedor.productos().editar(actual.id(), original, datos);
         } catch (CampoInvalido e) {
             error(e.getMessage());
-            if (e.campo == minimo) {
+            if (e.campo == minimo || e.campo == mayoreo) {
                 masDatos.abrirPorAhora();
             }
             e.campo.requestFocus();
@@ -548,6 +614,36 @@ public class ProductoDialogo extends Dialogo<Producto> {
         }
     }
 
+    /**
+     * El código mal tecleado, un producto que ya existe, un dedazo en el precio (2950 por 29.50) o uno con el que se pierde
+     * dinero. Solo de lo que se capturó ahora; al aprobar, de todo: lo capturó otro.
+     */
+    private List<Duda> dudas(DatosProducto d) {
+        List<Duda> dudas = new java.util.ArrayList<>();
+        DatosProducto ya = pendiente != null ? null : original;
+        String suCodigo = Campos.dudaDeCodigo(codigo, ya == null ? null : ya.codigoBarras());
+        if (suCodigo != null) {
+            dudas.add(new Duda(suCodigo, codigo));
+        }
+        if (ya == null || !ya.nombre().equals(d.nombre().trim())) {
+            Contenedor.productos().conNombre(d.nombre(), actual == null ? null : actual.id()).ifPresent(p -> dudas.add(new Duda(
+                    "Ya tienes otro «" + p.nombre() + "», a " + Dinero.formato(p.precioCentavos())
+                            + (p.codigoBarras() == null ? "" : " y con el código " + p.codigoBarras())
+                            + (p.activo() ? "." : " (desactivado)."), nombre)));
+        }
+        // Contra el precio que se vio al abrir: si otra ventana lo cambió, eso ya se avisa aparte
+        long antes = alAbrir == null || alAbrir.unidad() != d.unidad() ? 0 : alAbrir.precioCentavos();
+        boolean otroPrecio = ya == null || ya.precioCentavos() != d.precioCentavos();
+        if (antes > 0 && (d.precioCentavos() >= antes * 3 || d.precioCentavos() * 3 <= antes)) {
+            dudas.add(new Duda("El precio pasa de " + Dinero.formato(antes) + " a " + Dinero.formato(d.precioCentavos())
+                    + ".", precio));
+        } else if (d.costoCentavos() > d.precioCentavos() && (otroPrecio || ya.costoCentavos() != d.costoCentavos())) {
+            dudas.add(new Duda("Se vende a " + Dinero.formato(d.precioCentavos()) + " y cuesta "
+                    + Dinero.formato(d.costoCentavos()) + ": pierdes dinero.", otroPrecio ? precio : costo));
+        }
+        return dudas;
+    }
+
     /** Vuelve a leer las categorías y proveedores (otra ventana pudo crear uno), conservando lo elegido. */
     private void recargarOpciones() {
         try {
@@ -586,6 +682,8 @@ public class ProductoDialogo extends Dialogo<Producto> {
         sincronizarNumero(costo, original.costoCentavos() == 0 ? "" : Campos.montoParaEditar(original.costoCentavos()),
                 vigente.costoCentavos() == 0 ? "" : Campos.montoParaEditar(vigente.costoCentavos()), "el costo", ambos,
                 mismoMonto, vigente.unidad());
+        sincronizarNumero(mayoreo, monto(original.mayoreoCentavos()), monto(vigente.mayoreoCentavos()), "el mayoreo", ambos,
+                mismoMonto, vigente.unidad());
         java.util.function.BiPredicate<String, String> mismaCantidad = (a, b) -> mismaCantidad(a, b, original.unidad());
         sincronizarNumero(minimo, original.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(original.unidad(), original.stockMinimo()),
                 vigente.stockMinimo() == 0 ? "" : Campos.cantidadParaEditar(vigente.unidad(), vigente.stockMinimo()),
@@ -621,13 +719,14 @@ public class ProductoDialogo extends Dialogo<Producto> {
         return List.copyOf(ambos);
     }
 
-    /** Campos cuyo valor depende de la unidad: precio, costo, mínimo y, en un alta, la existencia inicial. */
+    /** Campos cuyo valor depende de la unidad: precio, costo, mínimo, mayoreo y, en un alta, la existencia inicial. */
     private List<TextField> numericos() {
-        return actual == null || pendiente != null ? List.of(precio, costo, minimo, inicial) : List.of(precio, costo, minimo);
+        return actual == null || pendiente != null ? List.of(precio, costo, minimo, mayoreo, inicial)
+                : List.of(precio, costo, minimo, mayoreo);
     }
 
     private String nombreDe(TextField c) {
-        return c == precio ? "el precio" : c == costo ? "el costo"
+        return c == precio ? "el precio" : c == costo ? "el costo" : c == mayoreo ? "el mayoreo"
                 : c == inicial ? (actual == null && alcance.jefe() ? "la existencia inicial" : "lo que llegó")
                 : "el stock mínimo";
     }
@@ -642,13 +741,13 @@ public class ProductoDialogo extends Dialogo<Producto> {
 
     /** "$16.00" o "12" (sin el nombre del campo). */
     private String cifra(TextField c) {
-        return (c == precio || c == costo ? "$" : "") + c.getText().trim();
+        return (c == precio || c == costo || c == mayoreo ? "$" : "") + c.getText().trim();
     }
 
     /** "precio $16.00" para la confirmación de valores en duda. */
     private String describir(TextField c) {
         String valor = c.getText().trim();
-        return (c == precio ? "precio $" : c == costo ? "costo $" : c == inicial ? "existencia inicial " : "stock mínimo ") + valor;
+        return (c == precio ? "precio $" : c == costo ? "costo $" : c == mayoreo ? "mayoreo $" : c == inicial ? "existencia inicial " : "stock mínimo ") + valor;
     }
 
     /**
@@ -722,8 +821,9 @@ public class ProductoDialogo extends Dialogo<Producto> {
                 });
     }
 
+    /** Al editar, el precio: es lo que más se cambia. */
     @Override
     protected Node enfoqueInicial() {
-        return actual == null ? codigo : nombre;
+        return volverA != null ? volverA : actual == null ? codigo : puedePrecio ? precio : nombre;
     }
 }

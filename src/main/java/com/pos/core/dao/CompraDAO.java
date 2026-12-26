@@ -11,7 +11,7 @@ import java.util.Optional;
 
 /**
  * Compras a proveedores. Sus productos son las entradas de {@code movimientos_inventario} con su {@code compra_id}; una
- * entrada con costo registrada suelta desde Inventario también cuenta como dinero invertido.
+ * entrada con costo registrada suelta desde Productos también cuenta como dinero invertido.
  */
 public interface CompraDAO {
 

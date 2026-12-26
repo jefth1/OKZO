@@ -1,7 +1,5 @@
 package com.pos.modulos.administrador.secciones;
 
-import javafx.scene.control.TableColumn;
-import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Contacto;
 import com.pos.core.model.DiasVisita;
@@ -20,6 +18,7 @@ import com.pos.modulos.administrador.Seccion;
 import com.pos.modulos.administrador.dialogos.CompraDialogo;
 import com.pos.modulos.administrador.dialogos.ContactoDialogo;
 import com.pos.modulos.administrador.dialogos.PagarCompraDialogo;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Tablas;
 import com.pos.modulos.trabajador.dialogos.AutorizacionDialogo;
@@ -31,11 +30,11 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -54,9 +53,9 @@ public class ProveedoresSeccion extends VistaSeccion {
 
     private final Label hoyVienen = new Label();
     private final CheckBox desactivados = new CheckBox("Ver desactivados");
-    private final Button compra = Botones.conTecla("Registrar compra  Ctrl+E");
-    private final Button nuevo = Botones.conTecla("Nuevo proveedor  Ctrl+N");
-    private final Button editar = Botones.conTecla("Editar  Enter");
+    private final BotonTecla compra = BotonTecla.de("Registrar compra  Ctrl+E");
+    private final BotonTecla nuevo = BotonTecla.de("Nuevo proveedor  Ctrl+N");
+    private final BotonTecla editar = BotonTecla.de("Editar  Enter");
     private final Button estado = new Button("Desactivar");
     private final TableView<Contacto> tabla = Tablas.nueva("");
     private final TableView<ProductoDeProveedor> productos = Tablas.nueva("");
@@ -89,7 +88,7 @@ public class ProveedoresSeccion extends VistaSeccion {
         tabla.getColumns().add(viene);
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Próxima visita", this::proximaVisita, false), 8));
         TableColumn<Contacto, String> ultima = Tablas.anchoMinimo(Tablas.columna("Última compra",
-                (Contacto c) -> fecha(cifras(c).ultimaCompra()), false), 8);
+                (Contacto c) -> Fechas.dia(cifras(c).ultimaCompra()), false), 8);
         tabla.getColumns().add(ultima);
         secundarias(viene, ultima);
         if (veCostos()) {
@@ -157,7 +156,7 @@ public class ProveedoresSeccion extends VistaSeccion {
         productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Producto", (ProductoDeProveedor p) -> p.producto().nombre(), false), 15));
         productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Hay", (ProductoDeProveedor p) -> existencia(p.producto()), true), 9));
         TableColumn<ProductoDeProveedor, String> ultima = Tablas.anchoMinimo(Tablas.columna("Última compra",
-                (ProductoDeProveedor p) -> fecha(p.ultimaCompra()), false), 8);
+                (ProductoDeProveedor p) -> Fechas.dia(p.ultimaCompra()), false), 8);
         TableColumn<ProductoDeProveedor, String> llegaron = Tablas.anchoMinimo(Tablas.columna("Han llegado",
                 (ProductoDeProveedor p) -> p.producto().unidad().formato(p.cantidadComprada()), true), 7);
         productos.getColumns().add(ultima);
@@ -171,7 +170,7 @@ public class ProveedoresSeccion extends VistaSeccion {
             productos.getColumns().add(gastado);
             secundarias(gastado);
         }
-        compras.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Fecha", (Compra c) -> fecha(c.fecha()), false), 6.5));
+        compras.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Fecha", (Compra c) -> Fechas.dia(c.fecha()), false), 6.5));
         compras.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Qué se compró", ProveedoresSeccion::queSeCompro, false), 17));
         compras.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Total", (Compra c) -> Dinero.formato(c.totalCentavos()), true), 8));
         compras.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Pago", ProveedoresSeccion::textoPago, false), 10));
@@ -220,10 +219,6 @@ public class ProveedoresSeccion extends VistaSeccion {
         return (p.marcaResurtir() == null ? "" : p.marcaResurtir() + " · ") + p.unidad().formato(p.existencia());
     }
 
-    static String fecha(String marca) {
-        return marca == null ? "—" : marca.substring(8, 10) + "/" + marca.substring(5, 7) + "/" + marca.substring(2, 4);
-    }
-
     private static String queSeCompro(Compra c) {
         String que = c.sinProductos() ? "Faltan sus productos" : c.productos() == 1 ? c.detalle()
                 : c.productos() + " productos: " + c.detalle();
@@ -232,7 +227,7 @@ public class ProveedoresSeccion extends VistaSeccion {
 
     private static String textoPago(Compra c) {
         if (c.suelta()) {
-            return "Entrada de Inventario";
+            return "Entrada de mercancía";
         }
         return c.pago() == Pago.PENDIENTE ? "Se debe" : c.pago() == Pago.CAJA ? "De la caja" : "Con otro dinero";
     }
@@ -247,19 +242,6 @@ public class ProveedoresSeccion extends VistaSeccion {
     @Override
     public Node enfoqueInicial() {
         return tabla.getItems().isEmpty() ? nuevo : tabla;
-    }
-
-    @Override
-    public boolean atajo(KeyEvent e) {
-        if (e.isShortcutDown() && e.getCode() == KeyCode.N) {
-            nuevo();
-            return true;
-        }
-        if (e.isShortcutDown() && e.getCode() == KeyCode.E && compra.isManaged()) {
-            registrarCompra();
-            return true;
-        }
-        return false;
     }
 
     /** @return true si la lista quedó al día */
@@ -384,7 +366,7 @@ public class ProveedoresSeccion extends VistaSeccion {
     private void anular() {
         Compra c = compras.getSelectionModel().getSelectedItem();
         panel.mostrar(new AutorizacionDialogo(Operacion.ANULAR_DINERO, "Anular la compra a " + c.proveedor() + " del "
-                + fecha(c.fecha()) + " por " + Dinero.formato(c.totalCentavos()) + "."
+                + Fechas.dia(c.fecha()) + " por " + Dinero.formato(c.totalCentavos()) + "."
                 + (c.sinProductos() ? "" : " Lo que entró saldrá del inventario.")
                 + (c.porPagar() ? "" : " Su pago también se anula; si salió de la caja y ya se hizo ese corte, el corte no cambia.")),
                 a -> {
