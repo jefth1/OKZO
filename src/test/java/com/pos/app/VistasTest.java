@@ -3570,10 +3570,12 @@ class VistasTest {
                             .filter(t -> t != null && t.startsWith("Hoy te")).findFirst().orElse("nada")));
             assertEquals("Hoy te visitan Bimbo y Lácteos Lala", visto.get());
             Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE);
+            Sesion.iniciar(jefe, grande); // las columnas se miden con la letra de quien entró
             capturar(Vista.PANEL_TRABAJADOR, grande, "23a-caja-salida-1000x640", raiz -> abrirDinero(raiz), 1000, 640);
             capturar(Vista.PANEL_ADMINISTRADOR, grande, "23b-compra-1000x640", raiz -> abrirCompra(raiz, lala), 1000, 640);
             capturar(Vista.PANEL_ADMINISTRADOR, grande, "23c-proveedores-1000x640", raiz -> elegirProveedor(raiz, lala), 1000, 640);
             capturar(Vista.PANEL_ADMINISTRADOR, grande, "23d-dinero-1000x640", raiz -> navegar(raiz, "Dinero"), 1000, 640);
+            Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
         } finally {
             if (!Sesion.activa()) {
                 Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
@@ -3977,6 +3979,7 @@ class VistasTest {
                         raiz.layout();
                         assertEquals(List.of(), List.copyOf(CssParser.errorsProperty()), "Errores de CSS en " + vista);
                         menuCompleto(raiz);
+                        Cifras.completas(raiz);
                         imagen.complete(escena.snapshot(null));
                     } catch (Throwable t) {
                         imagen.completeExceptionally(t);

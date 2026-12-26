@@ -164,24 +164,24 @@ public class ProductosSeccion extends VistaSeccion {
      */
     private void columnas() {
         TableColumn<Producto, String> codigo = Tablas.anchoMinimo(
-                Tablas.columna("Código", p -> p.codigoBarras() == null ? "—" : p.codigoBarras(), false), 8.2);
+                Tablas.columna("Código", p -> p.codigoBarras() == null ? "—" : p.codigoBarras(), false), 8);
         TableColumn<Producto, String> suCategoria = Tablas.anchoMinimo(Tablas.columna("Categoría",
-                p -> p.categoriaId() == null ? "—" : nombresCategoria.getOrDefault(p.categoriaId(), "—"), false), 6.6);
+                p -> p.categoriaId() == null ? "—" : nombresCategoria.getOrDefault(p.categoriaId(), "—"), false), 5.5);
         tabla.getColumns().add(codigo);
-        tabla.getColumns().add(Tablas.anchoMinimo(CeldasProducto.nombre(), 13));
+        tabla.getColumns().add(Tablas.anchoMinimo(CeldasProducto.nombre(), 14.5));
         tabla.getColumns().add(suCategoria);
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Precio",
-                p -> Dinero.formato(p.precioCentavos()) + (p.esGranel() ? " / kg" : ""), true), 7.7));
+                p -> Dinero.formato(p.precioCentavos()) + (p.esGranel() ? " / kg" : ""), true), 6.8));
         secundarias(codigo, suCategoria);
         if (veCostos()) { // un cajero sin «Cambiar precios y costos» no ve costos (el servicio tampoco se los da)
             TableColumn<Producto, String> costo = Tablas.anchoMinimo(Tablas.columna("Costo",
-                    p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6);
+                    p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 5.2);
             tabla.getColumns().add(costo);
             secundarias(costo);
         }
-        tabla.getColumns().add(Tablas.anchoMinimo(CeldasProducto.existencia(), 9.2));
+        tabla.getColumns().add(Tablas.anchoMinimo(CeldasProducto.existencia(), 10.4));
         TableColumn<Producto, String> minimo = Tablas.anchoMinimo(Tablas.columna("Mínimo",
-                p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 5.3);
+                p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 5.2);
         tabla.getColumns().add(minimo);
         secundarias(minimo);
     }

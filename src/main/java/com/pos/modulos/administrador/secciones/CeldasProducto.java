@@ -8,6 +8,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 
 /** Columnas de producto con sus marcas: "Alcohol" (acento), "Por aprobar" y "Bajo" (aviso) y "Desactivado". */
 final class CeldasProducto {
@@ -33,13 +34,13 @@ final class CeldasProducto {
                 caja.getStyleClass().add("fila");
                 caja.setAlignment(Pos.CENTER_LEFT);
                 if (p.esAlcohol()) {
-                    caja.getChildren().add(marca("Alcohol", "etiqueta-alcohol"));
+                    caja.getChildren().add(entero(marca("Alcohol", "etiqueta-alcohol")));
                 }
                 if (p.porAprobar()) {
-                    caja.getChildren().add(marca("Por aprobar", "etiqueta-stock-bajo"));
+                    caja.getChildren().add(entero(marca("Por aprobar", "etiqueta-stock-bajo")));
                 }
                 if (!p.activo()) {
-                    caja.getChildren().add(marca("Desactivado", "etiqueta-inactivo"));
+                    caja.getChildren().add(entero(marca("Desactivado", "etiqueta-inactivo")));
                 }
                 setGraphic(caja);
                 setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
@@ -69,7 +70,7 @@ final class CeldasProducto {
                 if (p.requiereResurtir()) {
                     caja.getChildren().add(marca(p.marcaResurtir(), "etiqueta-stock-bajo"));
                 }
-                caja.getChildren().add(new Label(p.unidad().formato(p.existencia())));
+                caja.getChildren().add(entero(new Label(p.unidad().formato(p.existencia()))));
                 setGraphic(caja);
                 setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
             }
@@ -80,6 +81,12 @@ final class CeldasProducto {
     private static Label marca(String texto, String clase) {
         Label l = new Label(texto);
         l.getStyleClass().add(clase);
+        return l;
+    }
+
+    /** Si falta lugar, se recorta lo de al lado y no esto. */
+    private static Label entero(Label l) {
+        l.setMinWidth(Region.USE_PREF_SIZE);
         return l;
     }
 }

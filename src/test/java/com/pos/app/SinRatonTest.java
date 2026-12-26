@@ -326,6 +326,7 @@ class SinRatonTest {
                         assertTrue(b.getWidth() + 0.5 >= b.prefWidth(-1), "Recortado: " + b.getText());
                     }
                 }
+                Cifras.completas(raiz);
                 return aPng(escena.snapshot(null));
             });
             javax.imageio.ImageIO.write(png, "png", Path.of("target", "capturas", nombre + ".png").toFile());
