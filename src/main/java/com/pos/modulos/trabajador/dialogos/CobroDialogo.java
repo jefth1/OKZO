@@ -45,8 +45,11 @@ import javafx.scene.layout.VBox;
  * Cobro (F12) con pagos combinados. Las cifras (restante y cambio) salen de
  * {@link VentaService#calcularCobro}: las mismas reglas que aplica el servicio al cobrar.
  *
- * <p>«Pagó Con» trae escrito lo que falta: Enter cobra exacto en un paso. Si el monto escrito no alcanza, se agrega como un
- * pago y se sigue con lo que falta. F1 cobra e imprime, F2 cobra sin imprimir y Enter hace lo que diga Configuración.
+ * <p>«Pagó Con» trae escrito el total: Enter cobra exacto en un paso. Si el monto escrito no alcanza, se agrega como un pago
+ * y «Pagó Con» queda en blanco: un Enter de más no da por recibido un dinero que nadie entregó. Se termina escribiendo otro
+ * monto o eligiendo con qué paga el resto, que entonces sí se propone.
+ *
+ * <p>F1 cobra e imprime, F2 cobra sin imprimir y Enter hace lo que diga Configuración.
  */
 public class CobroDialogo extends Dialogo<VentaCobrada> {
 
@@ -57,12 +60,12 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
     private final TextField monto = new TextField();
     private final TextField referencia = new TextField();
     private final ListView<Pago> lista = new ListView<>();
-    private final Label restante = new Label();
-    private final Label cambio = new Label();
+    /** Una sola cifra: lo que falta mientras falte, y después el cambio. */
+    private final Label queCifra = etiqueta("");
+    private final Label cifra = new Label();
     private final Label notaPuesta = new Label();
-    /** Lo que falta solo se dice cuando falta. */
-    private final Label falta = new Label("Falta:");
-    private final HBox filaCambio = new HBox(cambio, falta, restante);
+    /** Lo que se puso solo en «Pagó Con»: si dice otra cosa, lo escribió quien cobra. */
+    private String propuesto = "";
     private final Button quitar;
     private final Button agregar;
     private final boolean hayImpresora = Impresion.hayImpresora();
@@ -93,7 +96,9 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
             if (m == MetodoPago.FIADO && !seFia()) {
                 continue; // la tienda no fía, o este cajero no tiene permiso
             }
-            fila.getChildren().add(formaDePago(m, metodos));
+            ToggleButton forma = formaDePago(m, metodos);
+            forma.setOnAction(e -> proponer());
+            fila.getChildren().add(forma);
         }
         Controles.evitarDeseleccion(metodos);
         metodos.selectToggle(metodos.getToggles().get(0));
@@ -112,13 +117,15 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         cambiarCliente.setMinWidth(Region.USE_PREF_SIZE);
         cambiarCliente.setOnAction(e -> elegirCliente());
 
-        monto.setPromptText("Monto (vacío = lo que falta)");
         monto.getStyleClass().add("campo-escaneo");
         monto.setOnAction(e -> cobrar((Boolean) null));
         referencia.setOnAction(e -> cobrar((Boolean) null));
         ayudaEnter.getStyleClass().add("texto-suave");
         ayudaEnter.setWrapText(true);
-        monto.textProperty().addListener((o, a, n) -> mostrarCifras());
+        monto.textProperty().addListener((o, a, n) -> {
+            limpiarError(); // el aviso era por el monto de antes
+            mostrarCifras();
+        });
         agregar = BotonTecla.de("Agregar pago  Enter");
         agregar.setOnAction(e -> agregar()); // el botón solo agrega: el cajero revisa y luego cobra
         agregar.setMinWidth(Region.USE_PREF_SIZE);
@@ -145,14 +152,13 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
                 cuanto.getStyleClass().add("cifra");
                 Region espacio = new Region();
                 HBox.setHgrow(espacio, Priority.ALWAYS);
-                setGraphic(new HBox(que, espacio, cuanto));
+                HBox renglon = new HBox(que, espacio, cuanto);
+                renglon.setAlignment(Pos.CENTER_LEFT);
+                setGraphic(renglon);
             }
         });
 
-        restante.getStyleClass().add("cifra");
-        cambio.getStyleClass().addAll("cifra-grande", "cambio");
-        filaCambio.getStyleClass().add("fila");
-        filaCambio.setAlignment(Pos.BASELINE_LEFT);
+        cifra.getStyleClass().add("cifra-grande");
 
         quitar = accion("Quitar último pago  F3", false, this::quitarUltimo);
         notaPuesta.setWrapText(true);
@@ -172,7 +178,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         montos.add(formas, 0, 1, 2, 1);
         montos.addRow(2, etiqueta("Pagó Con:"), filaMonto);
         montos.add(referencia, 1, 3);
-        montos.addRow(4, etiqueta("Su Cambio:"), filaCambio);
+        montos.addRow(4, queCifra, cifra);
         VBox pago = new VBox(montos, ayudaEnter, lista, notaPuesta);
         pago.getStyleClass().add("grupo");
         pago.setMinWidth(0);
@@ -271,6 +277,9 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
             new CuentasDialogo(true).alCerrar(() -> Platform.runLater(() -> {
                 if (cliente == null) {
                     metodos.selectToggle(metodos.getToggles().get(0));
+                    if (sinEscribir()) {
+                        actualizar();
+                    }
                 }
             })).mostrar(capas(), c -> {
                 cliente = c;
@@ -278,7 +287,8 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
                 pagos.replaceAll(p -> p.metodo() == MetodoPago.FIADO
                         ? new Pago(MetodoPago.FIADO, p.montoCentavos(), c.nombre()) : p);
                 prepararReferencia();
-                actualizar();
+                proponer();
+                mostrarPagos();
             });
         } catch (ValidacionException e) {
             error(e.getMessage());
@@ -332,6 +342,10 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
                 error("Ya está cubierto el total: revisa el cambio y cobra.");
                 return false;
             }
+            if (monto.getText().isBlank() && !pagos.isEmpty()) {
+                error("Todavía faltan " + Dinero.formato(actual.restanteCentavos()) + ".");
+                return false;
+            }
             long centavos = monto.getText().isBlank()
                     ? actual.restanteCentavos()
                     : Dinero.aCentavos(monto.getText());
@@ -362,19 +376,42 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         monto.requestFocus();
     }
 
-    /** Tras agregar o quitar un pago: la lista, y «Pagó Con» con lo que falta, seleccionado para escribir encima. */
+    private boolean sinEscribir() {
+        return monto.getText().isBlank() || monto.getText().equals(propuesto);
+    }
+
+    /** Lo que falta, escrito y seleccionado: Enter lo cobra exacto y teclear lo reemplaza. No pisa un monto ya escrito. */
+    private void proponer() {
+        if (sinEscribir()) {
+            EstadoCobro estado = VentaService.calcularCobro(total, pagos);
+            propuesto = estado.completo() ? "" : enPesos(estado.restanteCentavos());
+            monto.setText(propuesto);
+            monto.selectAll();
+        }
+    }
+
+    /** Tras agregar o quitar un pago, «Pagó Con» queda listo para el siguiente. */
     private void actualizar() {
+        propuesto = "";
+        monto.clear();
+        monto.setPromptText(pagos.isEmpty() ? "Monto (vacío = el total)" : "Monto");
+        if (pagos.isEmpty()) {
+            proponer();
+        }
+        mostrarPagos();
+    }
+
+    private void mostrarPagos() {
         lista.getItems().setAll(pagos);
         boolean hayPagos = !pagos.isEmpty();
-        lista.setPrefHeight((2.6 * Math.min(3, pagos.size()) + 0.4) * ayudaEnter.getFont().getSize());
+        double em = ayudaEnter.getFont().getSize();
+        lista.setFixedCellSize(2.4 * em);
+        lista.setPrefHeight((2.4 * Math.min(3, pagos.size()) + 0.4) * em); // justo sus renglones y su borde
         lista.setVisible(hayPagos); // casi siempre es un solo pago: la lista aparece al combinar
         lista.setManaged(hayPagos);
         quitar.setVisible(hayPagos);
         quitar.setManaged(hayPagos);
-        EstadoCobro estado = VentaService.calcularCobro(total, pagos);
-        agregar.setDisable(estado.completo());
-        monto.setText(estado.completo() ? "" : enPesos(estado.restanteCentavos()));
-        monto.selectAll();
+        agregar.setDisable(VentaService.calcularCobro(total, pagos).completo());
         mostrarCifras();
     }
 
@@ -385,7 +422,8 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
     /** Falta y cambio contando lo que se va escribiendo, y qué hará Enter. */
     private void mostrarCifras() {
         EstadoCobro estado = VentaService.calcularCobro(total, pagos);
-        if (!estado.completo()) {
+        boolean enBlanco = monto.getText().isBlank() && !pagos.isEmpty();
+        if (!estado.completo() && !enBlanco) {
             try {
                 List<Pago> conLoEscrito = new ArrayList<>(pagos);
                 conLoEscrito.add(new Pago(metodo(), monto.getText().isBlank() ? estado.restanteCentavos()
@@ -395,16 +433,17 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
                 // A medio escribir, o no es válido: se queda lo que hay; al cobrar se dice qué corregir
             }
         }
-        restante.setText(Dinero.formato(estado.restanteCentavos()));
-        cambio.setText(Dinero.formato(estado.cambioCentavos()));
-        for (Label l : List.of(falta, restante)) {
-            l.setVisible(!estado.completo());
-            l.setManaged(!estado.completo());
-        }
+        boolean completo = estado.completo();
+        queCifra.setText(completo ? "Su Cambio:" : "Falta:");
+        cifra.setText(Dinero.formato(completo ? estado.cambioCentavos() : estado.restanteCentavos()));
+        cifra.getStyleClass().removeAll("cambio", "mensaje-error");
+        cifra.getStyleClass().add(completo ? "cambio" : "mensaje-error");
         // Agregar el pago solo hace falta si con lo escrito no alcanza
-        agregar.setVisible(!estado.completo());
-        agregar.setManaged(!estado.completo());
-        Controles.mostrarMensaje(ayudaEnter, !estado.completo() ? "Enter agrega este pago y sigue con lo que falta."
+        agregar.setVisible(!completo && !enBlanco);
+        agregar.setManaged(!completo && !enBlanco);
+        Controles.mostrarMensaje(ayudaEnter, !completo
+                ? enBlanco ? "Escribe cuánto más te dio, o elige arriba cómo paga el resto."
+                        : "Enter agrega este pago y sigue con lo que falta."
                 : estado.cambioCentavos() > CAMBIO_GRANDE ? "Es mucho cambio: Enter te pide confirmarlo." : null);
     }
 

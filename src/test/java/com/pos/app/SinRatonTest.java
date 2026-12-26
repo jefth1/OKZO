@@ -22,6 +22,7 @@ import com.pos.core.tema.GestorTema;
 import com.pos.core.tema.Opciones.Densidad;
 import com.pos.core.tema.Opciones.ModoColor;
 import com.pos.core.tema.Opciones.TamanoLetra;
+import com.pos.modulos.comun.BloqNum;
 import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.Sonido;
 import com.pos.modulos.comun.TeclaSostenida;
@@ -82,6 +83,7 @@ class SinRatonTest {
         }
         listo.get(15, TimeUnit.SECONDS);
         Sonido.usar(sonidos::incrementAndGet);
+        BloqNum.usar(() -> true); // el teclado de quien corre las pruebas no decide
         com.pos.modulos.comun.SegundoPlano.usarSincrono(true);
         Files.createDirectories(Path.of("target", "capturas"));
         Contenedor.inicializar(new ConexionBD(carpeta.resolve("tienda.db")));
@@ -320,13 +322,14 @@ class SinRatonTest {
         /** Ningún botón de la ventana de arriba queda recortado ni fuera de la pantalla. Guarda la captura. */
         Pantalla foto(String nombre) throws Exception {
             BufferedImage png = enFx(() -> {
-                for (Node n : arriba().lookupAll(".button, .chip, .desglose, .nav-item")) {
+                for (Node n : Nodos.todos(arriba(), ".button", ".toggle-button")) {
                     ButtonBase b = (ButtonBase) n;
                     if (seVe(b) && !b.isWrapText()) {
                         assertTrue(b.getWidth() + 0.5 >= b.prefWidth(-1), "Recortado: " + b.getText());
                     }
                 }
                 Cifras.completas(raiz);
+                Anillos.completos(raiz);
                 return aPng(escena.snapshot(null));
             });
             javax.imageio.ImageIO.write(png, "png", Path.of("target", "capturas", nombre + ".png").toFile());
@@ -417,6 +420,115 @@ class SinRatonTest {
         assertTrue(caja.textos().contains("$440.50"), caja.textos());
         caja.escribir("440.50").teclas(KeyCode.ENTER, KeyCode.ENTER);
         assertTrue(Contenedor.turnos().abierto().isEmpty());
+    }
+
+    /** El PIN entra solo con el cuarto dígito; el Enter que se da por costumbre guarda y entra, no regresa al inicio de sesión. */
+    @Test
+    void laPrimeraVezEnterEntra() {
+        Sesion.iniciar(ana, null);
+        Pantalla p = new Pantalla(Vista.ASISTENTE_APARIENCIA, Apariencia.PREDETERMINADA, 1280, 800);
+        assertEquals("Guardar y entrar", Pantalla.enFx(() -> ((ButtonBase) p.foco()).getText()));
+    }
+
+    /** Al cobrar, un Enter de más no da por recibido lo que falta; y lo que el lector no encontró se pregunta y no se arrastra. */
+    @Test
+    void unEnterDeMasNoCobraLoQueFalta() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        producto("7501000000361", "Arroz 1 kg", 2_800, 2_100, 50_000);
+        producto("12", "Chicle de menta", 200, 100, 50_000);
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        Contenedor.turnos().abrir(50_000);
+        Pantalla caja = new Pantalla(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, 1280, 800);
+
+        caja.escanear("7501000000361").teclear("10").teclas(KeyCode.ENTER, KeyCode.F12);
+        assertEquals("280.00", caja.cursor(), "Exacto, en un paso");
+        caja.escribir("200").teclas(KeyCode.ENTER, KeyCode.ENTER);
+        assertEquals(1, caja.ventanas(), "Solo le dieron 200");
+        assertTrue(caja.textos().contains("Falta:\n$80.00") && caja.textos().contains("Todavía faltan $80.00."), caja.textos());
+        caja.foto("30m-cobro-falta").teclas(KeyCode.F7);
+        assertEquals("80.00", caja.cursor(), "El resto con tarjeta sí es exacto");
+        assertFalse(caja.textos().contains("Todavía faltan"), "Ese aviso era por el Enter de antes");
+        caja.teclas(KeyCode.F5).escribir("100").teclas(KeyCode.ENTER);
+        assertEquals(0, caja.ventanas(), caja.ventanas() == 0 ? "" : caja.textos());
+        assertTrue(caja.textos().contains("Cambio: $20.00"), caja.textos());
+        assertEquals(28_000, Contenedor.ventas().ventasDelTurno().get(0).totalCentavos());
+
+        // «+» ya es otro cambio: no se ofrece deshacer el número de antes
+        caja.escanear("7501000000361").teclear("12").teclas(KeyCode.ENTER);
+        assertTrue(caja.textos().contains("«Chicle de menta»"), caja.textos());
+        caja.teclear("+");
+        assertFalse(caja.textos().contains("«Chicle de menta»"), caja.textos());
+
+        // El lector no encontró uno y se siguió con lo demás
+        caja.escanear("7509999999990").escanear("7501000000361").teclas(KeyCode.F12);
+        assertEquals(0, caja.ventanas(), "Primero pregunta por lo que no entró");
+        assertTrue(caja.textos().contains("El código «7509999999990» no se ha agregado. Búscalo con F10, o F12 otra vez para "
+                + "cobrar sin él."), caja.textos());
+        caja.teclas(KeyCode.F12, KeyCode.ENTER);
+        assertEquals(14 * 2_800, Contenedor.ventas().ventasDelTurno().get(0).totalCentavos());
+        assertFalse(caja.textos().contains("7509999999990"), "Ya es otra venta");
+
+        caja.escanear("7509999999990").escanear("7501000000361").teclas(KeyCode.F6, KeyCode.ENTER);
+        assertFalse(caja.textos().contains("7509999999990"), "Tampoco si se dejó pendiente");
+        caja.teclas(KeyCode.F5, KeyCode.ENTER, KeyCode.F12, KeyCode.ENTER);
+        assertEquals(3, Contenedor.ventas().ventasDelTurno().size());
+        caja.control(KeyCode.T).escribir("1200").teclas(KeyCode.ENTER, KeyCode.ENTER);
+        assertTrue(Contenedor.turnos().abierto().isEmpty(), caja.ventanas() == 0 ? "" : caja.textos());
+    }
+
+    /** Con Bloq Num apagado los números de la derecha no escriben: se avisa, y ni el punto borra ni el Enter cobra. */
+    @Test
+    void conBloqNumApagadoSeAvisa() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
+        producto("7501000000371", "Avena 400 g", 3_000, 2_100, 50_000);
+        producto("7501000000372", "Sardina en tomate 425 g", 2_500, 1_700, 50_000);
+        Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
+        Contenedor.turnos().abrir(50_000);
+        Pantalla caja = new Pantalla(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, 1280, 800);
+        caja.escanear("7501000000371").escanear("7501000000372");
+        BloqNum.usar(() -> false);
+        try {
+            caja.teclas(KeyCode.CLEAR, KeyCode.ENTER); // 5 Enter
+            assertTrue(caja.textos().contains(BloqNum.AVISO), caja.textos());
+            caja.foto("30n-bloq-num").teclas(KeyCode.ESCAPE);
+            assertFalse(caja.textos().contains(BloqNum.AVISO), "Esc lo quita");
+            caja.teclas(KeyCode.DOWN, KeyCode.ENTER); // 2 Enter: la flecha pudo ser la flecha, pero no se escribió nada
+            assertTrue(caja.textos().contains(BloqNum.AVISO), caja.textos());
+
+            // 81.5 Enter y 0.35 Enter: el 8 es la flecha hacia arriba, el 0 es Ins y el punto es Supr
+            caja.teclas(KeyCode.UP, KeyCode.END, KeyCode.DELETE, KeyCode.CLEAR, KeyCode.ENTER);
+            caja.teclas(KeyCode.INSERT, KeyCode.DELETE, KeyCode.PAGE_DOWN, KeyCode.CLEAR, KeyCode.ENTER);
+            assertEquals("Avena 400 g, Sardina en tomate 425 g", caja.enTicket(), "El punto no borró nada");
+
+            BloqNum.usar(() -> true); // el 8 había movido la flecha, pero sigue elegida la sardina
+            caja.teclear("3").teclas(KeyCode.ENTER);
+            BloqNum.usar(() -> false);
+
+            // «Pagó Con» trae el total: el Enter lo habría cobrado como si dieran exacto
+            caja.teclas(KeyCode.F12, KeyCode.DOWN, KeyCode.INSERT, KeyCode.INSERT, KeyCode.ENTER); // 200 Enter
+            assertEquals(1, caja.ventanas(), "No cobró");
+            assertTrue(caja.textos().contains(BloqNum.AVISO), caja.textos());
+        } finally {
+            BloqNum.usar(() -> true);
+        }
+        caja.escribir("200").teclas(KeyCode.ENTER); // encima del total, aunque el 2 de antes fuera una flecha
+        assertEquals(0, caja.ventanas(), caja.ventanas() == 0 ? "" : caja.textos());
+        assertTrue(caja.textos().contains("Cambio: $95.00"), caja.textos());
+
+        // En una computadora sin números a la derecha siempre está apagado: flechas, Supr y elegir en una lista siguen igual
+        BloqNum.usar(() -> false);
+        try {
+            caja.escanear("7501000000371").escanear("7501000000372").teclas(KeyCode.UP, KeyCode.DELETE);
+            assertEquals("Sardina en tomate 425 g", caja.enTicket());
+            caja.teclas(KeyCode.F10).escribir("avena").teclas(KeyCode.DOWN, KeyCode.ENTER);
+            assertEquals("Sardina en tomate 425 g, Avena 400 g", caja.enTicket());
+            caja.teclas(KeyCode.F12, KeyCode.ENTER);
+        } finally {
+            BloqNum.usar(() -> true);
+        }
+        assertEquals(2, Contenedor.ventas().ventasDelTurno().size());
+        caja.control(KeyCode.T).escribir("660").teclas(KeyCode.ENTER, KeyCode.ENTER);
+        assertTrue(Contenedor.turnos().abierto().isEmpty(), caja.ventanas() == 0 ? "" : caja.textos());
     }
 
     /** Buscar, cambiar el precio, recibir mercancía y dar de alta lo que no está: todo en Productos. */
@@ -547,6 +659,7 @@ class SinRatonTest {
     /** Un cero de más se pregunta una vez; si de verdad era así, otro Enter lo guarda. */
     @Test
     void unDedazoSePregunta() throws Exception {
+        Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
         long id = producto("7501000000305", "Azúcar 1 kg", 2_950, 2_400, 12_000);
         Pantalla p = panel().teclas(KeyCode.F3).escanear("7501000000305").teclas(KeyCode.ENTER);
         p.escribir("2950").teclas(KeyCode.ENTER);

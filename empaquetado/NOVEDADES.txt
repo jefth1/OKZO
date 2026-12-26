@@ -1,5 +1,6 @@
-1.2.4
-En Caja, un número y Enter cambia la cantidad y nunca agrega otro producto. Un código corto se agrega con asterisco: *5
-Todos los botones están a la vista y cada uno enseña su tecla: casi no necesitas el ratón.
-Productos, Inventario y Categorías ahora son una sola pantalla. F3 y F4 la abren.
-OKZO te avisa de un precio raro, un producto repetido o un código que no entró a la venta.
+1.2.5
+Al cobrar, si lo que te dan no alcanza, OKZO dice cuánto falta y un Enter de más ya no lo da por recibido.
+Si un código no entró a la venta, F12 te pregunta antes de cobrar, y el aviso ya no se queda en la venta siguiente.
+Si los números de la derecha del teclado no escriben, OKZO te avisa que la tecla Bloq Num está apagada.
+La primera vez que entra un cajero, Enter lo lleva directo a trabajar.
+Desde la 1.2.4, en Caja un número y Enter es la cantidad. Un código corto se agrega con asterisco: *5

@@ -34,7 +34,7 @@ Canasta básica mexicana (leche, huevo, tortillas, frijol, arroz, aceite…), sn
 4. **Alcohol:** se bloquea su venta fuera del horario permitido y en días de ley seca, ambos configurables por el jefe.
 5. **Sin IVA ni facturación.**
 6. **Ticket impreso** desde la 1.2.0: el jefe elige la impresora y si sale en cada cobro o solo cuando se pide.
-7. Tema de la tienda: **Invierno claro**. Cada trabajador elige su propia apariencia (asistente la primera vez y botón "Apariencia").
+7. Tema de la tienda: **Invierno claro**. Cada trabajador elige su propia apariencia (asistente la primera vez y después en el menú con su nombre).
 8. El logo real lo entrega el dueño después; mientras tanto se usa la palabra "OKZO".
 9. Exportación a Excel con Apache POI.
 10. Idioma de la interfaz y del código (nombres y comentarios): **español**.

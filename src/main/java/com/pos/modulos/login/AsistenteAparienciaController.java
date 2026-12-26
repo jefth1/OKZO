@@ -14,10 +14,10 @@ import com.pos.core.tema.Opciones.ModoPantalla;
 import com.pos.core.tema.Opciones.Navegacion;
 import com.pos.core.tema.Opciones.TamanoLetra;
 import com.pos.core.util.Controles;
-import com.pos.core.util.Dinero;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -33,12 +33,12 @@ import javafx.scene.layout.VBox;
  * previsualiza en vivo y solo se guarda al presionar "Guardar".
  *
  * <p>Dos modos: la <b>primera vez</b> que entra el usuario (Cancelar = volver al login) y
- * <b>edición</b> desde el botón "Apariencia" (Cancelar = volver al panel tal como estaba).
+ * <b>edición</b> desde el menú con su nombre (Cancelar = volver al panel tal como estaba).
+ *
+ * <p>Empieza en «Guardar»: el PIN entra solo con el cuarto dígito, y el Enter que se da por costumbre después lleva a
+ * trabajar con la apariencia de la tienda, no de regreso al inicio de sesión.
  */
 public class AsistenteAparienciaController {
-
-    /** Monto de ejemplo para el botón de la vista previa. */
-    private static final long EJEMPLO_COBRO_CENTAVOS = 39_800;
 
     @FXML private Label titulo;
     @FXML private FlowPane estaciones;
@@ -48,7 +48,6 @@ public class AsistenteAparienciaController {
     @FXML private FlowPane opcionesPantalla;
     @FXML private FlowPane opcionesNavegacion;
     @FXML private VBox seccionNavegacion;
-    @FXML private Button botonVistaPrevia;
     @FXML private Button botonCancelar;
     @FXML private Button botonGuardar;
 
@@ -67,10 +66,10 @@ public class AsistenteAparienciaController {
         titulo.setText(usuario.nombre() + ", ajusta OKZO a tu gusto");
         seccionNavegacion.setVisible(usuario.esJefe());
         seccionNavegacion.setManaged(usuario.esJefe());
-        botonVistaPrevia.setText("Cobrar  " + Dinero.formato(EJEMPLO_COBRO_CENTAVOS));
         botonCancelar.setText(primeraVez ? "Volver al inicio de sesión" : "Cancelar");
         botonGuardar.setText(primeraVez ? "Guardar y entrar" : "Guardar");
         construirOpciones();
+        Platform.runLater(botonGuardar::requestFocus);
     }
 
     /** (Re)crea todas las opciones marcando las de {@link #actual}. */

@@ -1,10 +1,13 @@
 package com.pos.core.util;
 
+import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextFormatter;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 
 /** Ayudas reutilizables para controles JavaFX. */
 public final class Controles {
@@ -37,6 +40,20 @@ public final class Controles {
             pantalla.getScene().getRoot().applyCss();
         }
         control.requestFocus();
+    }
+
+    /** Cuánto sobresale de un control su anillo de foco (base.css), con un pixel de holgura. */
+    private static final double ANILLO = 6;
+
+    /**
+     * El anillo del control elegido se dibuja por fuera de él, y lo que se desplaza recorta lo que se sale. Se le deja su lugar
+     * sin mover nada de sitio: lo que el contenido se recorre hacia adentro, el desplazable lo crece hacia afuera.
+     *
+     * @param desplazable va dentro de un {@link VBox}, con espacio alrededor
+     */
+    public static void lugarParaElAnillo(ScrollPane desplazable, Region contenido) {
+        contenido.setPadding(new Insets(ANILLO));
+        VBox.setMargin(desplazable, new Insets(-ANILLO));
     }
 
     /** Desplaza el {@link ScrollPane} para que {@code nodo} quede a la vista (ScrollPane no lo hace solo al enfocar). */

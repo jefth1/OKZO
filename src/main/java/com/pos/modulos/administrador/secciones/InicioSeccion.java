@@ -211,6 +211,7 @@ public class InicioSeccion extends VistaSeccion {
         // Con letra grande o pantalla chica, Inicio se desplaza en lugar de cortarse
         ScrollPane desplazable = new ScrollPane(contenido);
         desplazable.setFitToWidth(true);
+        Controles.lugarParaElAnillo(desplazable, contenido);
         VBox.setVgrow(desplazable, Priority.ALWAYS);
         getChildren().add(desplazable);
     }

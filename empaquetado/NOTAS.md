@@ -1,4 +1,4 @@
-## OKZO 1.2.4 · Punto de venta
+## OKZO 1.2.5 · Punto de venta
 
 Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java): no hay que instalar nada más.
 
@@ -14,7 +14,19 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 > Windows puede mostrar «Windows protegió su PC» porque el instalador no está firmado: elige
 > **Más información → Ejecutar de todas formas**.
 
-### Qué hay de nuevo en la 1.2.4
+### Qué hay de nuevo en la 1.2.5
+
+- **Al cobrar, un Enter de más ya no da por recibido lo que falta.** Si te dan $200 de $280, dice «Falta: $80.00» y espera:
+  escribe cuánto más te dieron, o elige cómo pagan el resto (F5 a F8). Cobrar exacto sigue siendo F12 y Enter.
+- **Lo que no entró a la venta no se te pasa.** Si el lector leyó un código que no existe y seguiste con lo demás, F12 te lo
+  recuerda una vez. El aviso ya no se queda en la venta siguiente.
+- **Si los números de la derecha no escriben, OKZO te dice por qué:** la tecla Bloq Num está apagada. Antes, 5 y Enter dejaba
+  una sola pieza sin avisar, y el punto borraba el producto.
+- **La primera vez que entra un cajero**, Enter guarda y lo lleva a trabajar; antes podía regresarlo al inicio de sesión.
+- Después de usar + o −, ya no se ofrece agregar el producto del número que habías tecleado.
+- En las ventanas, la marca del campo donde estás escribiendo se ve completa.
+
+### Lo que trajo la 1.2.4
 
 - **En Caja, un número y Enter es la cantidad. Siempre.** Escaneas, tecleas 5, das Enter y quedan 5; ya no se agrega otro
   producto porque su código sea 5. Si quieres vender el del código 5, teclea **\*5** (y **3\*5** para tres).
