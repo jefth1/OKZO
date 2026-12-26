@@ -11,4 +11,9 @@ public interface AparienciaDAO {
 
     /** Crea o reemplaza la apariencia del usuario. */
     void guardar(int usuarioId, Apariencia apariencia);
+
+    /** ¿Dejó desglosada esa pantalla? */
+    boolean desglosado(int usuarioId, String clave);
+
+    void desglosar(int usuarioId, String clave, boolean abierto);
 }

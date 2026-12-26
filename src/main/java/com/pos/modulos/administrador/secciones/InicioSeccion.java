@@ -36,7 +36,7 @@ import javafx.scene.layout.VBox;
 public class InicioSeccion extends VistaSeccion {
 
     /** Renglones del aviso de stock en Inicio; el resto se ve en Inventario. */
-    private static final int MAX_STOCK = 8;
+    private static final int MAX_STOCK = 5;
     private static final DateTimeFormatter DIA_CORTO = DateTimeFormatter.ofPattern("EEE d", Fechas.ES_MX);
 
     private final VBox listaStock = new VBox();
@@ -175,14 +175,12 @@ public class InicioSeccion extends VistaSeccion {
             contenido.getChildren().add(tarjetas);
         }
 
-        Label tituloStock = new Label("Stock por acabarse");
+        Label tituloStock = new Label("Por resurtir");
         tituloStock.getStyleClass().add("subtitulo");
         listaStock.getStyleClass().add("grupo");
         verInventario.setOnAction(e -> panel.irA(Seccion.INVENTARIO));
         VBox panelStock = new VBox(tituloStock, listaStock, verInventario);
         panelStock.getStyleClass().addAll("tarjeta", "panel-stock");
-        Label tituloVentas = new Label("Ventas");
-        tituloVentas.getStyleClass().add("subtitulo");
         FlowPane indicadores = new FlowPane(hoy, semana);
         indicadores.getStyleClass().add("rejilla-indicadores");
         hoy.getStyleClass().add("indicador-ancho");
@@ -205,7 +203,13 @@ public class InicioSeccion extends VistaSeccion {
         paneles.setRowValignment(javafx.geometry.VPos.TOP);
         panelDias.setMaxHeight(Region.USE_PREF_SIZE); // cada tarjeta mide lo suyo, sin estirarse al alto de la otra
         panelStock.setMaxHeight(Region.USE_PREF_SIZE);
-        contenido.getChildren().addAll(tituloVentas, indicadores, mensajeVentas, paneles);
+        contenido.getChildren().addAll(indicadores, mensajeVentas, paneles);
+        secundario(panelDias);
+        verMas.alCambiar(ver -> {
+            if (ultimas != null) {
+                ponerVentas(ultimas);
+            }
+        });
 
         // Con letra grande o pantalla chica, Inicio se desplaza en lugar de cortarse
         ScrollPane desplazable = new ScrollPane(contenido);
@@ -296,6 +300,7 @@ public class InicioSeccion extends VistaSeccion {
                 e.printStackTrace();
             }
             // Sin cifras viejas que parezcan las de hoy
+            ultimas = null;
             hoy.poner("—", null);
             semana.poner("—", null);
             dias.getChildren().clear();
@@ -348,14 +353,23 @@ public class InicioSeccion extends VistaSeccion {
         }
     }
 
+    /** Lo último que se leyó: «Ver más» le agrega detalle sin volver a leer. */
+    private ResumenInicio ultimas;
+
     private void mostrarVentas() {
-        ResumenInicio r = Contenedor.reportes().inicio();
+        ponerVentas(Contenedor.reportes().inicio());
+    }
+
+    private void ponerVentas(ResumenInicio r) {
+        ultimas = r;
+        boolean todo = verMas.estaAbierto();
         TotalDia d = r.hoy();
         hoy.poner(Dinero.formato(d.vendidoCentavos()), d.tickets() + (d.tickets() == 1 ? " ticket" : " tickets")
-                + (d.tickets() > 0 ? " · promedio " + Dinero.formato(Reportes.promedio(d.vendidoCentavos(), d.tickets())) : "")
-                + (d.devueltoCentavos() > 0 ? " · devoluciones " + Dinero.formato(d.devueltoCentavos()) : ""));
-        semana.poner(Dinero.formato(r.vendidoSemanaCentavos()), "De lunes a hoy · " + r.ticketsSemana() + (r.ticketsSemana() == 1 ? " ticket" : " tickets")
-                + " · neto " + Dinero.formato(r.netoSemanaCentavos()));
+                + (!todo ? "" : (d.tickets() > 0 ? " · promedio " + Dinero.formato(Reportes.promedio(d.vendidoCentavos(), d.tickets())) : "")
+                + (d.devueltoCentavos() > 0 ? " · devoluciones " + Dinero.formato(d.devueltoCentavos()) : "")));
+        semana.poner(Dinero.formato(r.vendidoSemanaCentavos()), (todo ? "De lunes a hoy · " : "") + r.ticketsSemana()
+                + (r.ticketsSemana() == 1 ? " ticket" : " tickets")
+                + (todo ? " · neto " + Dinero.formato(r.netoSemanaCentavos()) : ""));
         long maximo = r.semana().stream().mapToLong(TotalDia::vendidoCentavos).max().orElse(0);
         dias.getChildren().clear();
         for (TotalDia dia : r.semana()) {

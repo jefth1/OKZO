@@ -47,6 +47,8 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private static final DateTimeFormatter FECHA_RESPALDO =
             DateTimeFormatter.ofPattern("EEEE d 'de' MMMM uuuu, HH:mm", Fechas.ES_MX);
 
+    private static final DateTimeFormatter RESPALDO_CORTO = DateTimeFormatter.ofPattern("d 'de' MMMM, HH:mm", Fechas.ES_MX);
+
     private final TextField nombre = new TextField();
     private final Label mensajeTienda = mensaje();
     private final TextField inicio = new TextField();
@@ -71,6 +73,11 @@ public class ConfiguracionSeccion extends VistaSeccion {
     private final Button buscarVersion = new Button("Buscar versión nueva");
     private final Label mensajeVersion = mensaje();
     private final TarjetaTicket ticket = new TarjetaTicket();
+    private final Apartado tienda;
+    private final Apartado impresion;
+    private final Apartado alcohol;
+    private final Apartado leySeca;
+    private final Apartado respaldos;
     private final Button restaurarRespaldo = new Button("Restaurar un respaldo…");
     /** Hay un respaldo en curso: el resultado no se borra al volver a la sección. */
     private boolean respaldando;
@@ -87,7 +94,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
         Button guardarNombre = new Button("Guardar nombre");
         guardarNombre.setOnAction(e -> guardarNombre());
         nombre.setOnAction(e -> guardarNombre());
-        VBox tienda = tarjeta("Tienda", texto("Aparece en el login y en la barra superior.", false),
+        tienda = new Apartado("Tienda", texto("Aparece en el login y en la barra superior.", false),
                 fila(nombre, guardarNombre), mensajeTienda);
 
         // --- Alcohol ---
@@ -114,7 +121,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
         ayudaReglamento.getStyleClass().add("texto-suave");
         ayudaReglamento.setWrapText(true);
         ayudaReglamento.setMinHeight(Region.USE_PREF_SIZE);
-        VBox alcohol = tarjeta("Venta de alcohol", horarioActual,
+        alcohol = new Apartado("Venta de alcohol", horarioActual,
                 fila(etiquetaDe("Inicio", inicio), inicio, etiquetaDe("Fin", fin), fin, guardarHorario), mensajeHorario,
                 texto("Si la hora de fin es anterior a la de inicio, la venta termina al día siguiente "
                         + "(p. ej. 18:00 a 02:00).", true), ayudaReglamento);
@@ -132,7 +139,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
         dias.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> quitar.setDisable(n == null));
         quitar.setDisable(true);
         quitar.setOnAction(e -> quitarDia());
-        VBox leySeca = tarjeta("Días de ley seca", texto("Ese día Caja no vende alcohol a ninguna hora.", false),
+        leySeca = new Apartado("Días de ley seca", texto("Ese día Caja no vende alcohol a ninguna hora.", false),
                 fila(fecha, motivo, agregar), mensajeLeySeca, dias, quitar);
 
         // --- Respaldos ---
@@ -140,7 +147,7 @@ public class ConfiguracionSeccion extends VistaSeccion {
         respaldarEnCarpeta.setOnAction(e -> elegirCarpetaYRespaldar());
         restaurarRespaldo.setOnAction(e ->
                 com.pos.modulos.login.RestaurarRespaldoController.abrirDesdePanel(restaurarRespaldo));
-        VBox respaldos = tarjeta("Respaldos",
+        respaldos = new Apartado("Respaldos",
                 texto("Una copia de todos los datos de la tienda. OKZO guarda una copia automática después de cada "
                         + "corte (conserva las " + RespaldoService.AUTOMATICOS_QUE_SE_CONSERVAN + " más recientes) y antes "
                         + "de actualizarse (esas no se borran).", false),
@@ -154,14 +161,16 @@ public class ConfiguracionSeccion extends VistaSeccion {
 
         // --- Versión ---
         buscarVersion.setOnAction(e -> buscarVersion());
-        VBox version = tarjeta("Versión de OKZO", texto(Actualizaciones.activas()
+        Apartado version = new Apartado("Versión de OKZO", texto(Actualizaciones.activas()
                         ? "Tienes la versión " + Actualizaciones.version() + ". OKZO busca versiones nuevas al abrirse y te avisa "
                                 + "en Inicio."
                         : "Esta es una copia de desarrollo: solo se actualiza un OKZO instalado.", false),
                 buscarVersion, mensajeVersion);
         mostrarSi(buscarVersion, Actualizaciones.activas());
 
-        getChildren().addAll(tienda, ticket, alcohol, leySeca, respaldos, version);
+        version.estado(Actualizaciones.activas() ? Actualizaciones.version() : "Copia de desarrollo");
+        impresion = new Apartado("Ticket", ticket);
+        getChildren().addAll(tienda, impresion, alcohol, leySeca, respaldos, version);
     }
 
     // ---------- Armado ----------
@@ -192,15 +201,6 @@ public class ConfiguracionSeccion extends VistaSeccion {
         return l;
     }
 
-    private static VBox tarjeta(String titulo, Node... contenido) {
-        Label t = new Label(titulo);
-        t.getStyleClass().add("subtitulo");
-        VBox caja = new VBox(t);
-        caja.getChildren().addAll(contenido);
-        caja.getStyleClass().addAll("tarjeta", "tarjeta-configuracion");
-        return caja;
-    }
-
     /** Fila que baja a otra línea si no cabe (letra grande en monitor chico): nada se corta. */
     private static FlowPane fila(Node... nodos) {
         FlowPane f = new FlowPane(nodos);
@@ -210,7 +210,8 @@ public class ConfiguracionSeccion extends VistaSeccion {
     }
 
     /** Mensaje dentro de la tarjeta que hizo la acción (error o confirmación). */
-    private static void decir(Label donde, String texto, boolean esError) {
+    private void decir(Label donde, String texto, boolean esError) {
+        ponerEstados();
         donde.getStyleClass().setAll("label", esError ? "mensaje-error" : "mensaje-aviso");
         Controles.mostrarMensaje(donde, texto);
     }
@@ -269,7 +270,21 @@ public class ConfiguracionSeccion extends VistaSeccion {
             mostrarHorario(Contenedor.tienda().horarioAlcohol());
             dias.getItems().setAll(Contenedor.tienda().diasLeySeca());
             ticket.cargar();
+            if (!confirmado) {
+                alcohol.abrir(); // a esto manda el aviso de Inicio: Caja no vende alcohol hasta confirmarlo
+            }
         });
+        ponerEstados();
+    }
+
+    /** Lo que dice cada apartado sin desplegarlo. */
+    private void ponerEstados() {
+        tienda.estado(nombre.getText());
+        impresion.estado(ticket.estado());
+        alcohol.estado(!confirmado ? "Falta confirmar el horario"
+                : horarioVisto == null ? "" : horarioVisto.inicio() + " a " + horarioVisto.fin());
+        int n = dias.getItems().size();
+        leySeca.estado(n == 0 ? "Ninguno próximo" : n == 1 ? "1 próximo" : n + " próximos");
     }
 
     /**
@@ -284,11 +299,13 @@ public class ConfiguracionSeccion extends VistaSeccion {
 
     @Override
     public Node enfoqueInicial() {
-        return nombre;
+        return tienda.titulo();
     }
 
     private void mostrarUltimoRespaldo() {
         try {
+            respaldos.estado(Contenedor.respaldos().ultimo().map(u -> "El último, " + u.fecha().format(RESPALDO_CORTO))
+                    .orElse("Todavía no hay"));
             ultimoRespaldo.setText(Contenedor.respaldos().ultimo()
                     .map(u -> "Último respaldo correcto: " + u.fecha().format(FECHA_RESPALDO) + " (" + u.donde() + ").")
                     .orElse("Todavía no hay respaldos."));

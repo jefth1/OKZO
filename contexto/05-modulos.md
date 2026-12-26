@@ -322,6 +322,31 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   - Pantalla: `ImportarDialogo` (ancho) con resumen, tabla Fila/Producto/Acción/Qué pasará y el detalle completo del
     renglón elegido (el primer error queda elegido).
 
+## Versión 1.2.3 · menos a la vista
+
+Pedido del dueño: la aplicación mostraba demasiado; que se vea solo lo útil y el resto en un desglose, y que vender varios
+sea poner un número. Las reglas generales están en `03-ui.md`.
+
+**Caja**
+- Recogida: módulos, código, F10 Buscar, lista (producto, precio, cantidad, importe), la franja de cantidad, F6 Pendiente,
+  F12 Cobrar y el total. Las pestañas salen cuando hay más de un ticket. «Más opciones» despliega el acomodo completo de la
+  1.2.2.
+- **Cantidad:** el producto recién escaneado queda elegido. Un clic en 1 a 9, o teclear el número, le pone esa cantidad;
+  «Otra…» abre el diálogo. A granel se ofrece cambiar el peso.
+- **Número o código** (`CajaController.alTeclear`): comparten el teclado, y las tiendas usan códigos cortos («3» es el
+  jitomate).
+  - Uno a tres dígitos y 0.8 s de pausa, u otra tecla o un clic: cantidad.
+  - Cuarto dígito, una letra o empezar con cero: código; la cantidad no se toca.
+  - Con Enter: código si existe ese producto; si no, cantidad. Si la pausa ya la había puesto, se regresa la que tenía.
+  - Un número y enseguida el lector: se separan por el ritmo (`digitosDeCantidad`: el lector tarda menos de 60 ms por letra).
+- Recién cobrado, la lista vacía muestra el cambio en grande.
+
+**Panel:** en el menú, Categorías, Usuarios, Cortes y Configuración van bajo «Más». Configuración son apartados que se abren
+(`Apartado`) y dicen cómo están sin abrirlos. Si falta confirmar el horario de alcohol, ese se abre solo.
+
+**Diálogos:** el producto pide código, nombre, unidad, precio, costo, alcohol y existencia; categoría, proveedor y mínimo van
+en «Más datos». El corte pregunta cuánto dinero hay y «Ver cómo salió» da las cuentas.
+
 ## Versión 1.2.2 · Caja como Abarrotes Punto de Venta
 
 Pedido del dueño: el cliente lleva años con **Abarrotes Punto de Venta 2.12** (antecesor de eleventa). Las teclas que se

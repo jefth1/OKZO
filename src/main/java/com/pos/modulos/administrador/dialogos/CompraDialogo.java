@@ -1,5 +1,6 @@
 package com.pos.modulos.administrador.dialogos;
 
+import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Contacto;
 import com.pos.core.model.Finanzas.Compra;
@@ -58,7 +59,7 @@ public class CompraDialogo extends Dialogo<Compra> {
     private final Label ayudaTotal = new Label();
     private final ToggleGroup pago = new ToggleGroup();
     private final TextField nota = new TextField();
-    private final Button agregar = new Button("Agregar otro producto  F2");
+    private final Button agregar = Botones.conTecla("Agregar otro producto  F2");
     /** El total lo escribió el usuario: ya no sigue a la suma de los productos. */
     private boolean totalPropio;
     /** Un campo se está llenando solo (costo ↔ importe ↔ total): no es captura del usuario. */

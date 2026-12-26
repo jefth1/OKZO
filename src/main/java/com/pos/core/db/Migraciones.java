@@ -37,7 +37,8 @@ public final class Migraciones {
             "V13__compras_y_dinero.sql",
             "V14__paquetes_fiado_ticket.sql",
             "V15__logo_ticket.sql",
-            "V16__mayoreo_y_comun.sql"
+            "V16__mayoreo_y_comun.sql",
+            "V17__desgloses.sql"
     );
 
     /** Versión que agregó {@code productos.nombre_busqueda}. */

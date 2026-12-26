@@ -8,6 +8,7 @@ import com.pos.core.service.TurnoService.CorteDesactualizadoException;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.ConfirmacionDialogo;
+import com.pos.modulos.comun.Desglose;
 import com.pos.modulos.comun.Dialogo;
 import javafx.geometry.HPos;
 import javafx.scene.layout.ColumnConstraints;
@@ -15,6 +16,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.VBox;
 
 /**
  * Corte de caja: muestra las cifras del turno, el cajero captura el efectivo contado y se cierra
@@ -23,6 +25,7 @@ import javafx.scene.layout.GridPane;
 public class CorteDialogo extends Dialogo<Turno> {
 
     private final GridPane cifras = new GridPane();
+    private final Label esperado = new Label("—");
     private final TextField contado = new TextField();
     private final Label diferencia = new Label();
     private ResumenCorte resumen;
@@ -38,7 +41,13 @@ public class CorteDialogo extends Dialogo<Turno> {
         contado.textProperty().addListener((o, a, n) -> mostrarDiferencia());
         contado.setOnAction(e -> cerrarTurno());
         diferencia.getStyleClass().add("cifra");
-        cuerpo.getChildren().addAll(cifras, new Label("¿Cuánto efectivo hay en la caja?"), contado, diferencia);
+        Label debeHaber = new Label("Debe haber en la caja");
+        debeHaber.getStyleClass().add("texto-suave");
+        esperado.getStyleClass().add("cifra-grande");
+        Desglose desglose = new Desglose("CORTE", "Ver cómo salió", "Ocultar");
+        desglose.nodos(cifras);
+        cuerpo.getChildren().addAll(new VBox(debeHaber, esperado), new Label("¿Cuánto efectivo hay en la caja?"), contado,
+                diferencia, desglose, cifras);
         botonCancelar();
         boton("Revisar y cerrar turno  Enter", true, this::cerrarTurno);
     }
@@ -52,6 +61,7 @@ public class CorteDialogo extends Dialogo<Turno> {
         // Sin cifras viejas a la vista: si la lectura falla, no se confunden con las vigentes (lo contado se queda)
         resumen = null;
         cifras.getChildren().clear();
+        esperado.setText("—");
         mostrarDiferencia();
         try {
             leerCifras();
@@ -67,39 +77,33 @@ public class CorteDialogo extends Dialogo<Turno> {
     private void leerCifras() {
         limpiarError();
         ResumenCorte r = Contenedor.turnos().resumen();
-        fila(0, "Fondo inicial", r.fondoCentavos());
-        fila(1, "Ventas (" + r.numeroVentas() + ")", r.totalVendidoCentavos());
-        fila(2, "Efectivo de ventas (sin el cambio)", r.efectivoNetoCentavos());
-        fila(3, "Tarjeta", r.tarjetaCentavos());
-        fila(4, "Transferencia", r.transferenciaCentavos());
-        int n = 5;
-        if (r.fiadoCentavos() > 0) {
-            fila(n++, "Fiado (no entró dinero)", r.fiadoCentavos());
-        }
-        fila(n++, "Devoluciones en efectivo", -r.devolucionesCentavos());
-        if (r.abonosEfectivoCentavos() > 0) {
-            fila(n++, "Abonos de fiado en efectivo", r.abonosEfectivoCentavos());
-        }
-        if (r.abonosOtrosCentavos() > 0) {
-            fila(n++, "Abonos con tarjeta o transferencia (no están en la caja)", r.abonosOtrosCentavos());
-        }
-        if (r.entradasCentavos() > 0) {
-            fila(n++, "Entradas de dinero", r.entradasCentavos());
-        }
-        if (r.salidasCentavos() > 0) {
-            fila(n++, "Salidas de dinero (proveedores, gastos, retiros)", -r.salidasCentavos());
-        }
-        Label esperado = new Label(Dinero.formato(r.esperadoCentavos()));
-        esperado.getStyleClass().add("cifra-grande");
-        cifras.addRow(n, new Label("Efectivo esperado"), esperado);
+        renglones = 0;
+        fila("Fondo inicial", r.fondoCentavos());
+        fila("Efectivo de ventas (sin el cambio)", r.efectivoNetoCentavos());
+        fila("Abonos de fiado en efectivo", r.abonosEfectivoCentavos());
+        fila("Entradas de dinero", r.entradasCentavos());
+        fila("Devoluciones en efectivo", -r.devolucionesCentavos());
+        fila("Salidas de dinero (proveedores, gastos, retiros)", -r.salidasCentavos());
+        fila("Se vendió en total (" + r.numeroVentas() + (r.numeroVentas() == 1 ? " venta)" : " ventas)"), r.totalVendidoCentavos());
+        fila("Con tarjeta (no está en la caja)", r.tarjetaCentavos());
+        fila("Con transferencia (no está en la caja)", r.transferenciaCentavos());
+        fila("Fiado (no entró dinero)", r.fiadoCentavos());
+        fila("Abonos con tarjeta o transferencia (no están en la caja)", r.abonosOtrosCentavos());
+        esperado.setText(Dinero.formato(r.esperadoCentavos()));
         resumen = r; // solo con todas las cifras a la vista se puede confirmar contra ellas
         mostrarDiferencia();
     }
 
-    private void fila(int n, String texto, long centavos) {
+    private int renglones;
+
+    /** Un renglón en cero no dice nada: no se muestra. */
+    private void fila(String texto, long centavos) {
+        if (centavos == 0) {
+            return;
+        }
         Label valor = new Label(centavos < 0 ? "− " + Dinero.formato(-centavos) : Dinero.formato(centavos));
         valor.getStyleClass().add("cifra");
-        cifras.addRow(n, new Label(texto), valor);
+        cifras.addRow(renglones++, new Label(texto), valor);
     }
 
     private Long leerContado() {

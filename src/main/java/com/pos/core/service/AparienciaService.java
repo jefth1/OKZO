@@ -1,6 +1,7 @@
 package com.pos.core.service;
 
 import com.pos.core.dao.AparienciaDAO;
+import com.pos.core.session.Sesion;
 import com.pos.core.tema.Apariencia;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,5 +22,16 @@ public class AparienciaService {
 
     public void guardar(int usuarioId, Apariencia apariencia) {
         apariencias.guardar(usuarioId, Objects.requireNonNull(apariencia));
+    }
+
+    /** ¿Quien tiene la sesión dejó desglosada esa pantalla? (Sin sesión, no.) */
+    public boolean desglosado(String clave) {
+        return Sesion.activa() && apariencias.desglosado(Sesion.usuario().id(), clave);
+    }
+
+    public void desglosar(String clave, boolean abierto) {
+        if (Sesion.activa()) {
+            apariencias.desglosar(Sesion.usuario().id(), clave, abierto);
+        }
     }
 }

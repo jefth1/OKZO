@@ -161,9 +161,6 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         notaPuesta.setWrapText(true);
         notaPuesta.getStyleClass().add("texto-suave");
         Controles.mostrarMensaje(notaPuesta, null);
-        long cuantos = ticket.piezas() + ticket.renglonesGranel();
-        Label deCuantos = new Label("Total de Artículos: " + cuantos);
-        deCuantos.getStyleClass().add("texto-suave");
 
         GridPane montos = new GridPane();
         montos.getStyleClass().add("formulario-cobro");
@@ -178,7 +175,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         montos.addRow(3, new Label("Pagó Con:"), filaMonto);
         montos.add(referencia, 1, 4);
         montos.addRow(5, new Label("Su Cambio:"), filaCambio);
-        VBox pago = new VBox(montos, ayudaEnter, lista, notaPuesta, deCuantos);
+        VBox pago = new VBox(montos, ayudaEnter, lista, notaPuesta);
         pago.getStyleClass().add("grupo");
         pago.setMinWidth(0);
         HBox.setHgrow(pago, Priority.ALWAYS);
@@ -396,13 +393,11 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
             l.setVisible(!estado.completo());
             l.setManaged(!estado.completo());
         }
-        if (!estado.completo()) {
-            ayudaEnter.setText("Enter agrega este pago y sigue con lo que falta.");
-        } else if (estado.cambioCentavos() > CAMBIO_GRANDE) {
-            ayudaEnter.setText("Enter pide confirmar el cambio.");
-        } else {
-            ayudaEnter.setText("Enter cobra.");
-        }
+        // Agregar el pago solo hace falta si con lo escrito no alcanza
+        agregar.setVisible(!estado.completo());
+        agregar.setManaged(!estado.completo());
+        Controles.mostrarMensaje(ayudaEnter, !estado.completo() ? "Enter agrega este pago y sigue con lo que falta."
+                : estado.cambioCentavos() > CAMBIO_GRANDE ? "Es mucho cambio: Enter te pide confirmarlo." : null);
     }
 
     private void finalizar() {
@@ -437,7 +432,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         actualizar();
         long c = quitado.montoCentavos();
         monto.setText(enPesos(c));
-        ayudaEnter.setText("Se quitó el pago de " + Dinero.formato(c) + ": escribe el monto correcto y presiona Enter.");
+        Controles.mostrarMensaje(ayudaEnter, "Se quitó el pago de " + Dinero.formato(c) + ": escribe el monto correcto y presiona Enter.");
         Platform.runLater(() -> {
             monto.requestFocus();
             monto.selectAll();

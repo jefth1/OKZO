@@ -35,19 +35,23 @@ public final class Tablas {
         tabla.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         // Si los anchos mínimos (ver anchoMinimo) no caben, se pasa a ancho libre: aparece la barra
         // horizontal y ninguna columna queda fuera de alcance. Si caben, las columnas llenan el ancho.
-        tabla.widthProperty().addListener((o, antes, ancho) -> {
-            double minimos = tabla.getColumns().stream().mapToDouble(TableColumn::getMinWidth).sum();
-            boolean caben = minimos + 24 <= ancho.doubleValue(); // 24: barra vertical y bordes
-            tabla.setColumnResizePolicy(caben
-                    ? TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN
-                    : TableView.UNCONSTRAINED_RESIZE_POLICY);
-        });
+        Runnable acomodar = () -> {
+            double minimos = tabla.getVisibleLeafColumns().stream().mapToDouble(TableColumn::getMinWidth).sum();
+            boolean caben = minimos + 24 <= tabla.getWidth(); // 24: barra vertical y bordes
+            tabla.setColumnResizePolicy(caben ? TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN : TableView.UNCONSTRAINED_RESIZE_POLICY);
+        };
+        tabla.widthProperty().addListener((o, antes, ancho) -> acomodar.run());
+        // «Ver más» agrega o quita columnas
+        tabla.getVisibleLeafColumns().addListener((javafx.collections.ListChangeListener<TableColumn<T, ?>>) c -> acomodar.run());
         Label mensaje = new Label(vacio);
         mensaje.setWrapText(true);
         mensaje.getStyleClass().add("estado-vacio");
         tabla.setPlaceholder(mensaje);
         return tabla;
     }
+
+    /** Lo que ocupa el aire a los lados de cada celda (base.css), en em. */
+    private static final double RELLENO = 1.2;
 
     /**
      * Ancho mínimo de una columna en {@code em} (según la letra que eligió el usuario). Si las columnas
@@ -56,8 +60,9 @@ public final class Tablas {
     public static <T, C extends TableColumn<T, ?>> C anchoMinimo(C columna, double em) {
         int px = Sesion.activa() && Sesion.apariencia() != null
                 ? Sesion.apariencia().letra().px() : TamanoLetra.NORMAL.px();
-        columna.setMinWidth(Math.ceil(em * px));
-        columna.setPrefWidth(Math.ceil(em * px));
+        double ancho = Math.ceil((em + RELLENO) * px);
+        columna.setMinWidth(ancho);
+        columna.setPrefWidth(ancho);
         return columna;
     }
 

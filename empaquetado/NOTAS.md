@@ -1,4 +1,4 @@
-## OKZO 1.2.2 · Punto de venta
+## OKZO 1.2.3 · Punto de venta
 
 Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java): no hay que instalar nada más.
 
@@ -14,7 +14,20 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 > Windows puede mostrar «Windows protegió su PC» porque el instalador no está firmado: elige
 > **Más información → Ejecutar de todas formas**.
 
-### Qué hay de nuevo en la 1.2.2
+### Qué hay de nuevo en la 1.2.3
+
+- **Más sencilla.** Cada pantalla abre con lo necesario y arriba a la derecha dice **«Ver más»**: ahí están las demás
+  columnas, cifras y botones. OKZO recuerda cómo la deja cada persona.
+- **Vender varios es más rápido.** Escanea y presiona un número: esa es la cantidad del producto. También puedes tocar los
+  números que salen abajo de la lista. Si escribes un código a mano, OKZO lo distingue.
+- **Caja más limpia.** Quedan el código, la lista, la cantidad y cobrar. Lo demás está en **«Más opciones»**, acomodado como
+  en Abarrotes Punto de Venta, y las teclas funcionan igual aunque no esté desplegado.
+- **El cambio en grande** al terminar de cobrar, hasta que escaneas lo siguiente.
+- El corte de caja pide solo contar el dinero; «Ver cómo salió» muestra las cuentas.
+- Configuración es una lista corta: toca cada apartado para abrirlo. Apariencia y Cerrar sesión están en el menú con tu nombre.
+- **Corregido:** al elegir un producto y luego otro, las letras del primero se quedaban oscuras y en modo oscuro no se leían.
+
+### Lo que trajo la 1.2.2
 
 - **Caja acomodada como Abarrotes Punto de Venta.** Quien viene de ese programa encuentra los mismos botones, en el mismo
   lugar y con las mismas teclas. **Si ya usabas OKZO, varias teclas cambiaron:**
@@ -30,7 +43,7 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
   | + y − | Cambian la cantidad del renglón elegido |
 
 - También puedes escribir **5\*código** para agregar cinco. Los tickets pendientes se ven en pestañas.
-- **Trae tus productos de Abarrotes Punto de Venta.** En **Inventario → «Importar productos…»** eliges su archivo
+- **Trae tus productos de Abarrotes Punto de Venta.** En **Inventario → «Ver más» → «Importar productos…»** eliges su archivo
   `pdvdata.fdb` y ves qué va a pasar antes de guardar. Pasan los productos con su departamento, precio, costo, mínimo y
   existencia. Los clientes y las ventas no pasan.
 - **Artículo común:** cobra algo que no está dado de alta escribiendo su nombre y su precio.

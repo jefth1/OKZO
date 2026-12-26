@@ -1,5 +1,6 @@
 package com.pos.modulos.administrador.secciones;
 
+import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.app.Navegador;
 import com.pos.core.model.Permiso;
@@ -33,12 +34,12 @@ import javafx.scene.layout.VBox;
 public class UsuariosSeccion extends VistaSeccion {
 
     private final TableView<Usuario> tabla = Tablas.nueva("Aún no hay usuarios.");
-    private final Button cambiar = new Button("Cambiar PIN  Enter");
+    private final Button cambiar = Botones.conTecla("Cambiar PIN  Enter");
     private final Button estado = new Button("Desactivar");
     private final Button permisosBoton = new Button("Permisos");
     /** Permisos de cada cajero, leídos con la lista (un cajero sin ninguno no aparece). */
     private java.util.Map<Integer, java.util.Set<Permiso>> permisos = java.util.Map.of();
-    private final Button nuevoCajero = new Button("Nuevo cajero  Ctrl+N");
+    private final Button nuevoCajero = Botones.conTecla("Nuevo cajero  Ctrl+N");
 
     public UsuariosSeccion(PanelJefe panel) {
         super(panel, Seccion.USUARIOS);
@@ -50,10 +51,10 @@ public class UsuariosSeccion extends VistaSeccion {
         estado.setOnAction(e -> cambiarEstado());
         permisosBoton.setOnAction(e -> cambiarPermisos());
 
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Nombre", Usuario::nombre, false), 14));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Nombre",
+                (Usuario u) -> u.nombre() + (u.activo() ? "" : " (desactivado)"), false), 14));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Entra con",
                 u -> u.esJefe() ? "Contraseña (jefe)" : "PIN (cajero)", false), 10));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Estado", u -> u.activo() ? "Activo" : "Desactivado", false), 8));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Permisos", this::textoPermisos, false), 10));
         VBox.setVgrow(tabla, Priority.ALWAYS);
         tabla.setOnKeyPressed(e -> {
@@ -75,6 +76,7 @@ public class UsuariosSeccion extends VistaSeccion {
         HBox acciones = new HBox(cambiar, permisosBoton, estado);
         acciones.getStyleClass().add("fila");
         getChildren().addAll(arriba, tabla, acciones);
+        secundario(nuevoJefe, estado);
         actualizarBotones();
     }
 

@@ -1,5 +1,7 @@
 package com.pos.modulos.administrador.secciones;
 
+import javafx.scene.control.TableColumn;
+import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Contacto;
 import com.pos.core.model.Fiado.Cuenta;
@@ -38,10 +40,11 @@ public class DirectorioSeccion extends VistaSeccion {
     private final CheckBox desactivados = new CheckBox("Ver desactivados");
     private final TableView<Contacto> tabla;
     private final Button nuevo;
-    private final Button editar = new Button("Editar  Enter");
+    private final Button editar = Botones.conTecla("Editar  Enter");
     private final Button estado = new Button("Desactivar");
     private final Button verCuenta = new Button("Ver su cuenta");
     private final Label deben = new Label();
+    private final HBox acciones = new HBox();
     /** Quién tiene fiado o debe, por id de cliente. */
     private final Map<Long, Cuenta> cuentas = new HashMap<>();
 
@@ -52,7 +55,7 @@ public class DirectorioSeccion extends VistaSeccion {
         this.singular = singular;
         this.plural = plural;
         tabla = Tablas.nueva("");
-        nuevo = new Button("Nuevo " + singular + "  Ctrl+N");
+        nuevo = Botones.conTecla("Nuevo " + singular + "  Ctrl+N");
         nuevo.getStyleClass().add("primario");
         nuevo.setOnAction(e -> nuevo());
         editar.setOnAction(e -> editar());
@@ -61,16 +64,17 @@ public class DirectorioSeccion extends VistaSeccion {
         deben.getStyleClass().add("texto-suave");
         desactivados.setOnAction(e -> recargar());
 
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Nombre", Contacto::nombre, false), 14));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Teléfono",
-                c -> c.telefono().isBlank() ? "—" : c.telefono(), false), 9));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Nombre",
+                c -> c.nombre() + (c.activo() ? "" : " (desactivado)"), false), 14));
+        TableColumn<Contacto, String> telefono = Tablas.anchoMinimo(Tablas.columna("Teléfono",
+                c -> c.telefono().isBlank() ? "—" : c.telefono(), false), 9);
+        tabla.getColumns().add(telefono);
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Debe", c -> cuentas.containsKey(c.id())
                 && cuentas.get(c.id()).debeCentavos() > 0 ? Dinero.formato(cuentas.get(c.id()).debeCentavos()) : "—", true), 7));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Se le fía", c -> seLeFia(cuentas.get(c.id())), false), 9));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Notas", Contacto::notas, false), 12));
-        if (jefe) { // un cajero solo ve los activos: el estado no le dice nada
-            tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Estado", c -> c.activo() ? "Activo" : "Desactivado", false), 8));
-        }
+        TableColumn<Contacto, String> notas = Tablas.anchoMinimo(Tablas.columna("Notas", Contacto::notas, false), 12);
+        tabla.getColumns().add(notas);
+        secundarias(telefono, notas);
         VBox.setVgrow(tabla, Priority.ALWAYS);
         if (jefe) { // editar y desactivar siguen siendo del jefe
             tabla.setOnKeyPressed(e -> {
@@ -87,15 +91,16 @@ public class DirectorioSeccion extends VistaSeccion {
         }
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarBotones());
 
-        HBox arriba = new HBox(nuevo, desactivados, deben);
+        HBox arriba = new HBox(nuevo, deben, desactivados);
         arriba.getStyleClass().add("fila");
         arriba.setAlignment(Pos.CENTER_LEFT);
-        HBox acciones = new HBox(verCuenta, editar, estado);
+        acciones.getChildren().addAll(verCuenta, editar, estado);
         acciones.getStyleClass().add("fila");
         mostrarSi(desactivados, jefe);
         mostrarSi(acciones, jefe);
         getChildren().addAll(arriba, tabla, acciones);
-        actualizarBotones();
+        secundario(desactivados, estado);
+        verMas.alCambiar(ver -> actualizarBotones());
     }
 
     @Override
@@ -152,6 +157,7 @@ public class DirectorioSeccion extends VistaSeccion {
 
     private void actualizarBotones() {
         Contacto c = seleccionado();
+        acciones.setVisible(c != null || verMas.estaAbierto());
         editar.setDisable(c == null);
         verCuenta.setDisable(c == null || !cuentas.containsKey(c.id()));
         estado.setDisable(c == null);

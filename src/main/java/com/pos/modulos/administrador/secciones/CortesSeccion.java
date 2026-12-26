@@ -43,12 +43,17 @@ public class CortesSeccion extends VistaSeccion {
 
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Turno", (CorteHistorial c) -> horario(c.turno()), false), 13));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Cajero", CortesSeccion::cajeros, false), 9));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Ventas", (CorteHistorial c) -> Integer.toString(c.ventas()), true), 5));
+        TableColumn<CorteHistorial, String> ventas = Tablas.anchoMinimo(
+                Tablas.columna("Ventas", (CorteHistorial c) -> Integer.toString(c.ventas()), true), 5);
+        tabla.getColumns().add(ventas);
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Vendido", (CorteHistorial c) -> Dinero.formato(c.vendidoCentavos()), true), 8));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Esperado",
-                (CorteHistorial c) -> c.turno().esperadoCentavos() == null ? "—" : Dinero.formato(c.turno().esperadoCentavos()), true), 8));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Contado",
-                (CorteHistorial c) -> c.turno().contadoCentavos() == null ? "—" : Dinero.formato(c.turno().contadoCentavos()), true), 8));
+        TableColumn<CorteHistorial, String> esperado = Tablas.anchoMinimo(Tablas.columna("Esperado",
+                (CorteHistorial c) -> c.turno().esperadoCentavos() == null ? "—" : Dinero.formato(c.turno().esperadoCentavos()), true), 8);
+        TableColumn<CorteHistorial, String> contado = Tablas.anchoMinimo(Tablas.columna("Contado",
+                (CorteHistorial c) -> c.turno().contadoCentavos() == null ? "—" : Dinero.formato(c.turno().contadoCentavos()), true), 8);
+        tabla.getColumns().add(esperado);
+        tabla.getColumns().add(contado);
+        secundarias(ventas, esperado, contado);
         tabla.getColumns().add(Tablas.anchoMinimo(diferencia(), 11));
         tabla.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> mostrarDetalle(n));
 
@@ -72,7 +77,12 @@ public class CortesSeccion extends VistaSeccion {
                         n -> n == 1 ? "Se exportó 1 turno." : "Se exportaron " + n + " turnos.");
             }
         });
-        getChildren().addAll(selector, resumen, tabla, detalle, excel);
+        // El desglose va en su propia caja: la tarjeta también se oculta sola cuando no hay turnos
+        VBox desglosado = new VBox(detalle, excel);
+        desglosado.getStyleClass().add("grupo");
+        getChildren().addAll(selector, resumen, tabla, desglosado);
+        VBox.setVgrow(tabla, javafx.scene.layout.Priority.ALWAYS);
+        secundario(desglosado);
     }
 
     /** "Faltante $5.00", "Sobrante $2.00", "Exacto" o "—" si sigue abierto; el faltante va en rojo y en negritas. */
@@ -163,8 +173,8 @@ public class CortesSeccion extends VistaSeccion {
                 }
             }
             resumen.setText(cortes.isEmpty() ? "" : cerrados + (cerrados == 1 ? " corte cerrado" : " cortes cerrados")
-                    + " · Faltantes: " + Dinero.formato(faltantes) + " (" + conFaltante + ")"
-                    + " · Sobrantes: " + Dinero.formato(sobrantes) + " (" + conSobrante + ")");
+                    + (conFaltante == 0 ? "" : " · Faltantes: " + Dinero.formato(faltantes) + " (" + conFaltante + ")")
+                    + (conSobrante == 0 ? "" : " · Sobrantes: " + Dinero.formato(sobrantes) + " (" + conSobrante + ")"));
             // Sin turnos no hay nada que elegir: el detalle se oculta en vez de pedir "elige un corte"
             detalle.setVisible(!cortes.isEmpty());
             detalle.setManaged(!cortes.isEmpty());

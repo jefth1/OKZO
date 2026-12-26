@@ -80,4 +80,31 @@ public class AparienciaDAOSQLite implements AparienciaDAO {
             }
         });
     }
+
+    @Override
+    public boolean desglosado(int usuarioId, String clave) {
+        return bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT 1 FROM desgloses_usuario WHERE usuario_id = ? AND clave = ?")) {
+                ps.setInt(1, usuarioId);
+                ps.setString(2, clave);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        });
+    }
+
+    @Override
+    public void desglosar(int usuarioId, String clave, boolean abierto) {
+        bd.usar(c -> {
+            try (PreparedStatement ps = c.prepareStatement(abierto
+                    ? "INSERT OR IGNORE INTO desgloses_usuario (usuario_id, clave) VALUES (?, ?)"
+                    : "DELETE FROM desgloses_usuario WHERE usuario_id = ? AND clave = ?")) {
+                ps.setInt(1, usuarioId);
+                ps.setString(2, clave);
+                return ps.executeUpdate();
+            }
+        });
+    }
 }

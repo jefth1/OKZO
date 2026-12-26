@@ -34,6 +34,11 @@ public enum Seccion {
         return descripcion;
     }
 
+    /** Se abre de vez en cuando: en el menú va bajo «Más». */
+    public boolean deVezEnCuando() {
+        return this == CATEGORIAS || this == USUARIOS || this == CORTES || this == CONFIGURACION;
+    }
+
     /**
      * ¿La ve quien tiene esos permisos? El jefe, todas. Un cajero: Productos e Inventario con «Ver productos e
      * inventario» y Proveedores con «Proveedores»; las demás son del jefe.

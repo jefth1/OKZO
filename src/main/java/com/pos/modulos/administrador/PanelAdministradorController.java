@@ -20,6 +20,7 @@ import com.pos.modulos.comun.Dialogo;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.function.Consumer;
+import javafx.scene.Node;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.ScrollPane;
@@ -48,6 +49,8 @@ public class PanelAdministradorController implements PanelJefe {
     private final Map<Seccion, VistaSeccion> vistas = new EnumMap<>(Seccion.class);
     private Navegacion navegacion;
     private VistaSeccion actual;
+    /** Despliega las secciones que se abren de vez en cuando; null si no hay (un cajero) o si navega con tarjetas. */
+    private com.pos.modulos.comun.Desglose masSecciones;
     /** Lo que ve quien tiene la sesión: el jefe todo; un cajero, las secciones que el jefe le permite. */
     private java.util.List<Seccion> permitidas;
 
@@ -106,6 +109,7 @@ public class PanelAdministradorController implements PanelJefe {
     private void construirNavegacion() {
         Pane contenedor = navegacion == Navegacion.MENU_LATERAL ? new VBox() : new HBox();
         contenedor.getStyleClass().add(navegacion == Navegacion.MENU_LATERAL ? "nav-lateral" : "nav-pestanas");
+        java.util.List<Node> deVezEnCuando = new java.util.ArrayList<>();
         for (Seccion s : permitidas) {
             ToggleButton b = new ToggleButton(s.titulo());
             b.getStyleClass().add("nav-item");
@@ -113,7 +117,18 @@ public class PanelAdministradorController implements PanelJefe {
             b.setMaxWidth(Double.MAX_VALUE);
             b.setOnAction(e -> irA(s));
             botones.put(s, b);
-            contenedor.getChildren().add(b);
+            if (s.deVezEnCuando()) {
+                deVezEnCuando.add(b);
+            } else {
+                contenedor.getChildren().add(b);
+            }
+        }
+        if (!deVezEnCuando.isEmpty()) {
+            masSecciones = new com.pos.modulos.comun.Desglose("MENU", "Más", "Menos");
+            masSecciones.setMaxWidth(Double.MAX_VALUE);
+            contenedor.getChildren().add(masSecciones);
+            contenedor.getChildren().addAll(deVezEnCuando);
+            masSecciones.nodos(deVezEnCuando.toArray(Node[]::new));
         }
         Controles.evitarDeseleccion(grupo);
         // Desplazable: con letra grande en un monitor chico, ninguna sección queda fuera de alcance
@@ -155,6 +170,9 @@ public class PanelAdministradorController implements PanelJefe {
         base.setCenter(desplazable);
         ToggleButton boton = botones.get(seccion);
         if (boton != null) {
+            if (masSecciones != null && seccion.deVezEnCuando()) {
+                masSecciones.abrirPorAhora(); // dónde está siempre se ve en el menú
+            }
             boton.setSelected(true);
         }
         vista.alMostrar();
