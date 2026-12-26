@@ -107,7 +107,7 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - **Productos:** alta/edición/desactivación. Campos: código de barras (único, opcional), nombre, categoría,
   unidad (pieza/kg), precio de venta, costo, stock, stock mínimo, es alcohol, proveedor, activo.
   Cambios de precio a bitácora.
-- **Categorías:** alta/edición.
+- **Categorías:** alta/edición. (Desde la 1.2.4, Categorías e Inventario están dentro de Productos.)
 - **Inventario:** entradas (compra a proveedor con costo), ajustes (merma/conteo) con motivo; historial de movimientos.
 - **Clientes:** directorio (nombre, teléfono, notas), a quién se le fía, su límite y lo que debe (1.2.0). **Proveedores:** además, días de visita y compras (1.1.0).
 - **Usuarios:** alta de cajeros y jefes, desactivar, cambiar PIN/contraseña. No se puede desactivar al último jefe
@@ -175,9 +175,10 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - Inicio: saludo y **stock por acabarse** (lo más urgente primero, hasta 8; el resto en Productos).
 - Productos: búsqueda (Enter/↓ pasan a la lista), filtro por categoría, stock bajo y desactivados;
   **Ctrl+N** nuevo, **Enter/doble clic** editar, desactivar con confirmación.
-- Categorías: Ctrl+N nueva, Enter renombrar, desactivar con confirmación (dice cuántos productos la conservan).
-- Inventario: lista de existencias, **Ctrl+E** entrada, **Ctrl+J** ajuste, historial del producto elegido o
-  de todos (fecha, tipo, cantidad con signo, detalle, costo, quién).
+- Categorías (desde la 1.2.4, «Editar categorías…» en Productos): Ctrl+N nueva, Enter renombrar, desactivar con
+  confirmación (dice cuántos productos la conservan).
+- Inventario (desde la 1.2.4, en Productos): **Ctrl+E** entrada, **Ctrl+J** ajuste, **Ctrl+M** historial del producto
+  elegido o de todos (fecha, tipo, cantidad con signo, detalle, costo, quién).
 - Tablas con anchos mínimos en em: si no caben (letra grande, monitor chico) la tabla se desplaza a lo ancho
   en vez de cortar cifras; alto mínimo de 11em y la sección se desplaza si no cabe (nunca una lista de un renglón).
 - Tras guardar, el aviso se muestra **después** de recargar la lista; el renglón queda elegido y a la vista, y al
