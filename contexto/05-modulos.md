@@ -46,7 +46,7 @@
 ### Venta
 - Campo de escaneo siempre listo. Código existente → agrega 1 pieza (o pide peso si es granel).
   Mismo producto por pieza otra vez → suma 1 a esa línea.
-- **Granel (kg):** diálogo de peso con 3 decimales (`0.350`); importe = precio por kg × peso, redondeado al centavo.
+- **Granel (kg):** peso con 3 decimales (`0.350`), que desde la 1.2.3 se teclea en su renglón; importe = precio por kg × peso, redondeado al centavo.
 - Precio unitario se **congela** al agregar la línea.
 - F3 cambia cantidad (pieza, entero ≥ 1) o peso (kg) de la línea seleccionada. Supr quita la línea (va a bitácora).
 - **Alcohol:** si el producto es alcohol y estamos fuera del horario o en ley seca → no se agrega y se explica por qué.
@@ -73,7 +73,7 @@
   devuelto, cada pago y el cambio.
 
 ### Comportamiento de la pantalla (sección B)
-- Cantidad y peso se aplican con el diálogo abierto: un error corregible lo deja abierto con lo capturado.
+- Un error corregible en la cantidad o el peso se dice y se sigue pidiendo (desde la 1.2.3, en su renglón y sin diálogo).
 - Cobro: métodos alcanzables con Tab. El botón "Agregar pago" **solo agrega** (se deshabilita con el total
   cubierto); finaliza "Finalizar venta" o el Enter del campo de monto. Efectivo exacto con **un solo Enter**
   (monto vacío, sin pagos previos), indicado junto al campo.
@@ -328,15 +328,17 @@ Pedido del dueño: la aplicación mostraba demasiado; que se vea solo lo útil y
 sea poner un número. Las reglas generales están en `03-ui.md`.
 
 **Caja**
-- Recogida: módulos, código, F10 Buscar, lista (producto, precio, cantidad, importe), la franja de cantidad, F6 Pendiente,
-  F12 Cobrar y el total. Las pestañas salen cuando hay más de un ticket. «Más opciones» despliega el acomodo completo de la
-  1.2.2.
-- **Cantidad:** el producto recién escaneado queda elegido. Un clic en 1 a 9, o teclear el número, le pone esa cantidad;
-  «Otra…» abre el diálogo. A granel se ofrece cambiar el peso.
+- Recogida: módulos, código, F10 Buscar, lista (producto, precio, cantidad, importe), F6 Pendiente, DEL Borrar, F12 Cobrar
+  y el total. Las pestañas salen cuando hay más de un ticket. «Más opciones» despliega el acomodo completo de la 1.2.2.
+- **Cantidad en su renglón** (decisión del dueño: ni ventana emergente ni números en la pantalla). El producto recién
+  escaneado queda elegido y su cantidad se ve en un recuadro; lo que se teclea aparece ahí y esa es la cantidad. Ins, + a
+  granel o doble clic capturan la de cualquier renglón hasta Enter o Esc.
+- **Por kilo:** queda en la lista esperando su peso (`Pesando`: todavía no está en el ticket) y se teclea ahí. Sin peso no se
+  puede cobrar ni hacer otra cosa; Esc o Supr lo quitan. Si se cierra el turno mientras tanto, el código se conserva.
 - **Número o código** (`CajaController.alTeclear`): comparten el teclado, y las tiendas usan códigos cortos («3» es el
   jitomate).
-  - Uno a tres dígitos y 0.8 s de pausa, u otra tecla o un clic: cantidad.
-  - Cuarto dígito, una letra o empezar con cero: código; la cantidad no se toca.
+  - Hasta tres dígitos (en kilos, también decimales) y 0.8 s de pausa, u otra tecla o un clic: cantidad.
+  - Cuarto dígito, una letra o, en piezas, empezar con cero: código; la cantidad no se toca.
   - Con Enter: código si existe ese producto; si no, cantidad. Si la pausa ya la había puesto, se regresa la que tenía.
   - Un número y enseguida el lector: se separan por el ritmo (`digitosDeCantidad`: el lector tarda menos de 60 ms por letra).
 - Recién cobrado, la lista vacía muestra el cambio en grande.
@@ -359,7 +361,7 @@ mencionan en las secciones anteriores a esta son las de antes; valen las de aqu�
   F6 Pendiente · Eliminar, F12 Cobrar con el total, y la última venta (total, pagó con, cambio).
 - F1 a F4 hacen lo mismo en el panel. Los botones que el cajero no tiene permitidos no se ven; Proveedores se agrega para
   quien lo tiene.
-- **Cantidad:** + y − en el renglón elegido, `5*código` al escanear, o doble clic. A granel, + abre el peso.
+- **Cantidad:** + y − en el renglón elegido, `5*código` al escanear, o teclearla (ver «Versión 1.2.3»).
 - **Tickets:** un pendiente es la venta en pausa de siempre. Su nombre es su nota; sin nota queda como «Ticket n», con el
   primer número libre, para que no cambie al cobrar otro.
 - **Eliminar** sigue pidiendo la contraseña del jefe (allá no la pide): es una decisión de control de OKZO.

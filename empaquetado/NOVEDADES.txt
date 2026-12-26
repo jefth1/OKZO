@@ -1,5 +1,5 @@
 1.2.3
 Más sencilla: cada pantalla abre con lo necesario. Toca «Ver más» para desplegar lo demás; OKZO recuerda cómo lo dejas.
-En Caja, escanea y presiona un número: esa es la cantidad. También puedes tocar los números de abajo de la lista.
+En Caja, escanea y teclea cuántos son: la cantidad cambia en su renglón, sin ventanas. El peso también se teclea ahí.
 Los demás botones de Caja están en «Más opciones», y las teclas (F5, F7, F9…) funcionan igual. Al cobrar, el cambio sale en grande.
 Corregido: al elegir otro producto, las letras del anterior ya no se oscurecen.

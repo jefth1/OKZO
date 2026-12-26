@@ -18,8 +18,9 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
 
 - **Más sencilla.** Cada pantalla abre con lo necesario y arriba a la derecha dice **«Ver más»**: ahí están las demás
   columnas, cifras y botones. OKZO recuerda cómo la deja cada persona.
-- **Vender varios es más rápido.** Escanea y presiona un número: esa es la cantidad del producto. También puedes tocar los
-  números que salen abajo de la lista. Si escribes un código a mano, OKZO lo distingue.
+- **Vender varios es más rápido.** Escanea y teclea cuántos son: la cantidad cambia en su renglón, sin abrir ninguna ventana.
+  Lo que va por kilo queda en la lista esperando su peso y se teclea ahí mismo. Si escribes un código a mano, OKZO lo
+  distingue. Con **Ins** o doble clic también cambias la cantidad de cualquier renglón.
 - **Caja más limpia.** Quedan el código, la lista, la cantidad y cobrar. Lo demás está en **«Más opciones»**, acomodado como
   en Abarrotes Punto de Venta, y las teclas funcionan igual aunque no esté desplegado.
 - **El cambio en grande** al terminar de cobrar, hasta que escaneas lo siguiente.
@@ -35,7 +36,7 @@ Cada archivo trae **todo lo necesario para funcionar** (incluye su propio Java):
   | Tecla | Qué hace |
   |---|---|
   | F1 · F2 · F3 · F4 | Ventas · Clientes (fiado y abonos) · Productos · Inventario |
-  | Ins · Ctrl+P | Varios (código y cantidad) · Artículo común |
+  | Ins · Ctrl+P | Varios (la cantidad) · Artículo común |
   | F10 · F11 · Supr | Buscar · Mayoreo · Borrar artículo |
   | F7 · F8 | Entradas · Salidas de dinero |
   | F5 · F6 | Cambiar de ticket · Dejar pendiente |

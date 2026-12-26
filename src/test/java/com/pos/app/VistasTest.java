@@ -296,10 +296,12 @@ class VistasTest {
                 StringBuilder pasos = new StringBuilder();
                 escanear(raiz, "6601");
                 refrescar(raiz);
-                boton(raiz.lookup("#numeros") instanceof Parent p ? p : raiz, "6").fire(); // con un clic
+                teclas.accept(raiz, "6");
+                tecla(raiz, abajo, false);
                 pasos.append(ticket.apply(raiz)).append('|');
-                teclas.accept(raiz, "12"); // tecleado: se ve al momento y queda con la siguiente tecla
-                pasos.append(((Label) raiz.lookup("#cantidadActual")).getText()).append('|');
+                teclas.accept(raiz, "12"); // se ve en su renglón al momento y queda con la siguiente tecla
+                refrescar(raiz);
+                pasos.append(((Label) raiz.lookup(".cantidad-elegida")).getText()).append('|');
                 tecla(raiz, abajo, false);
                 pasos.append(ticket.apply(raiz)).append('|');
                 teclas.accept(raiz, "3");
@@ -320,7 +322,7 @@ class VistasTest {
                 sinRecortes(raiz);
                 visto.set(pasos.toString());
             });
-            assertEquals("[Galletas de avena 6]|Cantidad: 12|[Galletas de avena 12]|[Galletas de avena 3]|"
+            assertEquals("[Galletas de avena 6]|12▏|[Galletas de avena 12]|[Galletas de avena 3]|"
                     + "[Galletas de avena 3, Dulce de a cinco 1]|6602|"
                     + "[Galletas de avena 3, Dulce de a cinco 1, Agua natural 1 L 1]|"
                     + "[Galletas de avena 3, Dulce de a cinco 1, Agua natural 1 L 1]", visto.get());
@@ -354,18 +356,55 @@ class VistasTest {
             });
             assertEquals("[Galletas de avena 7]|[Galletas de avena 4, Jugo de manzana 1 L 1]|", visto.get());
 
-            // A granel los números no aplican: se ofrece cambiar el peso
-            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA.conModo(com.pos.core.tema.Opciones.ModoColor.OSCURO),
-                    "28c-caja-peso-oscuro", raiz -> {
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "28b3-caja-tecleando", raiz -> {
+                escanear(raiz, "6602");
                 escanear(raiz, "6601");
-                escanear(raiz, "0.350*6603");
                 refrescar(raiz);
-                boolean hayNumeros = ((Parent) raiz.lookup("#numeros")).lookupAll(".numero-cantidad").stream()
-                        .anyMatch(Node::isVisible);
-                visto.set(((Label) raiz.lookup("#cantidadActual")).getText() + "|" + hayNumeros + "|"
-                        + boton((Parent) raiz.lookup("#numeros"), "Cambiar el peso").isVisible());
+                teclas.accept(raiz, "12");
+                refrescar(raiz);
+                sinRecortes(raiz);
             });
-            assertEquals("Peso: 0.350 kg|false|true", visto.get());
+            // Por kilo: queda en la lista esperando su peso, que se teclea ahí mismo; sin él no se puede cobrar
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA.conModo(com.pos.core.tema.Opciones.ModoColor.OSCURO),
+                    "28c-caja-pide-el-peso-oscuro", raiz -> {
+                escanear(raiz, "6601");
+                escanear(raiz, "6603");
+                refrescar(raiz);
+                sinRecortes(raiz);
+                visto.set(((javafx.scene.layout.StackPane) raiz.lookup("#capas")).getChildren().size() + "|"
+                        + ((Label) raiz.lookup(".cantidad-elegida")).getText() + "|"
+                        + ((Label) raiz.lookup("#aviso")).getText() + "|" + ((Label) raiz.lookup("#total")).getText());
+            });
+            assertEquals("1|▏ kg|¿Cuánto pesa? Teclea los kilos, por ejemplo 0.350, y Enter.|$20.00", visto.get());
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "28c2-caja-peso", raiz -> {
+                StringBuilder pasos = new StringBuilder();
+                escanear(raiz, "6601");
+                escanear(raiz, "6603");
+                refrescar(raiz);
+                ((Button) raiz.lookup("#botonCobrar")).fire();
+                pasos.append(((Label) raiz.lookup("#mensaje")).getText()).append('|');
+                teclas.accept(raiz, "0.35");
+                tecla(raiz, enter, false);
+                pasos.append(ticket.apply(raiz)).append(((Label) raiz.lookup("#total")).getText()).append('|');
+                teclas.accept(raiz, "1.5"); // el renglón sigue elegido: otro número es otro peso
+                tecla(raiz, abajo, false);
+                pasos.append(ticket.apply(raiz)).append('|');
+                escanear(raiz, "6603");
+                tecla(raiz, javafx.scene.input.KeyCode.ESCAPE, false); // no lo quiso
+                pasos.append(ticket.apply(raiz)).append(((Label) raiz.lookup("#aviso")).getText()).append('|');
+                teclear(raiz, "+"); // a granel, + abre su peso para teclearlo; lo que no es un peso se dice
+                teclas.accept(raiz, "7501055332175");
+                tecla(raiz, enter, false);
+                pasos.append(((Label) raiz.lookup("#mensaje")).getText()).append('|');
+                teclas.accept(raiz, "2");
+                tecla(raiz, enter, false);
+                pasos.append(ticket.apply(raiz));
+                visto.set(pasos.toString());
+            });
+            assertEquals("Falta el peso de «Limón». Tecléalo y Enter, o Esc para no agregarlo.|"
+                    + "[Galletas de avena 1, Limón 0.350 kg]$34.00|[Galletas de avena 1, Limón 1.500 kg]|"
+                    + "[Galletas de avena 1, Limón 1.500 kg]|Teclea el peso en kilos, por ejemplo 0.350.|"
+                    + "[Galletas de avena 1, Limón 2.000 kg]", visto.get());
             Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
             capturar(Vista.PANEL_TRABAJADOR, grande, "28d-caja-1000x640", raiz -> {
                 escanear(raiz, "6601");
@@ -539,16 +578,16 @@ class VistasTest {
                 refrescar(raiz);
                 assertEquals(List.of("F1 Ventas", "F2 Clientes", "F3 Productos", "F4 Inventario", "Proveedores", "Corte",
                         "Salir", "F10 Buscar", "INS Varios", "CTRL+P Art. Común", "F11 Mayoreo", "F7 Entradas", "F8 Salidas",
-                        "Ticket", "F5 - Cambiar", "F6 - Pendiente", "Eliminar", "F12 - Cobrar", "Ventas del día y Devoluciones"),
+                        "DEL Borrar Art.", "Ticket", "F5 - Cambiar", "F6 - Pendiente", "Eliminar", "F12 - Cobrar", "Ventas del día y Devoluciones"),
                         aLaVista.get().stream().map(t -> t.replaceAll("^Ticket \\d+$", "Ticket").replaceAll(" \\(\\d+\\)$", ""))
                                 .toList(), "Desplegado, como en la foto");
                 assertEquals(List.of("Código de Barras", "Producto", "Precio", "Cant.", "Importe", "Existencia"), columnas.get());
                 escanear(raiz, "3*7701"); // tres de un jalón
-                tecla(raiz, insertar, false);
+                escanear(raiz, "7702");
                 refrescar(raiz);
-                campoConAyuda(deArriba(raiz), "Escanea").setText("7702");
-                campoConAyuda(deArriba(raiz), "Por ejemplo 5").setText("2");
-                boton(deArriba(raiz), "Agregar").fire();
+                tecla(raiz, insertar, false); // Varios: la cantidad, en su renglón
+                teclear(raiz, "2");
+                tecla(raiz, javafx.scene.input.KeyCode.ENTER, false);
                 teclear(raiz, "+");
                 teclear(raiz, "+");
                 teclear(raiz, "-");
@@ -1106,15 +1145,16 @@ class VistasTest {
             assertEquals(1, capas.getChildren().size(), "Un Enter cobró y cerró el diálogo");
             assertTrue(((javafx.scene.control.Label) raiz.lookup("#aviso")).getText().startsWith("Folio"));
         });
-        // 3) Peso 0: el diálogo de peso se queda abierto con el error
+        // 3) Peso 0: se sigue pidiendo, con el error a la vista y sin abrir ninguna ventana
         capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8c-caja-peso-invalido", raiz -> {
             escanear(raiz, "7509");
-            javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
-            capas.applyCss();
-            TextField peso = (TextField) capas.getChildren().get(1).lookupAll(".text-field").iterator().next();
-            peso.setText("0");
-            peso.fireEvent(new javafx.event.ActionEvent());
-            assertEquals(2, capas.getChildren().size(), "Sigue abierto para corregir");
+            refrescar(raiz);
+            teclear(raiz, "0");
+            tecla(raiz, javafx.scene.input.KeyCode.ENTER, false);
+            refrescar(raiz);
+            assertEquals(1, ((javafx.scene.layout.StackPane) raiz.lookup("#capas")).getChildren().size());
+            assertEquals("Teclea el peso en kilos, por ejemplo 0.350.", ((Label) raiz.lookup("#mensaje")).getText());
+            assertEquals("▏ kg", ((Label) raiz.lookup(".cantidad-elegida")).getText(), "Sigue esperando el peso");
         });
         // 4) Devolución de un ticket largo en el peor espacio: 1000 × 640, letra 20, táctil
         com.pos.core.service.Ticket t = new com.pos.core.service.Ticket();
@@ -1189,7 +1229,7 @@ class VistasTest {
         });
         assertEquals(1, capasTrasAbrir.get(5, TimeUnit.SECONDS), "La apertura se cerró y se sigue en el turno existente");
 
-        // 7) El turno se cierra mientras se captura un peso: se cierra el peso, se ofrece la apertura, el código queda
+        // 7) El turno se cierra mientras se captura un peso: se deja de pedir, se ofrece la apertura, el código queda
         capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "8g-caja-turno-cerrado-en-peso", raiz -> {
             escanear(raiz, "7509");
             javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
@@ -1197,9 +1237,10 @@ class VistasTest {
             var resumen = Contenedor.turnos().resumen();
             Contenedor.turnos().cerrar(resumen, resumen.esperadoCentavos());
             Contenedor.respaldos().trasCorte(); // como hace Caja al cerrar el turno
-            TextField peso = (TextField) capas.getChildren().get(1).lookupAll(".text-field").iterator().next();
-            peso.setText("0.500");
-            peso.fireEvent(new javafx.event.ActionEvent());
+            for (String l : new String[] {"0", ".", "5"}) {
+                teclear(raiz, l);
+            }
+            tecla(raiz, javafx.scene.input.KeyCode.ENTER, false);
             assertEquals(2, capas.getChildren().size());
             assertEquals("Abrir caja", ((javafx.scene.control.Label) capas.getChildren().get(1).lookup(".dialogo-titulo")).getText());
             assertEquals("7509", ((TextField) raiz.lookup("#campoCodigo")).getText(), "El código se conserva");

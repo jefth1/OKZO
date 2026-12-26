@@ -24,14 +24,12 @@ import com.pos.modulos.trabajador.dialogos.AperturaDialogo;
 import com.pos.modulos.trabajador.dialogos.ArticuloComunDialogo;
 import com.pos.modulos.trabajador.dialogos.AutorizacionDialogo;
 import com.pos.modulos.trabajador.dialogos.BusquedaDialogo;
-import com.pos.modulos.trabajador.dialogos.CantidadDialogo;
 import com.pos.modulos.trabajador.dialogos.CobroDialogo;
 import com.pos.modulos.trabajador.dialogos.CorteDialogo;
 import com.pos.modulos.trabajador.dialogos.CuentasDialogo;
 import com.pos.modulos.trabajador.dialogos.DineroDialogo;
 import com.pos.modulos.trabajador.dialogos.NotaDialogo;
 import com.pos.modulos.trabajador.dialogos.PausadasDialogo;
-import com.pos.modulos.trabajador.dialogos.VariosDialogo;
 import com.pos.modulos.trabajador.dialogos.VentaSinProductosDialogo;
 import com.pos.modulos.trabajador.dialogos.VentasDelDiaDialogo;
 import com.pos.modulos.comun.ConfirmacionDialogo;
@@ -73,6 +71,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Text;
@@ -95,9 +94,7 @@ public class CajaController {
     @FXML private HBox lugarDeMas;
     @FXML private Button botonAgregar;
     @FXML private FlowPane teclasVenta;
-    @FXML private HBox barraCantidad;
-    @FXML private Label cantidadActual;
-    @FXML private FlowPane numeros;
+    @FXML private Button botonBorrar;
     @FXML private Button botonPendiente;
     @FXML private Button botonEliminar;
     @FXML private HBox filaUltima;
@@ -136,7 +133,7 @@ public class CajaController {
     private void initialize() {
         prepararTabla();
         campoCodigo.setOnAction(e -> escanear());
-        prepararCantidad();
+        pausa.setOnFinished(e -> alPausar());
         masOpciones = new Desglose("CAJA", "Más opciones", "Menos opciones");
         masOpciones.setFocusTraversable(false);
         lugarDeMas.getChildren().add(masOpciones);
@@ -152,8 +149,13 @@ public class CajaController {
         aviso.textProperty().addListener((o, antes, ahora) -> ver(aviso, !ahora.isEmpty()));
         raiz.addEventFilter(KeyEvent.KEY_PRESSED, this::atajo);
         raiz.addEventFilter(KeyEvent.KEY_TYPED, this::alTeclear);
-        // Antes de que un clic haga lo suyo (cobrar, elegir otro renglón), queda puesta la cantidad que se tecleó
-        raiz.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> ponerTecleada());
+        // Antes de que un clic haga lo suyo (cobrar, elegir otro renglón), queda puesta la cantidad que se tecleó; si
+        // falta el peso de lo que se acaba de escanear, primero se pide
+        raiz.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (!terminarCantidad()) {
+                e.consume();
+            }
+        });
         andarReloj();
         raiz.heightProperty().addListener((o, a, b) -> acomodarAlto());
         articulos.fontProperty().addListener((o, a, b) -> acomodarAlto());
@@ -301,15 +303,17 @@ public class CajaController {
         tabla.getColumns().add(producto);
         tabla.getColumns().add(columna("Precio", r -> Dinero.formato(r.precioUnitarioCentavos())
                 + (r.unidad() == Unidad.KG ? " /kg" : ""), true));
-        tabla.getColumns().add(columna("Cant.", r -> r.unidad().formato(r.cantidad()), true));
+        TableColumn<Renglon, String> cantidad = columna("Cant.", r -> r.unidad().formato(r.cantidad()), true);
+        cantidad.setCellFactory(c -> new CeldaCantidad());
+        tabla.getColumns().add(cantidad);
         tabla.getColumns().add(importe);
         tabla.getColumns().add(existencia);
-        // Doble clic en un renglón: escribir otra cantidad o el peso
+        // Doble clic en un renglón: escribir ahí mismo otra cantidad o el peso
         tabla.setRowFactory(t -> {
             TableRow<Renglon> fila = new TableRow<>();
             fila.setOnMouseClicked(e -> {
                 if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && !fila.isEmpty()) {
-                    cantidad();
+                    capturar();
                 }
             });
             return fila;
@@ -357,7 +361,9 @@ public class CajaController {
                         texto.setFont(articulos.getFont());
                         return texto.getLayoutBounds().getWidth();
                     }).max().orElse(0);
-            c.setMinWidth(Math.max(10, Math.ceil(ancho) + 2.2 * articulos.getFont().getSize()));
+            // La cantidad va además dentro de un recuadro, y ahí se teclea
+            double aire = "Cant.".equals(c.getText()) ? 4.5 : 2.2;
+            c.setMinWidth(Math.max(10, Math.ceil(ancho) + aire * articulos.getFont().getSize()));
         }
     }
 
@@ -378,6 +384,10 @@ public class CajaController {
             datos = List.of();
         }
         tabla.getItems().setAll(ticket.renglones());
+        if (pesando != null) {
+            tabla.getItems().add(pesando.renglon()); // aún no está en el ticket: falta su peso
+            seleccion = tabla.getItems().size() - 1;
+        }
         if (seleccion >= 0 && seleccion < tabla.getItems().size()) {
             tabla.getSelectionModel().select(seleccion);
         }
@@ -388,6 +398,7 @@ public class CajaController {
         cuantos.setText(Long.toString(cuenta));
         articulos.setText(cuenta == 1 ? "producto" : "productos");
         ver(botonPendiente, !ticket.vacio() || masOpciones.estaAbierto());
+        ver(botonBorrar, !ticket.vacio() && !masOpciones.estaAbierto()); // desplegado va con las demás teclas
         pintarPestanas(pendientes);
         pintarCantidad();
         if (!ticket.vacio()) {
@@ -459,9 +470,8 @@ public class CajaController {
                 campoCodigo.clear();
                 return;
             }
-            // El código se borra solo cuando el producto quedó en el ticket (en granel, al aplicar el peso):
-            // ante un rechazo o si se cancela el peso, el código se queda para reintentar
-            agregarOPedirPeso(Contenedor.catalogo().porCodigo(codigo), campoCodigo::clear);
+            // El código se borra solo si el producto quedó en la lista: ante un rechazo se queda para reintentar
+            agregarOPedirPeso(Contenedor.catalogo().porCodigo(codigo), codigo);
         });
         campoCodigo.selectAll(); // si hubo error, el código queda seleccionado para reintentar
     }
@@ -481,29 +491,26 @@ public class CajaController {
     }
 
     /**
-     * Pieza: se agrega 1. Granel: se pide el peso y se aplica con el diálogo abierto.
+     * Pieza: se agrega 1. Granel: queda en la lista esperando su peso, que se teclea ahí mismo.
      *
+     * @param codigo lo que se había escrito, para regresarlo si no se pudo agregar
      * @throws ValidacionException si no se puede agregar (quien llama decide cómo avisar)
      */
-    private void agregarOPedirPeso(Articulo a, Runnable trasAgregar) {
+    private void agregarOPedirPeso(Articulo a, String codigo) {
         if (a.producto().esGranel()) {
             if (ticket.vacio()) {
                 Contenedor.turnos().exigirAbierto(); // sin turno no tiene caso pedir el peso
             }
-            mostrar(new CantidadDialogo(a.nombre(), Unidad.KG, a.precioCentavos(), 0, gramos -> {
-                try {
-                    agregarDirecto(a, gramos);
-                    trasAgregar.run();
-                } catch (TurnoService.SinTurnoException e) {
-                    // Otra ventana hizo el corte durante la captura: el diálogo se cierra y se ofrece la apertura
-                    aperturaPendiente = ticket.vacio();
-                    throw e;
-                }
-            }), gramos -> { });
+            pesando = new Pesando(a, codigo);
+            capturando = true;
+            tecleada.setLength(0);
+            refrescar();
+            seleccionar(tabla.getItems().size() - 1);
+            aviso.setText("¿Cuánto pesa? Teclea los kilos, por ejemplo 0.350, y Enter.");
         } else {
             agregarDirecto(a, Unidad.MIL);
-            trasAgregar.run();
         }
+        campoCodigo.clear();
     }
 
     /** Agrega (puede lanzar ValidacionException), vuelve a pintar y resalta el renglón afectado. */
@@ -576,24 +583,41 @@ public class CajaController {
     // ---------- Cantidad del renglón elegido ----------
 
     /*
-     * Tras escanear, el producto queda elegido: se presiona (o se teclea) un número y esa es su cantidad. En el teclado
-     * comparte lugar con los códigos, así que se distinguen así:
-     *   - uno a tres dígitos y una pausa: la cantidad;
-     *   - al cuarto dígito, una letra o si empieza con cero: es un código, y la cantidad no se toca;
+     * La cantidad se teclea y se ve cambiar en su renglón, sin abrir ninguna ventana. Tras escanear, el producto queda
+     * elegido: un número es su cantidad (o su peso, si va por kilo). Como en el teclado comparte lugar con los códigos, se
+     * distinguen así:
+     *   - hasta tres dígitos (en kilos, también decimales) y una pausa: la cantidad;
+     *   - si ya no cabe como cantidad (cuarto dígito, una letra): es un código, y la cantidad no se toca;
      *   - con Enter: un código si existe uno así («3» puede ser el jitomate); si no, la cantidad;
      *   - un número y enseguida el lector (mucho más rápido que una mano): la cantidad y luego el código.
+     * Cuando se está capturando (Ins, doble clic, o acaba de escanearse algo por kilo), todo lo que se teclea es la cantidad.
      */
 
     /** Con cuánta pausa se da por terminada la cantidad que se teclea. */
     static final Duration PAUSA = Duration.millis(800);
     /** Una mano tarda más que esto entre dos teclas; un lector, menos. */
     private static final long LECTOR_MS = 60;
+    private static final Pattern PIEZAS = Pattern.compile("[1-9]\\d{0,2}");
+    private static final Pattern KILOS = Pattern.compile("\\d{1,3}(\\.\\d{0,3})?|\\.\\d{0,3}");
 
     /** Lo que se lleva tecleado y todavía puede ser cantidad o código; vacío si nada. */
     private final StringBuilder tecleada = new StringBuilder();
     /** Cuándo llegó cada letra de lo tecleado, para reconocer al lector. */
     private final List<Long> tiempos = new ArrayList<>();
     private final PauseTransition pausa = new PauseTransition(PAUSA);
+    /** Todo lo que se teclee es la cantidad del renglón elegido, hasta Enter o Esc. */
+    private boolean capturando;
+
+    /** Lo que se escaneó por kilo y espera su peso: se ve en la lista, pero todavía no está en el ticket. */
+    private record Pesando(Articulo articulo, String codigo) {
+
+        Renglon renglon() {
+            return new Renglon(articulo.producto().id(), articulo.nombre(), Unidad.KG, articulo.producto().esAlcohol(), 0,
+                    articulo.precioCentavos(), null, 1);
+        }
+    }
+
+    private Pesando pesando;
 
     /** La última cantidad que se tecleó, por si con Enter resulta que era un código. */
     private record Puesta(int indice, Renglon antes, String digitos) {
@@ -601,90 +625,131 @@ public class CajaController {
 
     private Puesta puesta;
 
-    private void prepararCantidad() {
-        pausa.setOnFinished(e -> ponerTecleada());
-        for (int n = 1; n <= 9; n++) {
-            int cuantas = n;
-            Button b = new Button(Integer.toString(n));
-            b.getStyleClass().add("numero-cantidad");
-            b.setFocusTraversable(false);
-            b.setAccessibleText("Cantidad " + n);
-            b.setOnAction(e -> ponerCantidad(cuantas));
-            numeros.getChildren().add(b);
-        }
-        otraCantidad.setFocusTraversable(false);
-        otraCantidad.setOnAction(e -> cantidad());
-        numeros.getChildren().add(otraCantidad);
-    }
+    /** La cantidad en su renglón; en el elegido va dentro de un recuadro, donde se ve lo que se teclea. */
+    private final class CeldaCantidad extends TableCell<Renglon, String> {
 
-    private final Button otraCantidad = new Button("Otra…");
-    private static final PseudoClass ACTUAL = PseudoClass.getPseudoClass("actual");
+        private final Label recuadro = new Label();
 
-    /** La franja de números, según el renglón elegido; lo que se va tecleando se ve ahí mismo. */
-    private void pintarCantidad() {
-        Renglon r = elegido();
-        ver(barraCantidad, r != null);
-        if (r == null) {
-            return;
+        CeldaCantidad() {
+            recuadro.getStyleClass().add("cantidad-elegida");
+            recuadro.setMinWidth(Region.USE_PREF_SIZE);
         }
-        boolean pieza = r.unidad() == Unidad.PIEZA;
-        String cantidad = !tecleada.isEmpty() ? tecleada.toString() : r.unidad().formato(r.cantidad());
-        cantidadActual.setText((pieza ? "Cantidad: " : "Peso: ") + cantidad);
-        otraCantidad.setText(pieza ? "Otra…" : "Cambiar el peso…");
-        for (Node n : numeros.getChildren()) {
-            if (n != otraCantidad) {
-                ver(n, pieza);
-                n.pseudoClassStateChanged(ACTUAL, ((Button) n).getText().equals(cantidad));
+
+        @Override
+        protected void updateItem(String cantidad, boolean vacio) {
+            super.updateItem(cantidad, vacio);
+            Renglon r = vacio || getTableRow() == null ? null : getTableRow().getItem();
+            boolean suyo = r != null && getIndex() == tabla.getSelectionModel().getSelectedIndex();
+            setText(r == null || suyo ? null : cantidad);
+            setGraphic(suyo ? recuadro : null);
+            if (suyo) {
+                boolean escribiendo = capturando || !tecleada.isEmpty();
+                recuadro.setText(!escribiendo ? cantidad
+                        : tecleada + "▏" + (r.unidad() == Unidad.KG ? " kg" : ""));
+                recuadro.pseudoClassStateChanged(ESCRIBIENDO, escribiendo);
             }
         }
     }
 
-    /** El renglón elegido, o null si no hay. */
+    private static final PseudoClass ESCRIBIENDO = PseudoClass.getPseudoClass("escribiendo");
+
+    private void pintarCantidad() {
+        tabla.refresh();
+    }
+
+    /** El renglón elegido del ticket, o null si no hay (o si es el que espera su peso). */
     private Renglon elegido() {
         int i = tabla.getSelectionModel().getSelectedIndex();
         return i >= 0 && i < ticket.renglones().size() ? ticket.renglones().get(i) : null;
     }
 
-    /** Letras que llegan con el código vacío: pueden ser la cantidad del renglón elegido, o el principio de un código. */
+    /** Lo que siga es la cantidad del renglón elegido (Ins o doble clic). */
+    private void capturar() {
+        if (pesando == null && elegido() != null) {
+            capturando = true;
+            tecleada.setLength(0);
+            pintarCantidad();
+            enfocarEscaneo();
+        }
+    }
+
+    private void dejarDeCapturar() {
+        pausa.stop();
+        boolean esperaba = pesando != null;
+        capturando = false;
+        pesando = null;
+        tecleada.setLength(0);
+        if (esperaba) {
+            aviso.setText("");
+            refrescar();
+            if (!ticket.vacio()) {
+                seleccionar(ticket.renglones().size() - 1);
+            }
+        }
+        pintarCantidad();
+    }
+
+    /** ¿Lo que se lleva tecleado puede ser la cantidad de ese renglón? */
+    private static boolean cabeComoCantidad(Unidad unidad, String texto) {
+        return (unidad == Unidad.PIEZA ? PIEZAS : KILOS).matcher(texto).matches();
+    }
+
+    /** Letras que llegan con el código vacío: la cantidad del renglón elegido, o el principio de un código. */
     private void alTeclear(KeyEvent e) {
         String letra = e.getCharacter();
         if (capas.getChildren().size() > 1 || letra.length() != 1 || letra.charAt(0) < ' ' || letra.charAt(0) == 127) {
+            return;
+        }
+        if (capturando) {
+            e.consume();
+            tecleada.append(letra); // si no es una cantidad, al terminar se dice
+            pintarCantidad();
             return;
         }
         if (!campoCodigo.getText().isEmpty()) {
             tiempos.add(System.nanoTime() / 1_000_000); // sigue un código: el campo lo escribe
             return;
         }
-        boolean digito = Character.isDigit(letra.charAt(0));
+        Renglon r = elegido();
         if (tecleada.isEmpty()) {
             tiempos.clear();
-            Renglon r = elegido();
             boolean mas = "+".equals(letra);
             if (r != null && (mas || "-".equals(letra))) {
                 e.consume();
                 sumar(r, mas ? 1 : -1);
                 return;
             }
-            if (r == null || !digito || "0".equals(letra) || r.unidad() != Unidad.PIEZA) {
-                puesta = null;
-                tiempos.add(System.nanoTime() / 1_000_000);
-                return; // es un código
+            if (r != null && r.unidad() == Unidad.KG && puesta != null && puesta.digitos().contains(".")
+                    && cabeComoCantidad(r.unidad(), puesta.digitos() + letra)) {
+                tecleada.append(puesta.digitos()); // «0.3», pausa, «50»: sigue siendo el mismo peso
+                puesta.digitos().chars().forEach(x -> tiempos.add(0L));
             }
+        }
+        if (r == null || tecleada.isEmpty() && !cabeComoCantidad(r.unidad(), letra)) {
+            puesta = null;
+            tiempos.add(System.nanoTime() / 1_000_000);
+            return; // es un código
         }
         e.consume();
         puesta = null;
         tecleada.append(letra);
         tiempos.add(System.nanoTime() / 1_000_000);
-        if (!digito || tecleada.length() > 3) {
+        if (cabeComoCantidad(r.unidad(), tecleada.toString())) {
+            pausa.playFromStart();
+        } else {
             pausa.stop();
             campoCodigo.setText(tecleada.toString());
             tecleada.setLength(0);
             campoCodigo.requestFocus();
             campoCodigo.end();
-        } else {
-            pausa.playFromStart();
         }
         pintarCantidad();
+    }
+
+    private void alPausar() {
+        if (!capturando && leerTecleada() > 0) { // «0.» todavía no dice nada: se espera a que siga
+            ponerTecleada();
+        }
     }
 
     /** Teclas que deciden qué era lo tecleado. @return true si ya se atendió */
@@ -693,29 +758,64 @@ public class CajaController {
         if (tecla.isDigitKey() || tecla.isModifierKey()) {
             return false;
         }
+        if (tecla == KeyCode.ENTER && capturando) {
+            ponerTecleada();
+            return true;
+        }
         if (tecla == KeyCode.ENTER && campoCodigo.getText().isEmpty() && (puesta != null || !tecleada.isEmpty())) {
             conEnter();
             return true;
         }
-        if (tecleada.isEmpty()) {
-            puesta = null;
-            return false;
+        if (tecla == KeyCode.ESCAPE && capturando || tecla == KeyCode.DELETE && pesando != null) {
+            dejarDeCapturar();
+            return true;
         }
-        if (tecla == KeyCode.BACK_SPACE || tecla == KeyCode.ESCAPE) {
-            tecleada.setLength(tecla == KeyCode.ESCAPE ? 0 : tecleada.length() - 1);
+        if (tecla == KeyCode.BACK_SPACE && !tecleada.isEmpty()) {
+            tecleada.setLength(tecleada.length() - 1);
             if (tecleada.isEmpty()) {
                 pausa.stop();
-            } else {
+            } else if (!capturando) {
                 pausa.playFromStart();
             }
             pintarCantidad();
             return true;
         }
-        if (!e.getText().isEmpty() && e.getText().charAt(0) >= ' ' && !e.isShortcutDown()) {
+        if (tecla == KeyCode.ESCAPE && !tecleada.isEmpty()) {
+            pausa.stop();
+            tecleada.setLength(0);
+            pintarCantidad();
+            return true;
+        }
+        boolean escribe = !e.getText().isEmpty() && e.getText().charAt(0) >= ' ' && e.getText().charAt(0) != 127
+                && !e.isShortcutDown();
+        if (escribe) {
             return false; // una letra: la atiende alTeclear
         }
-        ponerTecleada();
-        return false; // y la tecla hace lo suyo (F12 cobra ya con esa cantidad)
+        boolean lista = terminarCantidad(); // y la tecla hace lo suyo (F12 cobra ya con esa cantidad)
+        puesta = null;
+        return !lista;
+    }
+
+    /**
+     * Antes de hacer otra cosa, queda puesto lo que se tecleó.
+     *
+     * @return false si no se puede seguir: falta el peso de lo que se escaneó, o lo tecleado no es una cantidad
+     */
+    private boolean terminarCantidad() {
+        if (capas.getChildren().size() > 1) {
+            return true;
+        }
+        if (pesando != null && tecleada.isEmpty()) {
+            error("Falta el peso de «" + pesando.articulo().nombre() + "». Tecléalo y Enter, o Esc para no agregarlo.");
+            return false;
+        }
+        if (tecleada.isEmpty()) {
+            if (capturando) {
+                dejarDeCapturar(); // no escribió nada: se queda como estaba
+            }
+            return true;
+        }
+        return ponerTecleada();
     }
 
     /** Un número y Enter: si hay un producto con ese código, es ese; si no, era la cantidad. */
@@ -746,27 +846,75 @@ public class CajaController {
         enfocarEscaneo();
     }
 
-    /** Pone como cantidad lo que se tecleó, si hay algo. */
-    private void ponerTecleada() {
-        pausa.stop();
-        if (tecleada.isEmpty()) {
-            return;
-        }
-        String digitos = tecleada.toString();
-        tecleada.setLength(0);
-        Renglon antes = elegido();
-        int i = tabla.getSelectionModel().getSelectedIndex();
-        if (antes != null && ponerCantidad(Integer.parseInt(digitos))) {
-            puesta = new Puesta(i, antes, digitos);
+    private Unidad unidadQueSeTeclea() {
+        return pesando != null || elegido() == null ? Unidad.KG : elegido().unidad();
+    }
+
+    /** Lo tecleado en milésimas, o 0 si no es una cantidad. */
+    private long leerTecleada() {
+        try {
+            return unidadQueSeTeclea().leer(tecleada.toString().replaceAll("\\.$", ""));
+        } catch (IllegalArgumentException e) {
+            return 0;
         }
     }
 
-    /** @return true si el renglón elegido quedó con esa cantidad */
-    private boolean ponerCantidad(int piezas) {
+    /** Pone como cantidad (o como peso) lo que se tecleó. @return true si quedó, o si no había nada */
+    private boolean ponerTecleada() {
+        pausa.stop();
+        if (tecleada.isEmpty() && pesando == null) {
+            dejarDeCapturar();
+            return true;
+        }
+        long milesimas = leerTecleada();
+        String digitos = tecleada.toString();
+        if (milesimas == 0) {
+            error(unidadQueSeTeclea() == Unidad.KG ? "Teclea el peso en kilos, por ejemplo 0.350."
+                    : "Teclea la cantidad con un número entero.");
+            tecleada.setLength(0);
+            pintarCantidad();
+            return false;
+        }
+        if (pesando != null) {
+            return ponerPeso(milesimas);
+        }
+        Renglon antes = elegido();
+        int i = tabla.getSelectionModel().getSelectedIndex();
+        capturando = false;
+        tecleada.setLength(0);
+        boolean bien = ponerCantidad(milesimas);
+        puesta = bien && antes != null ? new Puesta(i, antes, digitos) : null;
+        return bien;
+    }
+
+    /** Lo que se escaneó por kilo ya tiene su peso: entra al ticket. */
+    private boolean ponerPeso(long gramos) {
+        Pesando p = pesando;
+        boolean habiaVenta = !ticket.vacio();
+        pesando = null; // al volver a pintar ya sale como renglón del ticket
+        capturando = false;
+        tecleada.setLength(0);
+        aviso.setText("");
+        boolean bien = intentar(() -> agregarDirecto(p.articulo(), gramos));
+        if (bien) {
+            enfocarEscaneo();
+        } else if (capas.getChildren().size() > 1 || habiaVenta && ticket.vacio()) {
+            campoCodigo.setText(p.codigo()); // se cerró el turno o la venta ya no es de aquí: el código se conserva
+        } else {
+            pesando = p; // el peso no se aceptó: se sigue pidiendo, con el motivo a la vista
+            capturando = true;
+            refrescar();
+            seleccionar(tabla.getItems().size() - 1);
+        }
+        return bien;
+    }
+
+    /** @return true si el renglón elegido quedó con esa cantidad (en milésimas) */
+    private boolean ponerCantidad(long milesimas) {
         Renglon r = elegido();
         int i = tabla.getSelectionModel().getSelectedIndex();
-        boolean bien = r != null && (r.cantidad() == piezas * Unidad.MIL
-                || intentar(() -> Contenedor.ventas().cambiarCantidad(ticket, i, piezas * Unidad.MIL)));
+        boolean bien = r != null && (r.cantidad() == milesimas
+                || intentar(() -> Contenedor.ventas().cambiarCantidad(ticket, i, milesimas)));
         if (r != null && i < ticket.renglones().size()) {
             seleccionar(i);
         }
@@ -777,15 +925,15 @@ public class CajaController {
 
     private void sumar(Renglon r, int cuantas) {
         if (r.unidad() == Unidad.KG) {
-            cantidad(); // el peso no va de uno en uno: se escribe
+            capturar(); // el peso no va de uno en uno: se teclea
             return;
         }
-        long nueva = r.cantidad() / Unidad.MIL + cuantas;
+        long nueva = r.cantidad() + cuantas * Unidad.MIL;
         if (nueva <= 0) {
             error("Solo queda uno. Para quitarlo usa DEL Borrar Art.");
             return;
         }
-        ponerCantidad((int) nueva);
+        ponerCantidad(nueva);
     }
 
     /**
@@ -799,8 +947,12 @@ public class CajaController {
             return texto;
         }
         campoCodigo.setText(texto.substring(n));
-        ponerCantidad(Integer.parseInt(texto.substring(0, n)));
+        ponerCantidad(cantidadDe(texto.substring(0, n)));
         return texto.substring(n);
+    }
+
+    private static long cantidadDe(String digitos) {
+        return Long.parseLong(digitos) * Unidad.MIL;
     }
 
     /** Cuántos dígitos del principio tecleó una mano antes de que el lector mandara el resto de corrido; 0 si ninguno. */
@@ -854,9 +1006,14 @@ public class CajaController {
         enfocarEscaneo();
     }
 
+    /** Ins: la cantidad del renglón elegido, tecleada ahí mismo; lo que siga es cantidad y no un código. */
     @FXML
     private void varios() {
-        mostrar(new VariosDialogo(campoCodigo.getText().trim(), this::agregarVarios), listo -> campoCodigo.clear());
+        if (pesando == null && elegido() == null) {
+            error("Escanea el producto y después teclea cuántos son. También puedes escribir 5*código.");
+            return;
+        }
+        capturar();
     }
 
     /** Algo que no está en el catálogo, con su precio. */
@@ -899,7 +1056,7 @@ public class CajaController {
 
     @FXML
     private void buscar() {
-        mostrar(new BusquedaDialogo(true), a -> intentar(() -> agregarOPedirPeso(a, () -> { })));
+        mostrar(new BusquedaDialogo(true), a -> intentar(() -> agregarOPedirPeso(a, "")));
     }
 
     private void moverSeleccion(int paso) {
@@ -911,18 +1068,12 @@ public class CajaController {
         seleccionar(Math.max(0, Math.min(ticket.renglones().size() - 1, nuevo)));
     }
 
-    private void cantidad() {
-        int i = renglonElegido();
-        if (i < 0) {
-            return;
-        }
-        Renglon r = ticket.renglones().get(i);
-        mostrar(new CantidadDialogo(r.nombre(), r.unidad(), r.precioUnitarioCentavos(), r.cantidad(),
-                nueva -> Contenedor.ventas().cambiarCantidad(ticket, i, nueva)), nueva -> { });
-    }
-
     @FXML
     private void quitar() {
+        if (pesando != null) {
+            dejarDeCapturar(); // lo último de la lista es lo que espera su peso
+            return;
+        }
         int i = renglonElegido();
         if (i >= 0) {
             intentar(() -> Contenedor.ventas().quitar(ticket, i));
@@ -933,6 +1084,9 @@ public class CajaController {
 
     @FXML
     private void pausar() {
+        if (!terminarCantidad()) {
+            return;
+        }
         if (ticket.vacio()) {
             error("No hay productos para dejar pendientes.");
             return;
@@ -951,6 +1105,9 @@ public class CajaController {
 
     /** Trae a la pantalla un ticket pendiente; el que estaba, si tenía productos, queda pendiente en su lugar. */
     private void cambiarA(long id) {
+        if (!terminarCantidad()) {
+            return;
+        }
         intentar(() -> {
             boolean pausoLaActual = false;
             if (!ticket.vacio()) {
@@ -1176,6 +1333,9 @@ public class CajaController {
 
     @FXML
     private void corte() {
+        if (!terminarCantidad()) {
+            return;
+        }
         if (!ticket.vacio()) {
             error("Cobra la venta actual o déjala pendiente (F6) antes del corte.");
             return;
@@ -1189,6 +1349,9 @@ public class CajaController {
 
     @FXML
     private void cobrar() {
+        if (!terminarCantidad()) {
+            return;
+        }
         if (ticket.vacio()) {
             error("Escanea productos antes de cobrar.");
             return;
@@ -1358,9 +1521,6 @@ public class CajaController {
         reintentarRespaldo.setManaged(conReintento);
     }
 
-    /** Un diálogo se cerró porque ya no hay turno: al quedar libre la pantalla, se ofrece la apertura. */
-    private boolean aperturaPendiente;
-
     private void abrirCaja() {
         mostrar(new AperturaDialogo(), turno -> aviso.setText("Caja abierta con fondo de "
                 + Dinero.formato(turno.fondoCentavos()) + "."));
@@ -1394,10 +1554,6 @@ public class CajaController {
             enfocarEscaneo();
             if (capas.getChildren().size() == 1) {
                 raiz.getTop().setDisable(false);
-                if (aperturaPendiente) {
-                    aperturaPendiente = false;
-                    abrirCaja();
-                }
             }
         }).alAviso(this::error).mostrar(capas, alAceptar);
     }

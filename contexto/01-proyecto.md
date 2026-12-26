@@ -47,7 +47,8 @@ Canasta básica mexicana (leche, huevo, tortillas, frijol, arroz, aceite…), sn
     mismo lugar y mismas teclas, con el aspecto de OKZO. Desde la 1.2.3 Caja abre solo con lo necesario y ese acomodo
     completo se despliega con «Más opciones»; las teclas valen siempre. Un botón nuevo no se queda con una de esas teclas.
 15. **Minimalista** (1.2.3): a la vista, solo lo útil; lo demás, en un desglose. Antes de agregar algo a una pantalla,
-    decidir si va a la vista o en «Ver más».
+    decidir si va a la vista o en «Ver más». Lo que se puede capturar en la misma pantalla (la cantidad, el peso) no abre
+    una ventana.
 
 ## Preguntas abiertas para el dueño
 - Horario permitido de venta de alcohol en Tampico (se dejó 10:00 a 22:00 provisional).

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!--
-  Caja (Módulo 2). Abre con lo que se necesita para vender: código, lista, cantidad y cobrar. «Más opciones» despliega el
+  Caja (Módulo 2). Abre con lo que se necesita para vender: código, lista y cobrar; la cantidad se teclea en su renglón. «Más opciones» despliega el
   resto acomodado como en «Abarrotes Punto de Venta» (1.2.2); las teclas funcionan igual desplegado o no.
   Teclado primero: el campo del código siempre recupera el foco.
   Los diálogos se muestran como capas sobre "capas" (ver modulos/comun/Dialogo).
@@ -63,6 +63,7 @@
                                 <Button fx:id="botonMayoreo" text="F11 Mayoreo" onAction="#mayoreo" focusTraversable="false"/>
                                 <Button fx:id="botonEntradas" text="F7 Entradas" onAction="#entradas" focusTraversable="false"/>
                                 <Button fx:id="botonSalidas" text="F8 Salidas" onAction="#salidas" focusTraversable="false"/>
+                                <Button text="DEL Borrar Art." onAction="#quitar" focusTraversable="false"/>
                             </FlowPane>
                             <!-- Corte sin respaldo: franja fija bajo el escaneo (Tab desde el escaneo llega al botón).
                                  Se ve en cualquier Caja hasta que haya un respaldo correcto después del corte. -->
@@ -82,13 +83,6 @@
                                 <FlowPane fx:id="pestanas" styleClass="pestanas-ticket"/>
                                 <TableView fx:id="tabla" styleClass="tabla-venta" VBox.vgrow="ALWAYS"/>
                             </VBox>
-                            <!-- Del renglón elegido (el último que se escaneó): un número y listo -->
-                            <HBox fx:id="barraCantidad" styleClass="barra-cantidad">
-                                <Label fx:id="cantidadActual" minWidth="-Infinity"/>
-                                <FlowPane fx:id="numeros" styleClass="numeros-cantidad" HBox.hgrow="ALWAYS"/>
-                                <Button text="DEL Borrar Art." onAction="#quitar" focusTraversable="false"
-                                        minWidth="-Infinity"/>
-                            </HBox>
                         </VBox>
                     </ScrollPane>
                 </center>
@@ -104,6 +98,8 @@
                                     <Button fx:id="botonCambiar" text="F5 - Cambiar" onAction="#reanudar"
                                             focusTraversable="false" minWidth="-Infinity"/>
                                     <Button fx:id="botonPendiente" text="F6 - Pendiente" onAction="#pausar"
+                                            focusTraversable="false" minWidth="-Infinity"/>
+                                    <Button fx:id="botonBorrar" text="DEL Borrar Art." onAction="#quitar"
                                             focusTraversable="false" minWidth="-Infinity"/>
                                     <Button fx:id="botonEliminar" text="Eliminar" onAction="#cancelar" minWidth="-Infinity"/>
                                 </HBox>
@@ -126,7 +122,7 @@
                             <Button fx:id="botonVentas" text="Ventas del día y Devoluciones" onAction="#ventasDelDia"/>
                         </HBox>
                         <HBox fx:id="pistas" styleClass="teclas-caja">
-                            <Label text="↑↓ elige el renglón   ·   + y − cambian la cantidad   ·   F9 ventas del día"
+                            <Label text="↑↓ elige el renglón   ·   Un número es su cantidad, también + y −   ·   F9 ventas del día"
                                    HBox.hgrow="ALWAYS" maxWidth="Infinity" minWidth="0"/>
                             <Label fx:id="fechaHora" minWidth="-Infinity"/>
                         </HBox>

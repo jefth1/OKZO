@@ -722,33 +722,19 @@
     -fx-font-weight: bold;
 }
 
-.barra-cantidad {
-    -fx-spacing: 0.9em;
-    -fx-alignment: center-left;
-}
-
-.barra-cantidad > .label {
-    -fx-font-size: 1.15em;
+/* La cantidad del renglón elegido, donde se ve lo que se teclea */
+.cantidad-elegida {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 0.4em;
+    -fx-border-color: -okzo-contorno;
+    -fx-border-radius: 0.4em;
+    -fx-padding: 0.15em 0.6em;
     -fx-font-weight: bold;
-    -fx-min-width: 8em;
 }
 
-.numeros-cantidad {
-    -fx-hgap: 0.35em;
-    -fx-vgap: 0.35em;
-    -fx-alignment: center-left;
-}
-
-.button.numero-cantidad {
-    -fx-min-width: 2.6em;
-    -fx-font-size: 1.15em;
-    -fx-padding: 0.4em 0.5em;
-}
-
-.button.numero-cantidad:actual {
-    -fx-background-color: -okzo-primario;
+.cantidad-elegida:escribiendo {
     -fx-border-color: -okzo-primario;
-    -fx-text-fill: -okzo-texto-primario;
+    -fx-border-width: 2;
 }
 
 .sin-productos {
@@ -826,29 +812,6 @@
 .root:compacta .modulos-caja .toggle-button.desglose {
     -fx-font-size: 0.85em;
     -fx-padding: 0.35em 0.6em;
-}
-
-.root:compacta .barra-cantidad {
-    -fx-spacing: 0.5em;
-}
-
-.root:compacta .barra-cantidad > .label {
-    -fx-font-size: 1em;
-    -fx-min-width: 7em;
-}
-
-.root:compacta .barra-cantidad .button {
-    -fx-font-size: 0.85em;
-    -fx-padding: 0.35em 0.6em;
-}
-
-.root:compacta .button.numero-cantidad {
-    -fx-min-width: 2.2em;
-}
-
-.root:compacta .numeros-cantidad {
-    -fx-hgap: 0.2em;
-    -fx-vgap: 0.2em;
 }
 
 .root:compacta .campo-escaneo {
