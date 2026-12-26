@@ -84,7 +84,7 @@ public class ConfiguracionInicialController {
             }
         });
 
-        Platform.runLater(nombreJefe::requestFocus);
+        Platform.runLater(() -> Controles.enfocar(desplazamiento, nombreJefe));
     }
 
     @FXML

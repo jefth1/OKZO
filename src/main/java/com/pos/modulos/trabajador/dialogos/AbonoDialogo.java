@@ -9,13 +9,13 @@ import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.administrador.dialogos.Campos;
 import com.pos.modulos.administrador.dialogos.Campos.CampoInvalido;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.Dialogo;
 import java.util.List;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
-import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.FlowPane;
 
@@ -35,11 +35,7 @@ public class AbonoDialogo extends Dialogo<Abono> {
         FlowPane formas = new FlowPane();
         formas.getStyleClass().add("opciones");
         for (MetodoPago m : List.of(MetodoPago.EFECTIVO, MetodoPago.TARJETA, MetodoPago.TRANSFERENCIA)) {
-            ToggleButton b = new ToggleButton(m.etiqueta());
-            b.getStyleClass().add("chip");
-            b.setUserData(m);
-            b.setToggleGroup(metodos);
-            formas.getChildren().add(b);
+            formas.getChildren().add(CobroDialogo.formaDePago(m, metodos));
         }
         Controles.evitarDeseleccion(metodos);
         metodos.selectToggle(metodos.getToggles().get(0));
@@ -47,7 +43,7 @@ public class AbonoDialogo extends Dialogo<Abono> {
         monto.setPromptText("En pesos, por ejemplo 100");
         monto.textProperty().addListener((o, a, n) -> mostrarQueda());
         monto.setOnAction(e -> guardar());
-        Button todo = new Button("Todo lo que debe");
+        Button todo = BotonTecla.de("Todo lo que debe  F4");
         todo.setOnAction(e -> {
             monto.setText(Campos.montoParaEditar(cuenta.debeCentavos()));
             monto.requestFocus();

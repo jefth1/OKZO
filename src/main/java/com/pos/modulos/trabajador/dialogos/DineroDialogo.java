@@ -11,8 +11,10 @@ import com.pos.core.service.DineroService;
 import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
-import com.pos.modulos.administrador.dialogos.Campos;
+import com.pos.core.util.Fechas;
 import com.pos.modulos.administrador.dialogos.Campos.CampoInvalido;
+import com.pos.modulos.administrador.dialogos.Campos;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.Elegible;
 import com.pos.modulos.comun.Impresion;
@@ -55,6 +57,7 @@ public class DineroDialogo extends Dialogo<String> {
     private final Label saldo = new Label();
     private final VBox campoProveedor;
     private final VBox campoQuePaga;
+    private final BotonTecla registrar;
     private List<Compra> porPagar = List.of();
     /** Efectivo que hay en la caja, o null si está cerrada. */
     private Long enCaja;
@@ -134,10 +137,10 @@ public class DineroDialogo extends Dialogo<String> {
 
         botonCancelar();
         if (desdeCaja) {
-            boton("Ver los de este turno", false, () ->
+            boton("Ver los de este turno  F9", false, () ->
                     intentar(() -> new MovimientosTurnoDialogo().alCerrar(this::refrescarCaja).mostrar(capas(), x -> { })));
         }
-        boton("Registrar  Enter", true, this::guardar);
+        registrar = boton("Registrar  Enter", true, this::guardar);
     }
 
     private static FlowPane opciones() {
@@ -183,8 +186,9 @@ public class DineroDialogo extends Dialogo<String> {
     private void mostrarMotivos() {
         motivo.getToggles().clear();
         motivos.getChildren().clear();
+        int tecla = 5; // F5, F6, F7: como las formas de pago al cobrar
         for (Concepto c : Concepto.de((TipoDinero) tipo.getSelectedToggle().getUserData())) {
-            motivos.getChildren().add(opcion(c.etiqueta(), c, motivo));
+            motivos.getChildren().add(BotonTecla.ponerEn(opcion(c.etiqueta(), c, motivo), "F" + tecla++));
         }
         motivo.selectToggle(motivo.getToggles().get(0));
     }
@@ -218,6 +222,26 @@ public class DineroDialogo extends Dialogo<String> {
             case ABONO -> ""; // no se ofrece aquí: se recibe desde la cuenta del cliente
         });
         mostrarSaldo();
+        // Al cambiar de motivo con su tecla se sigue en lo que pide; con el ratón o las flechas el foco no se mueve
+        if (foco() != null && !(foco() instanceof ToggleButton)) {
+            primerCampo().requestFocus();
+        }
+    }
+
+    /** Dónde está el cursor; null mientras se arma la ventana. */
+    private Node foco() {
+        return tarjeta.getScene() == null ? null : tarjeta.getScene().getFocusOwner();
+    }
+
+    private Node primerCampo() {
+        return concepto() == Concepto.PROVEEDOR && proveedor.getValue() == null && !proveedor.getItems().isEmpty()
+                ? proveedor : monto;
+    }
+
+    /** Lo que falta escribir según el motivo, o null si está completo. */
+    private TextField falta() {
+        return monto.getText().isBlank() ? monto
+                : concepto().exigeDetalle() && detalle.getText().isBlank() ? detalle : null;
     }
 
     private void cargarPorPagar() {
@@ -229,7 +253,7 @@ public class DineroDialogo extends Dialogo<String> {
         }
         if (!porPagar.isEmpty()) {
             quePaga.getItems().add(new Elegible(null, "Lo que trajo hoy"));
-            porPagar.forEach(c -> quePaga.getItems().add(new Elegible(c.id(), "Lo que se debe del " + dia(c.fecha())
+            porPagar.forEach(c -> quePaga.getItems().add(new Elegible(c.id(), "Lo que se debe del " + Fechas.dia(c.fecha())
                     + ": " + Dinero.formato(c.totalCentavos()))));
             quePaga.getSelectionModel().select(0);
         }
@@ -275,7 +299,14 @@ public class DineroDialogo extends Dialogo<String> {
         saldo.setText(texto);
     }
 
+    /** Enter avanza por lo que falta y, con todo escrito, registra. */
     private void guardar() {
+        TextField falta = falta();
+        if (falta != null && foco() != falta && foco() != registrar
+                && !(concepto() == Concepto.PROVEEDOR && proveedor.getValue() == null)) {
+            falta.requestFocus();
+            return;
+        }
         String aviso;
         try {
             limpiarError();
@@ -320,12 +351,8 @@ public class DineroDialogo extends Dialogo<String> {
         aceptar(aviso); // fuera del try: ya quedó registrado
     }
 
-    static String dia(String marca) {
-        return marca.substring(8, 10) + "/" + marca.substring(5, 7) + "/" + marca.substring(0, 4);
-    }
-
     @Override
     protected Node enfoqueInicial() {
-        return (Node) motivo.getSelectedToggle();
+        return primerCampo();
     }
 }

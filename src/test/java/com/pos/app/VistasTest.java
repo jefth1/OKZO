@@ -87,6 +87,7 @@ class VistasTest {
                 java.time.Duration.between(java.time.Instant.now(), fija)));
         // Nunca se toca la impresora de quien corre las pruebas
         Contenedor.usarImpresoraDePrueba(impresora);
+        com.pos.modulos.comun.Sonido.usar(() -> { });
         bdConfigurada = new ConexionBD(carpeta.resolve("vistas.db"));
         Contenedor.inicializar(bdConfigurada);
         Contenedor.configuracion().completar(com.pos.ConfiguracionPrueba.datos("OKZO", "Don Beto",
@@ -271,9 +272,9 @@ class VistasTest {
                 "UPDATE productos SET activo = 0 WHERE codigo_barras LIKE '" + codigos + "'"));
     }
 
-    /** 1.2.3: con el producto recién escaneado elegido, un número es su cantidad; y no se confunde con un código. */
+    /** 1.2.4: con un producto en la lista, un número y Enter es siempre su cantidad: nunca agrega otro producto. */
     @Test
-    void unNumeroPoneLaCantidadDelProductoElegido() throws Exception {
+    void unNumeroYEnterEsLaCantidadYNuncaOtroProducto() throws Exception {
         bdConfigurada.usar(c -> c.createStatement().executeUpdate("INSERT OR IGNORE INTO productos (codigo_barras, nombre,"
                 + " unidad, precio_centavos) VALUES ('6601', 'Galletas de avena', 'PIEZA', 2000),"
                 + " ('6602', 'Agua natural 1 L', 'PIEZA', 1200), ('5', 'Dulce de a cinco', 'PIEZA', 500),"
@@ -283,87 +284,127 @@ class VistasTest {
             Contenedor.turnos().abrir(50_000);
         }
         java.util.concurrent.atomic.AtomicReference<String> visto = new java.util.concurrent.atomic.AtomicReference<>();
-        java.util.function.Function<Parent, String> ticket = raiz -> ((javafx.scene.control.TableView<?>) raiz.lookup("#tabla"))
-                .getItems().stream().map(x -> (com.pos.core.model.Caja.Renglon) x)
-                .map(x -> x.nombre() + " " + x.unidad().formato(x.cantidad())).toList().toString();
         java.util.function.BiConsumer<Parent, String> teclas = (raiz, texto) -> texto.chars()
                 .forEach(l -> teclear(raiz, String.valueOf((char) l)));
-        javafx.scene.input.KeyCode enter = javafx.scene.input.KeyCode.ENTER;
-        javafx.scene.input.KeyCode abajo = javafx.scene.input.KeyCode.DOWN;
+        KeyCode enter = KeyCode.ENTER;
+        KeyCode abajo = KeyCode.DOWN;
+        KeyCode arriba = KeyCode.UP;
         try {
             capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "28a-caja-cantidad", raiz -> {
                 TextField codigo = (TextField) raiz.lookup("#campoCodigo");
                 StringBuilder pasos = new StringBuilder();
                 escanear(raiz, "6601");
+                teclas.accept(raiz, "5"); // hay un producto con código 5: aun así es la cantidad, y solo se dice abajo
+                tecla(raiz, enter, false);
+                pasos.append(ticket(raiz)).append('|').append(textoDe(raiz, "#pista")).append('|');
+                tecla(raiz, enter, false); // un Enter de más no hace nada
+                pasos.append(ticket(raiz)).append(((Label) raiz.lookup("#mensaje")).isVisible()).append('|');
+                teclas.accept(raiz, "12"); // se ve en su renglón, con lo que costaría, antes de Enter
+                esperar(150);
                 refrescar(raiz);
-                teclas.accept(raiz, "6");
-                tecla(raiz, abajo, false);
-                pasos.append(ticket.apply(raiz)).append('|');
-                teclas.accept(raiz, "12"); // se ve en su renglón al momento y queda con la siguiente tecla
-                refrescar(raiz);
-                pasos.append(((Label) raiz.lookup(".cantidad-elegida")).getText()).append('|');
-                tecla(raiz, abajo, false);
-                pasos.append(ticket.apply(raiz)).append('|');
-                teclas.accept(raiz, "3");
-                tecla(raiz, enter, false); // no hay producto con código 3: era la cantidad
-                pasos.append(ticket.apply(raiz)).append('|');
-                teclas.accept(raiz, "5");
-                tecla(raiz, enter, false); // sí hay uno con código 5: es ese producto, y la cantidad no cambia
-                pasos.append(ticket.apply(raiz)).append('|');
-                teclas.accept(raiz, "6602"); // al cuarto dígito ya es un código
+                pasos.append(textoDe(raiz, ".cantidad-elegida")).append(textoDe(raiz, "#total")).append(textoDe(raiz, "#cuantos"))
+                        .append(ticket(raiz)).append('|');
+                tecla(raiz, abajo, false); // otra tecla también lo deja puesto
+                pasos.append(ticket(raiz)).append('|');
+                teclas.accept(raiz, "6602"); // al cuarto dígito ya es un código, y la cantidad no se toca
                 pasos.append(codigo.getText()).append('|');
                 codigo.fireEvent(new javafx.event.ActionEvent());
-                pasos.append(ticket.apply(raiz)).append('|');
+                pasos.append(ticket(raiz)).append('|');
                 teclas.accept(raiz, "4");
-                tecla(raiz, javafx.scene.input.KeyCode.ESCAPE, false); // se arrepintió
-                tecla(raiz, abajo, false);
-                pasos.append(ticket.apply(raiz));
+                tecla(raiz, KeyCode.ESCAPE, false); // se arrepintió
+                teclas.accept(raiz, "7");
+                tecla(raiz, KeyCode.DELETE, false); // borra lo tecleado, no el renglón
+                tecla(raiz, arriba, false);
+                pasos.append(ticket(raiz)).append('|');
                 refrescar(raiz);
                 sinRecortes(raiz);
+                tecla(raiz, KeyCode.DELETE, false); // ahora sí el renglón, y queda elegido otro
+                teclas.accept(raiz, "3");
+                tecla(raiz, enter, false);
+                pasos.append(ticket(raiz));
                 visto.set(pasos.toString());
             });
-            assertEquals("[Galletas de avena 6]|12▏|[Galletas de avena 12]|[Galletas de avena 3]|"
-                    + "[Galletas de avena 3, Dulce de a cinco 1]|6602|"
-                    + "[Galletas de avena 3, Dulce de a cinco 1, Agua natural 1 L 1]|"
-                    + "[Galletas de avena 3, Dulce de a cinco 1, Agua natural 1 L 1]", visto.get());
+            assertEquals("[Galletas de avena 5]|¿Querías agregar «Dulce de a cinco», código 5? Teclea * y Enter|"
+                    + "[Galletas de avena 5]false|12▏$240.0012[Galletas de avena 5]|[Galletas de avena 12]|6602|"
+                    + "[Galletas de avena 12, Agua natural 1 L 1]|[Galletas de avena 12, Agua natural 1 L 1]|"
+                    + "[Agua natural 1 L 3]", visto.get());
 
-            // El código corto tecleado despacio: la pausa puso la cantidad y con Enter se corrige sola
-            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "28b-caja-codigo-corto-despacio", raiz -> {
+            // Un código corto se agrega con * ; si ya se dio Enter queriendo el código, * y Enter lo corrige
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "28b-caja-codigo-corto", raiz -> {
+                StringBuilder pasos = new StringBuilder();
+                escanear(raiz, "5"); // con la lista vacía no hay de quién sea la cantidad: es el código
                 escanear(raiz, "6601");
-                refrescar(raiz);
+                escanear(raiz, "*5");
+                pasos.append(ticket(raiz)).append('|');
+                tecla(raiz, abajo, false);
                 teclas.accept(raiz, "5");
-                raiz.fireEvent(new javafx.scene.input.MouseEvent(javafx.scene.input.MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0,
-                        javafx.scene.input.MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, false,
-                        false, true, null)); // como la pausa: queda puesta
-                String conPausa = ticket.apply(raiz);
                 tecla(raiz, enter, false);
-                visto.set(conPausa + "|" + ticket.apply(raiz));
+                pasos.append(ticket(raiz)).append('|');
+                teclas.accept(raiz, "*");
+                ((TextField) raiz.lookup("#campoCodigo")).fireEvent(new javafx.event.ActionEvent());
+                pasos.append(ticket(raiz)).append('|');
+                escanear(raiz, "*");
+                pasos.append(textoDe(raiz, "#mensaje")).append('|');
+                escanear(raiz, "3*");
+                pasos.append(textoDe(raiz, "#mensaje"));
+                visto.set(pasos.toString());
             });
-            assertEquals("[Galletas de avena 5]|[Galletas de avena 1, Dulce de a cinco 1]", visto.get());
+            assertEquals("[Dulce de a cinco 2, Galletas de avena 1]|[Dulce de a cinco 2, Galletas de avena 5]|"
+                    + "[Dulce de a cinco 3, Galletas de avena 1]|Después del * va el código, por ejemplo *5.|"
+                    + "Falta el código: 3*código.", visto.get());
 
-            // Con el tiempo de verdad: la pausa la da por terminada; y un número seguido del lector se separa solo
+            // El lector sin haber dado Enter: primero queda el número y luego entra lo escaneado. Con la lista vacía son
+            // tantos de lo que se escanea. «5*» a mano y después el lector también vale
             capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "28b2-caja-cantidad-y-lector", raiz -> {
-                escanear(raiz, "6601");
-                refrescar(raiz);
-                teclas.accept(raiz, "7");
-                esperar(1_100);
-                String conPausa = ticket.apply(raiz);
+                StringBuilder pasos = new StringBuilder();
+                teclas.accept(raiz, "2");
+                esperar(200);
+                lector(raiz, "6604000000017");
+                pasos.append(ticket(raiz)).append('|');
                 teclas.accept(raiz, "4");
                 esperar(200);
-                teclas.accept(raiz, "6604000000017");
-                ((TextField) raiz.lookup("#campoCodigo")).fireEvent(new javafx.event.ActionEvent());
-                visto.set(conPausa + "|" + ticket.apply(raiz) + "|" + ((Label) raiz.lookup("#mensaje")).getText());
-            });
-            assertEquals("[Galletas de avena 7]|[Galletas de avena 4, Jugo de manzana 1 L 1]|", visto.get());
-
-            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "28b3-caja-tecleando", raiz -> {
-                escanear(raiz, "6602");
+                lector(raiz, "6604000000017");
+                pasos.append(ticket(raiz)).append('|');
                 escanear(raiz, "6601");
-                refrescar(raiz);
-                teclas.accept(raiz, "12");
+                teclas.accept(raiz, "3*");
+                esperar(200);
+                lector(raiz, "6604000000017");
+                pasos.append(ticket(raiz)).append(((Label) raiz.lookup("#mensaje")).isVisible()).append('|');
+                teclas.accept(raiz, "660"); // la computadora se traba a medio código: no se parte en «660» y otro código
+                esperar(200);
+                lector(raiz, "4000000017");
+                pasos.append(ticket(raiz));
+                visto.set(pasos.toString());
+            });
+            assertEquals("[Jugo de manzana 1 L 2]|[Jugo de manzana 1 L 5]|"
+                    + "[Jugo de manzana 1 L 8, Galletas de avena 1]false|[Jugo de manzana 1 L 9, Galletas de avena 1]", visto.get());
+
+            // Lo que el lector leyó y no entró suena y se recuerda, aunque lo siguiente sí entre; y al cobrar se pregunta
+            java.util.concurrent.atomic.AtomicInteger sonidos = new java.util.concurrent.atomic.AtomicInteger();
+            com.pos.modulos.comun.Sonido.usar(sonidos::incrementAndGet);
+            capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "28b3-caja-no-entro", raiz -> {
+                StringBuilder pasos = new StringBuilder();
+                TextField codigo = (TextField) raiz.lookup("#campoCodigo");
+                escanear(raiz, "6601");
+                lector(raiz, "7509999999990");
+                pasos.append(textoDe(raiz, "#mensaje")).append('|');
+                ((Button) raiz.lookup("#botonCobrar")).fire();
+                pasos.append(textoDe(raiz, "#mensaje")).append('|');
+                codigo.selectAll(); // como queda al devolverle el foco: lo que sigue lo reemplaza
+                lector(raiz, "6604000000017");
+                pasos.append(ticket(raiz)).append(textoDe(raiz, "#mensaje")).append('|');
                 refrescar(raiz);
                 sinRecortes(raiz);
+                tecla(raiz, KeyCode.ESCAPE, false);
+                pasos.append(((Label) raiz.lookup("#mensaje")).isVisible());
+                visto.set(pasos.toString());
             });
+            assertEquals("No encontramos el código «7509999999990». Búscalo por nombre con F10.|"
+                    + "El código «7509999999990» no se ha agregado. Enter para agregarlo, o F12 otra vez para cobrar sin él.|"
+                    + "[Galletas de avena 1, Jugo de manzana 1 L 1]No se agregó el código 7509999999990. Búscalo con F10, o Esc si "
+                    + "ya no va.|false", visto.get());
+            esperarA(() -> sonidos.get() == 1);
+
             // Por kilo: queda en la lista esperando su peso, que se teclea ahí mismo; sin él no se puede cobrar
             capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA.conModo(com.pos.core.tema.Opciones.ModoColor.OSCURO),
                     "28c-caja-pide-el-peso-oscuro", raiz -> {
@@ -372,8 +413,7 @@ class VistasTest {
                 refrescar(raiz);
                 sinRecortes(raiz);
                 visto.set(((javafx.scene.layout.StackPane) raiz.lookup("#capas")).getChildren().size() + "|"
-                        + ((Label) raiz.lookup(".cantidad-elegida")).getText() + "|"
-                        + ((Label) raiz.lookup("#aviso")).getText() + "|" + ((Label) raiz.lookup("#total")).getText());
+                        + textoDe(raiz, ".cantidad-elegida") + "|" + textoDe(raiz, "#aviso") + "|" + textoDe(raiz, "#total"));
             });
             assertEquals("1|▏ kg|¿Cuánto pesa? Teclea los kilos, por ejemplo 0.350, y Enter.|$20.00", visto.get());
             capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "28c2-caja-peso", raiz -> {
@@ -382,35 +422,48 @@ class VistasTest {
                 escanear(raiz, "6603");
                 refrescar(raiz);
                 ((Button) raiz.lookup("#botonCobrar")).fire();
-                pasos.append(((Label) raiz.lookup("#mensaje")).getText()).append('|');
-                teclas.accept(raiz, "0.35");
+                pasos.append(textoDe(raiz, "#mensaje")).append('|');
+                teclas.accept(raiz, "0,35"); // la coma vale por el punto
                 tecla(raiz, enter, false);
-                pasos.append(ticket.apply(raiz)).append(((Label) raiz.lookup("#total")).getText()).append('|');
+                pasos.append(ticket(raiz)).append(textoDe(raiz, "#total")).append('|');
                 teclas.accept(raiz, "1.5"); // el renglón sigue elegido: otro número es otro peso
                 tecla(raiz, abajo, false);
-                pasos.append(ticket.apply(raiz)).append('|');
+                pasos.append(ticket(raiz)).append('|');
+                teclas.accept(raiz, "350"); // en gramos: no se puede, y se dice cómo
+                tecla(raiz, enter, false);
+                pasos.append(textoDe(raiz, "#mensaje")).append('|');
+                teclas.accept(raiz, "35");
+                tecla(raiz, enter, false);
+                pasos.append(textoDe(raiz, "#mensaje")).append('|');
+                teclas.accept(raiz, "1.5");
+                tecla(raiz, enter, false);
                 escanear(raiz, "6603");
-                tecla(raiz, javafx.scene.input.KeyCode.ESCAPE, false); // no lo quiso
-                pasos.append(ticket.apply(raiz)).append(((Label) raiz.lookup("#aviso")).getText()).append('|');
-                teclear(raiz, "+"); // a granel, + abre su peso para teclearlo; lo que no es un peso se dice
-                teclas.accept(raiz, "7501055332175");
-                tecla(raiz, enter, false);
-                pasos.append(((Label) raiz.lookup("#mensaje")).getText()).append('|');
-                teclas.accept(raiz, "2");
-                tecla(raiz, enter, false);
-                pasos.append(ticket.apply(raiz));
+                tecla(raiz, KeyCode.ESCAPE, false); // no lo quiso
+                pasos.append(ticket(raiz)).append(textoDe(raiz, "#aviso")).append('|');
+                escanear(raiz, "6603");
+                teclas.accept(raiz, "0.2");
+                esperar(200);
+                lector(raiz, "6604000000017"); // escaneó lo siguiente sin dar Enter: el peso queda y lo otro entra
+                pasos.append(ticket(raiz)).append('|');
+                escanear(raiz, "6603");
+                lector(raiz, "6604000000017"); // sin peso no se sigue
+                pasos.append(textoDe(raiz, "#mensaje"));
                 visto.set(pasos.toString());
             });
             assertEquals("Falta el peso de «Limón». Tecléalo y Enter, o Esc para no agregarlo.|"
                     + "[Galletas de avena 1, Limón 0.350 kg]$34.00|[Galletas de avena 1, Limón 1.500 kg]|"
-                    + "[Galletas de avena 1, Limón 1.500 kg]|Teclea el peso en kilos, por ejemplo 0.350.|"
-                    + "[Galletas de avena 1, Limón 2.000 kg]", visto.get());
+                    + "Son demasiados kilos: el máximo es 100. Si eran gramos, teclea 0.350 y Enter.|"
+                    + "Quedaron 35.000 kg de «Limón». Si eran gramos, teclea 0.035 y Enter.|"
+                    + "[Galletas de avena 1, Limón 1.500 kg]|"
+                    + "[Galletas de avena 1, Limón 1.500 kg, Limón 0.200 kg, Jugo de manzana 1 L 1]|"
+                    + "Falta el peso de «Limón». Tecléalo y Enter, o Esc para no agregarlo.", visto.get());
             Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
             capturar(Vista.PANEL_TRABAJADOR, grande, "28d-caja-1000x640", raiz -> {
                 escanear(raiz, "6601");
                 escanear(raiz, "6602");
             }, 1000, 640);
         } finally {
+            com.pos.modulos.comun.Sonido.usar(() -> { });
             ocultarProductos("660%");
             ocultarProductos("5");
             Contenedor.ventas().recuperarReanudadas(new com.pos.core.service.Ticket());
@@ -424,6 +477,14 @@ class VistasTest {
         }
     }
 
+    /** Espera a algo que corre en otro hilo (p. ej. el sonido). */
+    private static void esperarA(java.util.function.BooleanSupplier listo) throws InterruptedException {
+        for (int i = 0; i < 50 && !listo.getAsBoolean(); i++) {
+            Thread.sleep(20);
+        }
+        assertTrue(listo.getAsBoolean());
+    }
+
     /** 1.2.3: cada pantalla abre con lo esencial; «Ver más» despliega el resto y OKZO recuerda cómo lo dejó cada quien. */
     @Test
     void verMasDespliegaYSeRecuerdaPorPersona() throws Exception {
@@ -431,9 +492,8 @@ class VistasTest {
         java.util.function.Function<Parent, String> columnas = raiz -> ((javafx.scene.control.TableView<?>) raiz
                 .lookup(".table-view")).getVisibleLeafColumns().stream().map(javafx.scene.control.TableColumn::getText)
                 .toList().toString();
-        java.util.function.Function<Parent, String> botones = raiz -> raiz.lookupAll(".button").stream()
-                .map(n -> (Button) n).filter(b -> aLaVista(b)).map(Button::getText)
-                .filter(t -> List.of("Editar", "Mayoreo", "Desactivar", "Exportar a Excel").contains(t)).toList().toString();
+        java.util.function.Function<Parent, String> botones = raiz ->
+                botonesALaVista((Parent) raiz.lookup(".seccion-desplazable")).toString();
         java.util.function.Function<Parent, javafx.scene.control.ToggleButton> verMas = raiz ->
                 (javafx.scene.control.ToggleButton) raiz.lookup(".seccion-desplazable .desglose");
         Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
@@ -449,9 +509,12 @@ class VistasTest {
                 refrescar(raiz);
                 visto.set(recogido + "|" + columnas.apply(raiz) + botones.apply(raiz) + aLaVista(raiz.lookup(".combo-box")));
                 sinRecortes(raiz);
+                cabenLasColumnas(raiz);
             });
-            assertEquals("[Producto, Precio, Existencia][Editar]false|[Código, Producto, Categoría, Precio, Costo, Existencia, "
-                    + "Mínimo][Editar, Mayoreo, Desactivar, Exportar a Excel]true", visto.get());
+            assertEquals("[Producto, Precio, Existencia][CTRL+N Nuevo producto, ENTER Editar, CTRL+E Registrar entrada]false|"
+                    + "[Código, Producto, Categoría, Precio, Costo, Existencia, Mínimo][CTRL+N Nuevo producto, "
+                    + "Editar categorías…, Importar productos…, Exportar a Excel, ENTER Editar, CTRL+E Registrar entrada, "
+                    + "CTRL+J Ajustar existencia, CTRL+M Movimientos, DEL Desactivar]true", visto.get());
             // Al volver a entrar sigue como lo dejó; con un filtro puesto, recogerlo no esconde el filtro
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "29b-productos-con-filtro", raiz -> {
                 navegar(raiz, "Productos");
@@ -472,22 +535,24 @@ class VistasTest {
             Sesion.iniciar(ana, Apariencia.PREDETERMINADA);
             assertFalse(Contenedor.apariencia().desglosado("DINERO"), "Lo del jefe no cambia lo de Ana");
             Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
-            for (String seccion : new String[] {"Inventario", "Dinero", "Reportes", "Inicio", "Configuración"}) {
+            for (String seccion : new String[] {"Dinero", "Reportes", "Inicio", "Proveedores", "Clientes", "Usuarios", "Cortes de caja",
+                    "Configuración"}) {
                 capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "29c-" + seccion.toLowerCase() + "-desplegado", raiz -> {
                     navegar(raiz, seccion);
                     refrescar(raiz);
                     if (seccion.equals("Configuración")) {
                         raiz.lookupAll(".titulo-apartado").stream().limit(3).map(n -> (javafx.scene.control.ToggleButton) n)
                                 .forEach(javafx.scene.control.ToggleButton::fire);
-                    } else if (!verMas.apply(raiz).isSelected()) {
+                    } else if (verMas.apply(raiz) != null && !verMas.apply(raiz).isSelected()) {
                         verMas.apply(raiz).fire();
                     }
                     refrescar(raiz);
                     sinRecortes(raiz.lookup(".seccion-desplazable"));
+                    cabenLasColumnas(raiz);
                 });
             }
         } finally {
-            for (String clave : new String[] {"PRODUCTOS", "DINERO", "INVENTARIO", "REPORTES", "INICIO"}) {
+            for (String clave : new String[] {"PRODUCTOS", "DINERO", "REPORTES", "INICIO"}) {
                 Contenedor.apariencia().desglosar(clave, false);
             }
             ocultarProductos("6811");
@@ -566,22 +631,17 @@ class VistasTest {
         try {
             capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "26a-caja-abarrotes", raiz -> {
                 refrescar(raiz);
-                java.util.function.Supplier<List<String>> aLaVista = () -> raiz.lookupAll(".button").stream()
-                        .map(n -> (Button) n).filter(b -> aLaVista(b)).map(Button::getText).toList();
-                java.util.function.Supplier<List<String>> columnas = () ->
+                assertEquals(List.of("F1 Ventas", "F2 Clientes", "F3 Productos", "F4 Inventario", "CTRL+D Proveedores",
+                        "CTRL+T Corte", "CTRL+Q Salir", "ENTER Agregar Producto", "INS Varios", "CTRL+P Art. Común", "F10 Buscar",
+                        "F11 Mayoreo", "F7 Entradas", "F8 Salidas", "DEL Borrar Art.", "F5 Cambiar", "F6 Pendiente",
+                        "CTRL+DEL Eliminar", "F12 Cobrar", "F9 Ventas del día y Devoluciones"),
+                        raiz.lookupAll(".button").stream().map(n -> (Button) n)
+                                .filter(b -> aLaVista(b) && !b.getStyleClass().contains("pestana-ticket"))
+                                .map(b -> conSuTecla(b).replaceAll(" \\(\\d+\\)$", "")).toList(),
+                        "Todos a la vista, como en la foto y con su tecla");
+                assertEquals(List.of("Código de Barras", "Producto", "Precio", "Cant.", "Importe", "Existencia"),
                         ((javafx.scene.control.TableView<?>) raiz.lookup("#tabla")).getVisibleLeafColumns().stream()
-                                .map(javafx.scene.control.TableColumn::getText).toList();
-                assertEquals(List.of("F1 Ventas", "F2 Clientes", "F3 Productos", "F4 Inventario", "Corte", "Salir",
-                        "F10 Buscar", "F12 - Cobrar"), aLaVista.get(), "Sin productos, solo lo necesario");
-                assertEquals(List.of("Producto", "Precio", "Cant.", "Importe"), columnas.get());
-                masOpciones(raiz).fire();
-                refrescar(raiz);
-                assertEquals(List.of("F1 Ventas", "F2 Clientes", "F3 Productos", "F4 Inventario", "Proveedores", "Corte",
-                        "Salir", "F10 Buscar", "INS Varios", "CTRL+P Art. Común", "F11 Mayoreo", "F7 Entradas", "F8 Salidas",
-                        "DEL Borrar Art.", "Ticket", "F5 - Cambiar", "F6 - Pendiente", "Eliminar", "F12 - Cobrar", "Ventas del día y Devoluciones"),
-                        aLaVista.get().stream().map(t -> t.replaceAll("^Ticket \\d+$", "Ticket").replaceAll(" \\(\\d+\\)$", ""))
-                                .toList(), "Desplegado, como en la foto");
-                assertEquals(List.of("Código de Barras", "Producto", "Precio", "Cant.", "Importe", "Existencia"), columnas.get());
+                                .map(javafx.scene.control.TableColumn::getText).toList());
                 escanear(raiz, "3*7701"); // tres de un jalón
                 escanear(raiz, "7702");
                 refrescar(raiz);
@@ -1692,13 +1752,13 @@ class VistasTest {
             assertEquals(2, capas.getChildren().size());
         });
 
-        // 4) Pestañas (Verano): Inventario, ajuste por merma con la cifra en que quedará
+        // 4) Pestañas (Verano): ajuste por merma con la cifra en que quedará
         Apariencia pestanas = Apariencia.PREDETERMINADA.conEstacion(Estacion.VERANO)
                 .conNavegacion(com.pos.core.tema.Opciones.Navegacion.PESTANAS);
         Sesion.iniciar(jefe, pestanas);
         capturar(Vista.PANEL_ADMINISTRADOR, pestanas, "9d-jefe-pestanas-ajuste", raiz -> {
             assertNotNull(raiz.lookup(".nav-pestanas"));
-            navegar(raiz, "Inventario");
+            navegar(raiz, "Productos");
             @SuppressWarnings("unchecked")
             javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
                     (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
@@ -1712,8 +1772,8 @@ class VistasTest {
         });
         long antes = Contenedor.productos().listar(new com.pos.core.model.Inventario.FiltroProductos("Papas", null, false, false))
                 .get(0).existencia();
-        capturar(Vista.PANEL_ADMINISTRADOR, pestanas, "9e-jefe-inventario-historial", raiz -> {
-            navegar(raiz, "Inventario");
+        capturar(Vista.PANEL_ADMINISTRADOR, pestanas, "9e-jefe-ajuste-guardado", raiz -> {
+            navegar(raiz, "Productos");
             @SuppressWarnings("unchecked")
             javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
                     (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
@@ -1731,20 +1791,22 @@ class VistasTest {
                 .get(0).existencia();
         assertEquals(antes - 2_000, despues, "Merma de 2 piezas");
 
-        // 5) Tarjetas (Invierno oscuro) y Categorías
+        // 5) Tarjetas (Invierno oscuro) y las categorías, que se abren desde Productos
         Apariencia tarjetas = Apariencia.PREDETERMINADA.conModo(ModoColor.OSCURO)
                 .conNavegacion(com.pos.core.tema.Opciones.Navegacion.TARJETAS);
         Sesion.iniciar(jefe, tarjetas);
         capturar(Vista.PANEL_ADMINISTRADOR, tarjetas, "9f-jefe-tarjetas", raiz -> {
             assertTrue(raiz.lookupAll(".nav-item").isEmpty(), "Sin menú: tarjetas");
-            assertEquals(10, raiz.lookupAll(".tarjeta-seccion").size());
+            assertEquals(8, raiz.lookupAll(".tarjeta-seccion").size());
         });
         capturar(Vista.PANEL_ADMINISTRADOR, tarjetas, "9g-jefe-categorias", raiz -> {
             raiz.lookupAll(".tarjeta-seccion").stream().map(n -> (Button) n)
-                    .filter(b -> "Categorías".equals(b.getAccessibleText())).findFirst().orElseThrow().fire();
-            raiz.applyCss(); // la sección nueva va en un desplazable: sus nodos existen al aplicar las pieles
-            raiz.layout();
+                    .filter(b -> "Productos".equals(b.getAccessibleText())).findFirst().orElseThrow().fire();
+            refrescar(raiz); // la sección nueva va en un desplazable: sus nodos existen al aplicar las pieles
             assertNotNull(boton((Parent) raiz, "← Inicio"), "Botón para volver a Inicio");
+            boton(raiz, "Editar categorías…").fire();
+            refrescar(raiz);
+            sinRecortes(deArriba(raiz));
         });
 
         // 6) Peor espacio: 1000 × 640, letra 20, táctil, menú lateral
@@ -1767,7 +1829,7 @@ class VistasTest {
             @SuppressWarnings("unchecked")
             javafx.scene.control.TableView<Usuario> tabla = (javafx.scene.control.TableView<Usuario>) raiz.lookup(".table-view");
             tabla.getSelectionModel().select(tabla.getItems().stream().filter(u -> u.id() == ana.id()).findFirst().orElseThrow());
-            boton(raiz, "Permisos").fire();
+            tecla(raiz, KeyCode.P, true); // la que dibuja su botón
             raiz.applyCss();
             raiz.layout();
             javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
@@ -1847,7 +1909,7 @@ class VistasTest {
             capturar(Vista.PANEL_TRABAJADOR, Apariencia.PREDETERMINADA, "18a-cajero-caja-con-productos", raiz ->
                     visto.set(boton(raiz, "F3 Productos").isVisible() + "|" + boton(raiz, "Configuración").isVisible()));
             assertEquals("true|false", visto.get());
-            // Su panel: solo Productos, Inventario y Proveedores; sin costos ni acciones del jefe
+            // Su panel: solo Productos y Proveedores; sin costos ni acciones del jefe
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18b-cajero-productos", raiz -> {
                 String menu = raiz.lookupAll(".nav-item").stream()
                         .map(n -> ((javafx.scene.control.ToggleButton) n).getText()).toList().toString();
@@ -1856,10 +1918,10 @@ class VistasTest {
                 visto.set(menu + "|" + columnas.apply(raiz) + "|" + nuevoVisible + "|"
                         + ((Label) raiz.lookup("#seccion")).getText() + "|" + boton(raiz, "F1 Ventas").getText());
             });
-            assertEquals("[Productos, Inventario, Proveedores]|[Código, Producto, Categoría, Precio, Existencia, Mínimo]"
-                    + "|false|Productos|F1 Ventas", visto.get());
+            assertEquals("[Productos, Proveedores]|[Código, Producto, Categoría, Precio, Existencia, Mínimo]"
+                    + "|false|Productos|Ventas", visto.get());
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18c-cajero-entrada", raiz -> {
-                navegar(raiz, "Inventario");
+                navegar(raiz, "Productos");
                 String botones = raiz.lookupAll(".button").stream().map(n -> (Button) n)
                         .filter(b -> b.isVisible() && b.getParent().isVisible()).map(Button::getText)
                         .filter(t -> t.startsWith("Registrar") || t.startsWith("Ajustar") || t.contains("Excel"))
@@ -1904,7 +1966,7 @@ class VistasTest {
             assertEquals("true|false", visto.get());
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "18d3-panel-solo-proveedores", raiz ->
                     visto.set(((Label) raiz.lookup("#seccion")).getText() + "|" + boton(raiz, "F1 Ventas").getText()));
-            assertEquals("Proveedores|F1 Ventas", visto.get());
+            assertEquals("Proveedores|Ventas", visto.get());
             // Sin ningún permiso de productos: ni botón ni F3
             Sesion.cerrar();
             Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
@@ -2521,7 +2583,7 @@ class VistasTest {
                     new Object[] {null, "Atún en agua 140 g", null, null, null, null, null, "12", null});
             // 1) Vista previa con un renglón con error: no se puede importar y se explica qué corregir
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "12-jefe-importar-vista-previa", raiz -> {
-                navegar(raiz, "Inventario");
+                navegar(raiz, "Productos");
                 boton((Parent) raiz, "Importar productos…").fire();
                 javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
                 capas.applyCss();
@@ -2538,7 +2600,7 @@ class VistasTest {
                     new Object[] {"9901", "Galletas surtidas 600 g", null, "Pieza", null, "41.00", null, "6", null},
                     new Object[] {null, "Arroz a granel", "Granos", "Kg", "28.00", "19.50", "2", "10.5", null});
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "12b-jefe-importar-listo", raiz -> {
-                navegar(raiz, "Inventario");
+                navegar(raiz, "Productos");
                 boton((Parent) raiz, "Importar productos…").fire();
                 javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
                 capas.applyCss();
@@ -2555,7 +2617,7 @@ class VistasTest {
             // 2b) El catálogo de Abarrotes Punto de Venta, con una base inventada
             elector.abrir = baseDeAbarrotes(carpeta.resolve("pdvdata.fdb"));
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "12e-jefe-importar-abarrotes", raiz -> {
-                navegar(raiz, "Inventario");
+                navegar(raiz, "Productos");
                 boton((Parent) raiz, "Importar productos…").fire();
                 refrescar(raiz);
                 boton(deArriba(raiz), "Elegir archivo…").fire();
@@ -2566,20 +2628,22 @@ class VistasTest {
                 sinRecortes(deArriba(raiz));
             });
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "12f-jefe-mayoreo", raiz -> {
-                navegar(raiz, "Productos");
-                @SuppressWarnings("unchecked")
-                javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
-                        (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
-                tabla.getSelectionModel().select(tabla.getItems().stream()
-                        .filter(p -> p.nombre().startsWith("Galletas surtidas")).findFirst().orElseThrow());
-                boton(raiz, "Mayoreo").fire();
+                long galletas = Contenedor.productos().listar(new com.pos.core.model.Inventario.FiltroProductos(
+                        "Galletas surtidas", null, false, false)).get(0).id();
+                Parent dialogo = editarEnPantalla(raiz, galletas);
+                tecla(raiz, KeyCode.F9, false); // «Más datos»
+                campoConAyuda(dialogo, "Vacío si no tiene").setText("60"); // más que el precio normal, $58
+                boton(dialogo, "Guardar").fire();
+                assertTrue(((Label) dialogo.lookup(".mensaje-error")).getText().startsWith(
+                        "El mayoreo ($60.00) debe ser menor que el precio normal ($58.00)."));
+                campoConAyuda(dialogo, "Vacío si no tiene").setText("52");
+                boton(dialogo, "Guardar").fire();
+                assertEquals(5_200L, Contenedor.productos().buscar(galletas).mayoreoCentavos());
+                dialogo = editarEnPantalla(raiz, galletas);
+                tecla(raiz, KeyCode.F9, false);
                 refrescar(raiz);
-                campoConAyuda(deArriba(raiz), "En pesos").setText("52");
-                boton(deArriba(raiz), "Guardar").fire();
-                boton(raiz, "Mayoreo").fire();
-                refrescar(raiz);
-                assertEquals("52.00", campoConAyuda(deArriba(raiz), "En pesos").getText());
-                sinRecortes(deArriba(raiz));
+                assertEquals("52.00", campoConAyuda(dialogo, "Vacío si no tiene").getText());
+                sinRecortes(dialogo);
             });
             // 3) Exportar productos: el archivo queda donde se eligió y la sección lo dice
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "12c-jefe-exportar-productos", raiz -> {
@@ -2594,7 +2658,7 @@ class VistasTest {
             Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE).conDensidad(Densidad.TACTIL);
             Sesion.iniciar(jefe, grande);
             capturar(Vista.PANEL_ADMINISTRADOR, grande, "12d-jefe-importar-1000x640", raiz -> {
-                navegar(raiz, "Inventario");
+                navegar(raiz, "Productos");
                 boton((Parent) raiz, "Importar productos…").fire();
                 javafx.scene.layout.StackPane capas = (javafx.scene.layout.StackPane) raiz.lookup("#capas");
                 capas.applyCss();
@@ -2694,10 +2758,6 @@ class VistasTest {
         refrescar(raiz);
     }
 
-    private static javafx.scene.control.ToggleButton masOpciones(Parent raiz) {
-        return (javafx.scene.control.ToggleButton) raiz.lookup("#lugarDeMas .desglose");
-    }
-
     private static String seccionAbierta(Parent panel) {
         return panel.lookupAll(".nav-item").stream().map(n -> (javafx.scene.control.ToggleButton) n)
                 .filter(javafx.scene.control.ToggleButton::isSelected).findFirst().orElseThrow().getText();
@@ -2724,9 +2784,41 @@ class VistasTest {
                 caracter, "", javafx.scene.input.KeyCode.UNDEFINED, false, false, false, false));
     }
 
+    /** El botón que empieza con ese texto; si enseña una tecla, también con ella: «F10 Buscar». */
     private static Button boton(Parent dentro, String empiezaCon) {
-        return dentro.lookupAll(".button").stream().map(n -> (Button) n)
-                .filter(b -> b.getText().startsWith(empiezaCon)).findFirst().orElseThrow();
+        List<Button> todos = dentro.lookupAll(".button").stream().map(n -> (Button) n).toList();
+        return todos.stream().filter(b -> b.getText().equals(empiezaCon)).findFirst().or(() -> todos.stream()
+                .filter(b -> b.getText().startsWith(empiezaCon) || conSuTecla(b).startsWith(empiezaCon)).findFirst()).orElseThrow();
+    }
+
+    /** Los botones de esa zona que se ven, con su tecla. */
+    private static List<String> botonesALaVista(Parent zona) {
+        return zona.lookupAll(".button").stream().map(n -> (Button) n).filter(VistasTest::aLaVista)
+                .map(VistasTest::conSuTecla).toList();
+    }
+
+    private static String conSuTecla(Button b) {
+        return b instanceof com.pos.modulos.comun.BotonTecla t && !t.getTecla().isEmpty() ? t.getTecla() + " " + t.getText()
+                : b.getText();
+    }
+
+    /** Como lo manda el lector: todas las teclas de corrido y su propio Enter, a donde esté el foco. */
+    private static void lector(Parent raiz, String codigo) {
+        for (char letra : codigo.toCharArray()) {
+            teclear(raiz, String.valueOf(letra));
+        }
+        tecla(raiz, KeyCode.ENTER, false);
+    }
+
+    /** Lo que se lleva en el ticket: «[Leche 2, Limón 0.350 kg]». */
+    private static String ticket(Parent raiz) {
+        return ((javafx.scene.control.TableView<?>) raiz.lookup("#tabla")).getItems().stream()
+                .map(x -> (com.pos.core.model.Caja.Renglon) x)
+                .map(x -> x.nombre() + " " + x.unidad().formato(x.cantidad())).toList().toString();
+    }
+
+    private static String textoDe(Parent raiz, String selector) {
+        return ((Label) raiz.lookup(selector)).getText();
     }
 
     private static boolean esDescendiente(Node nodo, Node ancestro) {
@@ -3240,6 +3332,19 @@ class VistasTest {
     }
 
     /** Cada botón y etiqueta de una línea dentro de {@code zona} se ve con su texto completo y dentro de la ventana. */
+    /** A 1280 de ancho (un monitor chico de tienda) ninguna columna queda escondida a la derecha, haya renglones o no. */
+    private static void cabenLasColumnas(Parent raiz) {
+        for (Node n : raiz.lookupAll(".table-view")) {
+            javafx.scene.control.TableView<?> tabla = (javafx.scene.control.TableView<?>) n;
+            if (aLaVista(tabla)) {
+                double piden = 24 + tabla.getVisibleLeafColumns().stream()
+                        .mapToDouble(javafx.scene.control.TableColumn::getMinWidth).sum();
+                assertTrue(piden <= tabla.getWidth(), "No caben las columnas " + tabla.getVisibleLeafColumns().stream()
+                        .map(javafx.scene.control.TableColumn::getText).toList() + ": piden " + piden + " y hay " + tabla.getWidth());
+            }
+        }
+    }
+
     private static void sinRecortes(Node zona) {
         assertNotNull(zona);
         for (int i = 0; i < 2; i++) { // la barra se reacomoda durante el primer layout
@@ -3255,8 +3360,8 @@ class VistasTest {
                         && b.getMaxY() <= ventana.getMaxY() + 0.5, "Fuera de la ventana: " + n + " " + b);
             }
         }
-        for (Node n : ((Parent) zona).lookupAll(".button")) {
-            Button b = (Button) n;
+        for (Node n : ((Parent) zona).lookupAll(".button, .chip, .desglose, .nav-item")) {
+            var b = (javafx.scene.control.ButtonBase) n;
             if (aLaVista(b) && !b.isWrapText()) { // el que se parte en dos renglones no se recorta
                 assertTrue(b.getWidth() + 0.5 >= b.prefWidth(-1), "Recortado: «" + b.getText() + "» " + b.getWidth()
                         + " < " + b.prefWidth(-1));
@@ -3432,9 +3537,9 @@ class VistasTest {
                 elegirProveedor(raiz, lala);
                 boton(raiz, "Editar").fire();
             });
-            // Lo que se pagó en Caja sin productos se ofrece al registrar la entrada desde Inventario
+            // Lo que se pagó en Caja sin productos se ofrece al registrar la entrada
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "21f-entrada-de-la-compra", raiz -> {
-                navegar(raiz, "Inventario");
+                navegar(raiz, "Productos");
                 @SuppressWarnings("unchecked")
                 javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
                         (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
@@ -3465,10 +3570,12 @@ class VistasTest {
                             .filter(t -> t != null && t.startsWith("Hoy te")).findFirst().orElse("nada")));
             assertEquals("Hoy te visitan Bimbo y Lácteos Lala", visto.get());
             Apariencia grande = Apariencia.PREDETERMINADA.conLetra(TamanoLetra.MUY_GRANDE);
+            Sesion.iniciar(jefe, grande); // las columnas se miden con la letra de quien entró
             capturar(Vista.PANEL_TRABAJADOR, grande, "23a-caja-salida-1000x640", raiz -> abrirDinero(raiz), 1000, 640);
             capturar(Vista.PANEL_ADMINISTRADOR, grande, "23b-compra-1000x640", raiz -> abrirCompra(raiz, lala), 1000, 640);
             capturar(Vista.PANEL_ADMINISTRADOR, grande, "23c-proveedores-1000x640", raiz -> elegirProveedor(raiz, lala), 1000, 640);
             capturar(Vista.PANEL_ADMINISTRADOR, grande, "23d-dinero-1000x640", raiz -> navegar(raiz, "Dinero"), 1000, 640);
+            Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
         } finally {
             if (!Sesion.activa()) {
                 Sesion.iniciar(jefe, Apariencia.PREDETERMINADA);
@@ -3500,14 +3607,9 @@ class VistasTest {
             Contenedor.productos().crear(new com.pos.core.model.Inventario.DatosProducto("7502", "Jabón de barra 200 g",
                     null, null, com.pos.core.model.Unidad.PIEZA, 2_450, 1_700, 0, false), 20_000);
 
-            // Paquetes desde Productos: alta del six con su código, y la cuenta de cuánto sale cada pieza
+            // Paquetes al editar el producto: alta del six con su código, y la cuenta de cuánto sale cada pieza
             Consumer<Parent> abrirPaquetes = raiz -> {
-                navegar(raiz, "Productos");
-                @SuppressWarnings("unchecked")
-                javafx.scene.control.TableView<com.pos.core.model.Producto> tabla =
-                        (javafx.scene.control.TableView<com.pos.core.model.Producto>) raiz.lookup(".table-view");
-                tabla.getSelectionModel().select(tabla.getItems().stream().filter(p -> p.id() == lata).findFirst().orElseThrow());
-                boton(raiz, "Paquetes").fire();
+                boton(editarEnPantalla(raiz, lata), "Paquetes").fire();
                 refrescar(raiz);
             };
             capturar(Vista.PANEL_ADMINISTRADOR, Apariencia.PREDETERMINADA, "24a-paquete-nuevo", raiz -> {
@@ -3837,6 +3939,17 @@ class VistasTest {
     }
 
     /** Carga la vista en el hilo de JavaFX, aplica el tema, valida el CSS y guarda un PNG. */
+    /** El menú del jefe se lee completo, con su tecla, en cualquier pantalla y tamaño de letra. */
+    private static void menuCompleto(Parent raiz) {
+        for (Node n : raiz.lookupAll(".nav-item")) {
+            var b = (javafx.scene.control.ToggleButton) n;
+            if (aLaVista(b)) {
+                assertTrue(b.getWidth() + 0.5 >= b.prefWidth(-1), "Menú recortado: «" + b.getText() + "» " + b.getWidth()
+                        + " < " + b.prefWidth(-1));
+            }
+        }
+    }
+
     private static void capturar(Vista vista, Apariencia apariencia, String nombre) throws Exception {
         capturar(vista, apariencia, nombre, raiz -> { });
     }
@@ -3865,6 +3978,8 @@ class VistasTest {
                         raiz.applyCss();
                         raiz.layout();
                         assertEquals(List.of(), List.copyOf(CssParser.errorsProperty()), "Errores de CSS en " + vista);
+                        menuCompleto(raiz);
+                        Cifras.completas(raiz);
                         imagen.complete(escena.snapshot(null));
                     } catch (Throwable t) {
                         imagen.completeExceptionally(t);

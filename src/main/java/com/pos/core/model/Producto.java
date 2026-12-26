@@ -21,14 +21,20 @@ public record Producto(
         long stockMinimo,
         boolean esAlcohol,
         boolean activo,
-        boolean porAprobar) {
+        boolean porAprobar,
+        Long mayoreoCentavos) {
 
-    /** Un producto aprobado (como el que da de alta el jefe): todos los datos sin la marca de por aprobar. */
+    /** Un producto aprobado (como el que da de alta el jefe) y sin precio de mayoreo. */
     public Producto(long id, String codigoBarras, String nombre, Long categoriaId, Long proveedorId, Unidad unidad,
                     long precioCentavos, long costoCentavos, long existencia, long stockMinimo, boolean esAlcohol,
                     boolean activo) {
         this(id, codigoBarras, nombre, categoriaId, proveedorId, unidad, precioCentavos, costoCentavos, existencia,
-                stockMinimo, esAlcohol, activo, false);
+                stockMinimo, esAlcohol, activo, false, null);
+    }
+
+    /** El precio de mayoreo si de verdad es más barato que el normal; null si no tiene o ya no conviene. */
+    public Long mayoreoVigente() {
+        return mayoreoCentavos != null && mayoreoCentavos < precioCentavos ? mayoreoCentavos : null;
     }
 
     /** ¿Caja lo puede vender? Activo y ya aprobado por el jefe. */

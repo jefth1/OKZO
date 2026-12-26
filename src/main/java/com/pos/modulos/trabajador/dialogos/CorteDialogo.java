@@ -3,19 +3,24 @@ package com.pos.modulos.trabajador.dialogos;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Caja.ResumenCorte;
 import com.pos.core.model.Caja.Turno;
-import com.pos.core.service.TurnoService;
 import com.pos.core.service.TurnoService.CorteDesactualizadoException;
+import com.pos.core.service.TurnoService;
 import com.pos.core.service.ValidacionException;
+import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Desglose;
 import com.pos.modulos.comun.Dialogo;
 import javafx.geometry.HPos;
-import javafx.scene.layout.ColumnConstraints;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
@@ -44,10 +49,16 @@ public class CorteDialogo extends Dialogo<Turno> {
         Label debeHaber = new Label("Debe haber en la caja");
         debeHaber.getStyleClass().add("texto-suave");
         esperado.getStyleClass().add("cifra-grande");
-        Desglose desglose = new Desglose("CORTE", "Ver cómo salió", "Ocultar");
+        Desglose desglose = new Desglose("CORTE", "Ver cómo salió", "Ocultar").conTecla();
         desglose.nodos(cifras);
-        cuerpo.getChildren().addAll(new VBox(debeHaber, esperado), new Label("¿Cuánto efectivo hay en la caja?"), contado,
-                diferencia, desglose, cifras);
+        // La diferencia sale junto a lo contado: la ventana no brinca mientras se escribe
+        diferencia.setMinWidth(Region.USE_PREF_SIZE);
+        HBox.setHgrow(contado, Priority.ALWAYS);
+        HBox cuenta = new HBox(contado, diferencia);
+        cuenta.getStyleClass().add("fila");
+        cuenta.setAlignment(Pos.CENTER_LEFT);
+        cuerpo.getChildren().addAll(new VBox(debeHaber, esperado), new Label("¿Cuánto efectivo hay en la caja?"), cuenta,
+                desglose, cifras);
         botonCancelar();
         boton("Revisar y cerrar turno  Enter", true, this::cerrarTurno);
     }
@@ -116,7 +127,7 @@ public class CorteDialogo extends Dialogo<Turno> {
 
     private void mostrarDiferencia() {
         Long c = leerContado();
-        diferencia.setText(c == null || resumen == null ? ""
+        Controles.mostrarMensaje(diferencia, c == null || resumen == null ? null
                 : "Diferencia: " + TurnoService.textoDiferencia(c - resumen.esperadoCentavos()));
     }
 

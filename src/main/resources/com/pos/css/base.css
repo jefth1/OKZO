@@ -75,8 +75,7 @@
     -fx-background-radius: 0.6em;
 }
 
-/* Sola en su fila, la identidad llega al extremo derecho del cielo (claro en modo oscuro): fondo propio,
-   como la pastilla del usuario */
+/* Sola en su fila, la identidad llega al extremo derecho del cielo, que en modo oscuro es claro: lleva fondo propio */
 .barra-superior .identidad-barra:sola {
     -fx-background-color: -okzo-superficie;
 }
@@ -97,15 +96,6 @@
     -fx-alignment: center-right;
     -fx-hgap: 1em;
     -fx-vgap: 0.4em;
-}
-
-/* Etiqueta con fondo propio: el extremo derecho del cielo es claro en modo oscuro
-   y el texto directo sobre él no alcanzaría el contraste mínimo */
-.barra-superior .pastilla {
-    -fx-background-color: -okzo-superficie;
-    -fx-background-radius: 999;
-    -fx-text-fill: -okzo-texto;
-    -fx-padding: 0.35em 0.9em;
 }
 
 /* ---------- Contenedores ---------- */
@@ -185,10 +175,6 @@
     -fx-pref-height: 14em;
 }
 
-.panel-lateral {
-    -fx-background-color: -okzo-superficie-2;
-}
-
 .scroll-pane,
 .scroll-pane > .viewport {
     -fx-background-color: transparent;
@@ -213,6 +199,26 @@
 }
 
 
+/* La tecla de un botón, dibujada como tecla (BotonTecla). Con fondo propio: se lee igual sobre cualquier botón */
+.con-tecla {
+    -fx-graphic-text-gap: 0.5em;
+}
+
+/* En el menú, los nombres alineados y la tecla al final */
+.nav-item.con-tecla {
+    -fx-content-display: right;
+}
+
+.con-tecla .tecla {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 0.35em;
+    -fx-border-color: -okzo-contorno;
+    -fx-border-radius: 0.35em;
+    -fx-padding: 0 0.4em;
+    -fx-font-size: 0.78em;
+    -fx-text-fill: -okzo-texto-suave;
+}
+
 .button.primario {
     -fx-background-color: -okzo-primario;
     -fx-border-color: -okzo-primario;
@@ -221,6 +227,12 @@
 
 .button.primario:hover {
     -fx-background-color: derive(-okzo-primario, -8%);
+}
+
+.button.primario.con-tecla .tecla {
+    -fx-background-color: transparent;
+    -fx-border-color: -okzo-texto-primario;
+    -fx-text-fill: -okzo-texto-primario;
 }
 
 .toggle-button:selected {
@@ -272,6 +284,11 @@
 .nav-lateral .toggle-button.desglose,
 .nav-pestanas .toggle-button.desglose {
     -fx-padding: 0.6em 1.1em;
+}
+
+.grafico-desglose {
+    -fx-spacing: 0.5em;
+    -fx-alignment: center;
 }
 
 .toggle-button.desglose:hover {
@@ -641,7 +658,7 @@
  * ============================================================= */
 
 .caja-contenido {
-    -fx-padding: 0.9em;
+    -fx-padding: 0.45em 0.9em 0.9em 0.9em;
     -fx-spacing: 0.9em;
 }
 
@@ -685,6 +702,7 @@
 
 .fila-codigo {
     -fx-alignment: center-left;
+    -fx-padding: 0.9em 0.9em 0.45em 0.9em;
 }
 
 .pestanas-ticket {
@@ -809,18 +827,17 @@
     -fx-padding: 0.35em 0.6em;
 }
 
-.root:compacta .modulos-caja .toggle-button.desglose {
-    -fx-font-size: 0.85em;
-    -fx-padding: 0.35em 0.6em;
-}
-
 .root:compacta .campo-escaneo {
     -fx-font-size: 1em;
     -fx-padding: 0.35em 0.6em;
 }
 
+.root:compacta .fila-codigo {
+    -fx-padding: 0.4em 0.6em 0.2em 0.6em;
+}
+
 .root:compacta .caja-contenido {
-    -fx-padding: 0.4em 0.6em;
+    -fx-padding: 0.2em 0.6em 0.4em 0.6em;
     -fx-spacing: 0.4em;
 }
 
@@ -840,9 +857,14 @@
     -fx-padding: 0.15em 0.6em;
 }
 
+/* La separación va en la etiqueta: GridPane no cuenta el hueco entre columnas al medir lo que ocupa dos (las formas de
+   pago), y las creería en dos renglones */
 .formulario-cobro {
-    -fx-hgap: 0.8em;
     -fx-vgap: 0.7em;
+}
+
+.formulario-cobro .etiqueta-cobro {
+    -fx-padding: 0 0.8em 0 0;
 }
 
 /* Cobro: a la izquierda lo que se paga, a la derecha los botones en columna */
@@ -982,10 +1004,6 @@
     -fx-opacity: 1;
 }
 
-.columna-cifras {
-    -fx-alignment: center-right;
-}
-
 .dialogo {
     -fx-background-color: -okzo-superficie;
     -fx-background-radius: 1.2em;
@@ -1043,8 +1061,8 @@
 }
 
 .scroll-pane.nav-desplazable.nav-desplazable-lateral {
-    -fx-min-width: 13.5em;
-    -fx-pref-width: 13.5em;
+    -fx-min-width: 16em; /* «Configuración» con su tecla */
+    -fx-pref-width: 16em;
 }
 
 .scroll-pane.nav-desplazable.nav-desplazable-pestanas {
@@ -1065,6 +1083,11 @@
     -fx-alignment: center-left;
     -fx-background-color: transparent;
     -fx-border-color: transparent;
+}
+
+/* Táctil: crece para el dedo, no a lo ancho, que es del contenido */
+.densidad-tactil .nav-lateral .toggle-button {
+    -fx-padding: 0.95em 1em;
 }
 
 /* Contenido de cada sección */
@@ -1094,7 +1117,7 @@
 }
 
 .button.tarjeta-seccion {
-    -fx-pref-width: 14em;
+    -fx-pref-width: 15em;
     -fx-min-height: 5.2em;
     -fx-padding: 0.9em 1em;
     -fx-background-radius: 1em;

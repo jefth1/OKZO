@@ -217,7 +217,7 @@ public class Permisos {
     public static com.pos.core.model.Producto sinCosto(com.pos.core.model.Producto p) {
         return new com.pos.core.model.Producto(p.id(), p.codigoBarras(), p.nombre(), p.categoriaId(), p.proveedorId(),
                 p.unidad(), p.precioCentavos(), 0, p.existencia(), p.stockMinimo(), p.esAlcohol(), p.activo(),
-                p.porAprobar());
+                p.porAprobar(), p.mayoreoCentavos());
     }
 
     private java.util.Set<Permiso> concedidosA(Usuario u) {

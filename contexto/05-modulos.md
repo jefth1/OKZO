@@ -107,13 +107,13 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - **Productos:** alta/edición/desactivación. Campos: código de barras (único, opcional), nombre, categoría,
   unidad (pieza/kg), precio de venta, costo, stock, stock mínimo, es alcohol, proveedor, activo.
   Cambios de precio a bitácora.
-- **Categorías:** alta/edición.
+- **Categorías:** alta/edición. (Desde la 1.2.4, Categorías e Inventario están dentro de Productos.)
 - **Inventario:** entradas (compra a proveedor con costo), ajustes (merma/conteo) con motivo; historial de movimientos.
 - **Clientes:** directorio (nombre, teléfono, notas), a quién se le fía, su límite y lo que debe (1.2.0). **Proveedores:** además, días de visita y compras (1.1.0).
 - **Usuarios:** alta de cajeros y jefes, desactivar, cambiar PIN/contraseña. No se puede desactivar al último jefe
   (validarlo dentro de la transacción). Pendientes heredados del Módulo 1: probar que un usuario desactivado entre
   la lectura y el login recibe "no está disponible" (`AuthService` → `NO_DISPONIBLE`).
-- **Reportes:** por día, semana, mes y rango; por trabajador; por método de pago; más vendidos; ganancia estimada.
+- **Reportes:** por día, semana, mes y rango; por trabajador; por método de pago; más vendidos; ganancia antes de gastos.
 - **Cortes de caja:** historial con diferencias.
 - **Configuración:** nombre de la tienda, horario permitido de alcohol, fechas de ley seca, (impresora: futuro).
 - **Exportar a Excel:** productos, inventario, ventas y reportes.
@@ -125,7 +125,7 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   con el costo si lo hay); después solo cambia con entradas, ajustes, ventas y devoluciones.
 - **Código de barras** opcional, único en todo el catálogo (también contra desactivados: el mensaje sugiere
   reactivar). Letras, números, guion y punto; hasta 32. En el formulario, el Enter del lector en "Código" pasa
-  al nombre (no guarda a medias).
+  al nombre (no guarda a medias). En un número de seis cifras o más, los ceros de la izquierda no cuentan (1.2.4).
 - **Unidad** (pieza/kilo) fija después del primer movimiento de inventario **o si está en una venta pausada o
   reanudada**: las cantidades guardadas se leerían en otra unidad. El formulario lo avisa. Además Caja comprueba
   la unidad vigente al agregar, al subir una cantidad y al cobrar (si cambió: "quítalo y vuelve a agregarlo").
@@ -172,12 +172,13 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 ### Pantalla del jefe (Sección C)
 - Navegación según su apariencia: **menú lateral**, **pestañas** o **tarjetas** en Inicio (con "← Inicio" en
   cada sección). Las secciones aún no construidas dicen qué harán y en qué etapa llegan.
-- Inicio: saludo y **stock por acabarse** (lo más urgente primero, hasta 8; el resto en Inventario).
+- Inicio: saludo y **stock por acabarse** (lo más urgente primero, hasta 8; el resto en Productos).
 - Productos: búsqueda (Enter/↓ pasan a la lista), filtro por categoría, stock bajo y desactivados;
   **Ctrl+N** nuevo, **Enter/doble clic** editar, desactivar con confirmación.
-- Categorías: Ctrl+N nueva, Enter renombrar, desactivar con confirmación (dice cuántos productos la conservan).
-- Inventario: lista de existencias, **Ctrl+E** entrada, **Ctrl+J** ajuste, historial del producto elegido o
-  de todos (fecha, tipo, cantidad con signo, detalle, costo, quién).
+- Categorías (desde la 1.2.4, «Editar categorías…» en Productos): Ctrl+N nueva, Enter renombrar, desactivar con
+  confirmación (dice cuántos productos la conservan).
+- Inventario (desde la 1.2.4, en Productos): **Ctrl+E** entrada, **Ctrl+J** ajuste, **Ctrl+M** historial del producto
+  elegido o de todos (fecha, tipo, cantidad con signo, detalle, costo, quién).
 - Tablas con anchos mínimos en em: si no caben (letra grande, monitor chico) la tabla se desplaza a lo ancho
   en vez de cortar cifras; alto mínimo de 11em y la sección se desplaza si no cabe (nunca una lista de un renglón).
 - Tras guardar, el aviso se muestra **después** de recargar la lista; el renglón queda elegido y a la vista, y al
@@ -235,7 +236,7 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
 - **Fechas de los reportes:** una venta cuenta el día que se **cobró**; una devolución, el día que se **hizo**. El neto
   de un día es lo que realmente entró y salió. Rangos por texto `yyyy-MM-dd HH:mm:ss` (hora local), del primer día a
   la medianoche siguiente al último (excluida). Semana = lunes a hoy; mes = día 1 a hoy; rango de hasta tres años.
-- **Ganancia estimada:** V6 agrega `venta_lineas.costo_unitario_centavos`, congelado **al cobrar** (si el costo sube
+- **Ganancia antes de gastos** («estimada» hasta la 1.2.3; la que ya descuenta los gastos está en Dinero): V6 agrega `venta_lineas.costo_unitario_centavos`, congelado **al cobrar** (si el costo sube
   después, las ventas viejas no cambian). Ventas anteriores a V6 usan el costo actual. El costo de una línea se
   redondea igual que su importe (`Unidad.importe`); el de una devolución, sobre lo **acumulado** de su línea (como el
   reembolso de Caja): devolver todo revierte exactamente el costo. La ganancia total suma todos los productos, también
@@ -322,28 +323,69 @@ Navegación configurable (menú lateral / pestañas / tarjetas). Secciones:
   - Pantalla: `ImportarDialogo` (ancho) con resumen, tabla Fila/Producto/Acción/Qué pasará y el detalle completo del
     renglón elegido (el primer error queda elegido).
 
+## Versión 1.2.4 · sin ratón, y Productos en una sola pantalla
+
+Pedido del dueño: en Caja, escribir la cantidad y dar Enter agregaba un producto sin querer; que se vean todos los botones y
+casi no haga falta el ratón («como si fuera un Oxxo», pero sin pantalla táctil); juntar Productos, Inventario y Categorías; y
+corregir los errores que una persona puede cometer. Las reglas generales del teclado están en `03-ui.md`.
+
+**Caja**
+- **Todos los botones a la vista**, cada uno con su tecla dibujada. El campo del código queda en pantalla también en un monitor
+  chico.
+- **Con algo en la lista, un número y Enter es SIEMPRE la cantidad del renglón elegido** (`NumeroTecleado`), aunque haya un
+  producto con ese código. Cualquier otra acción (escanear, F12, una flecha, un clic) deja puesto el número antes de hacer lo
+  suyo; Esc y Supr lo borran.
+  - Es un código desde el cuarto dígito, con una letra o con asterisco: `*5` agrega el código 5 y `3*5`, tres.
+  - Quien quería el código y ya dio Enter lo lee abajo («¿Querías agregar «X», código 5?»): `*` y Enter regresa la cantidad
+    que había y agrega ese producto.
+  - Con la lista vacía no hay a qué ponerle cantidad: el número es un código, como en Abarrotes Punto de Venta.
+  - Desde 100 piezas o 10 kilos queda puesta y se dice cómo corregirla («Si eran gramos, teclea 0.350 y Enter»).
+- **Lo que se escaneó y no entró** suena (`Sonido`: el lector pita aunque el código no exista) y se queda en rojo hasta que se
+  busca (F10), se cobra como artículo común o Esc lo descarta. F12 pregunta una vez antes de cobrar sin él.
+- El lector se distingue de una mano por el ritmo de las teclas (`RitmoTeclas`). Un número tecleado y enseguida el lector
+  llegan pegados: se separan solo si el catálogo lo confirma, para que una computadora lenta no parta un código en dos.
+
+**Productos** es una sola sección (`ProductosSeccion`): catálogo, existencias y categorías. La abren F3, F4 y los dos botones de
+Caja. Permisos y datos no cambiaron.
+- A la vista: búsqueda, lista con precio y existencia, «Nuevo producto», «Editar» y «Registrar entrada». En «Ver más»: costo,
+  mínimo, categoría, filtros, ajustar, movimientos (`MovimientosDialogo`), desactivar, importar, «Editar categorías…»
+  (`CategoriasDialogo`) y **una sola** exportación (productos, paquetes y movimientos).
+- Al editar: mayoreo (un dato más de `Producto`, se guarda con los otros), paquetes y «Nueva…» para la categoría.
+- Escanear deja elegido el producto, también con el código de su six. Lo que no está se da de alta con ese código; si existe
+  pero está desactivado o lo tapa un filtro, se dice en vez de ofrecer el alta.
+
+**Códigos** (`core/util/Codigos`): en un número de seis cifras o más, los ceros de la izquierda no cuentan (así los define GS1).
+Abarrotes Punto de Venta guarda sin su cero los códigos que empiezan con cero y el lector sí lo manda: sin esta regla, esos
+productos importados no se encontrarían al escanearlos. Vale al vender, buscar, dar de alta e importar. Uno corto («05») se
+toma tal cual, para que una cantidad nunca sea un código.
+
+**Errores de una persona** (`Dialogo`)
+- El lector escribe donde esté el cursor y da su propio Enter. En una ventana, lo que manda nunca queda como dinero, cantidad o
+  nombre: los campos donde sí va un código se marcan con `recibeCodigos` y `alEscanear` decide qué hacer.
+- `confirmado(...)` pregunta una vez y otro Enter lo acepta: precio que sube o baja al triple, costo mayor que el precio,
+  paquete más caro que suelto, mil piezas de entrada, un código mal tecleado (su último número comprueba a los demás), un
+  producto que ya se llama así, abrir la caja sin cambio, importar otra vez el mismo archivo.
+- Una tecla sostenida vale una sola vez (`TeclaSostenida`): un Enter largo no acepta también la ventana que se abre.
+- En una compra, el código de un six recuerda que se cuenta en piezas, y el total dice a cuántos productos les falta el costo.
+
+**También:** una compra «Con otro dinero» la registra solo el jefe; los respaldos de corte se rotan por el orden de la bitácora
+y no por la fecha del nombre (con el reloj atrasado se borraba el recién hecho); quien importa un Excel ve qué columnas no se
+usaron.
+
 ## Versión 1.2.3 · menos a la vista
 
 Pedido del dueño: la aplicación mostraba demasiado; que se vea solo lo útil y el resto en un desglose, y que vender varios
 sea poner un número. Las reglas generales están en `03-ui.md`.
 
-**Caja**
-- Recogida: módulos, código, F10 Buscar, lista (producto, precio, cantidad, importe), F6 Pendiente, DEL Borrar, F12 Cobrar
-  y el total. Las pestañas salen cuando hay más de un ticket. «Más opciones» despliega el acomodo completo de la 1.2.2.
+**Caja** (los botones que aquí se recogían vuelven a verse siempre desde la 1.2.4)
 - **Cantidad en su renglón** (decisión del dueño: ni ventana emergente ni números en la pantalla). El producto recién
   escaneado queda elegido y su cantidad se ve en un recuadro; lo que se teclea aparece ahí y esa es la cantidad. Ins, + a
   granel o doble clic capturan la de cualquier renglón hasta Enter o Esc.
 - **Por kilo:** queda en la lista esperando su peso (`Pesando`: todavía no está en el ticket) y se teclea ahí. Sin peso no se
   puede cobrar ni hacer otra cosa; Esc o Supr lo quitan. Si se cierra el turno mientras tanto, el código se conserva.
-- **Número o código** (`CajaController.alTeclear`): comparten el teclado, y las tiendas usan códigos cortos («3» es el
-  jitomate).
-  - Hasta tres dígitos (en kilos, también decimales) y 0.8 s de pausa, u otra tecla o un clic: cantidad.
-  - Cuarto dígito, una letra o, en piezas, empezar con cero: código; la cantidad no se toca.
-  - Con Enter: código si existe ese producto; si no, cantidad. Si la pausa ya la había puesto, se regresa la que tenía.
-  - Un número y enseguida el lector: se separan por el ritmo (`digitosDeCantidad`: el lector tarda menos de 60 ms por letra).
 - Recién cobrado, la lista vacía muestra el cambio en grande.
 
-**Panel:** en el menú, Categorías, Usuarios, Cortes y Configuración van bajo «Más». Configuración son apartados que se abren
+**Panel:** en el menú, Usuarios, Cortes y Configuración van bajo «Más». Configuración son apartados que se abren
 (`Apartado`) y dicen cómo están sin abrirlos. Si falta confirmar el horario de alcohol, ese se abre solo.
 
 **Diálogos:** el producto pide código, nombre, unidad, precio, costo, alcohol y existencia; categoría, proveedor y mínimo van
@@ -375,7 +417,7 @@ alcanza, queda como un pago más. Con impresora: F1 con ticket, F2 sin ticket, E
 se crea al usarlo por primera vez. No sale en listas ni búsquedas y `moverExistencia` lo ignora. En reportes se junta como
 «Artículo común», sin costo.
 
-**Mayoreo** (`productos.precio_mayoreo_centavos`, V16): se pone en Productos → «Mayoreo», siempre menor que el normal. F11
+**Mayoreo** (`productos.precio_mayoreo_centavos`, V16): se pone al editar el producto, siempre menor que el normal. F11
 lo pone o lo quita en el renglón elegido y queda en la bitácora; lo que se escanea después sigue a ese precio.
 
 Los dos piden el permiso «Artículo común y mayoreo» (`PRECIO_LIBRE`), que los cajeros reciben al actualizar.
@@ -402,7 +444,7 @@ Pedido del dueño después de comparar OKZO con otros puntos de venta: lo que le
 
 **Paquetes** (`Paquete`, `PaqueteService`, tabla `paquetes` en V14)
 - Un producto por pieza puede tener paquetes (Six, Caja, Cajetilla): nombre, cuántas piezas trae, su precio y su
-  código de barras, distinto de los demás. Se agregan en **Productos → «Paquetes (six, caja…)»**.
+  código de barras, distinto de los demás. Se agregan al editar el producto: **«Más datos» → «Paquetes (six, caja…)»**.
 - **Una sola existencia, en piezas.** Vender un six descuenta 6 latas; no hay «inventario de six». Por eso el producto se da
   de alta como la pieza más chica que se vende (la lata, el cigarro) y lo demás son paquetes.
 - Caja: el código del six agrega el six; F2 muestra la pieza y sus paquetes. La venta guarda cuántas piezas traía
@@ -921,7 +963,7 @@ respaldos. El plan pasó por la revisión de Sol (`contexto/revisiones/v101-plan
   - Orden de urgencia: negativo, agotado y luego la proporción contra el mínimo.
   - `marcaResurtir()` da «Negativo», «Agotado» o «Bajo» en un solo lugar: tabla, Excel e Inicio («(agotado)»).
 - **Productos:** las casillas «Solo por resurtir», «Solo por aprobar» y «Ver desactivados» se juntan en un selector
-  «Mostrar» (Activos, Por resurtir, Por aprobar, Activos y desactivados). Los filtros caben en un renglón junto a la
+  «Mostrar» (Activos, Por resurtir, Por aprobar, Todos). Los filtros caben en un renglón junto a la
   categoría y la tabla gana alto a 1000 × 640 con letra grande.
 - **Importar:** el nombre del archivo va junto a los botones; con la vista previa se oculta la ayuda inicial; el
   orden es resumen, filas y el detalle de la elegida, así que en pantalla chica se ven filas al abrir.

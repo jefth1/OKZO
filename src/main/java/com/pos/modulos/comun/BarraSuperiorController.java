@@ -17,7 +17,7 @@ public class BarraSuperiorController {
     @FXML private javafx.scene.layout.HBox fila;
     @FXML private javafx.scene.layout.FlowPane identidad;
     @FXML private javafx.scene.layout.FlowPane acciones;
-    @FXML private javafx.scene.control.Button cambiarPantalla;
+    @FXML private BotonTecla cambiarPantalla;
     @FXML private javafx.scene.control.MenuItem cerrarSesion;
     /** La identidad ocupa sola su fila (las acciones bajaron): lleva fondo de superficie para el contraste. */
     private static final javafx.css.PseudoClass SOLA = javafx.css.PseudoClass.getPseudoClass("sola");
@@ -61,7 +61,7 @@ public class BarraSuperiorController {
             mostrar = false;
         }
         seccion.setText(enCaja ? "Caja" : panel);
-        cambiarPantalla.setText(enCaja ? panel : "F1 Ventas");
+        cambiarPantalla.poner(enCaja ? panel : "Ventas  F1");
         cambiarPantalla.setVisible(mostrar);
         cambiarPantalla.setManaged(mostrar);
     }
@@ -86,7 +86,7 @@ public class BarraSuperiorController {
         double ocupa = ancho + relleno;
         boolean caben = ocupa + fila.getSpacing() + acciones.minWidth(-1) <= disponible;
         acciones.setPrefWrapLength(caben ? disponible - ocupa - fila.getSpacing() : disponible);
-        // Sola en su fila, la identidad llega al extremo derecho del cielo (claro en modo oscuro): lleva fondo
+        // Sola en su fila, la identidad llega al extremo derecho del cielo, que en modo oscuro es claro: lleva fondo propio
         identidad.pseudoClassStateChanged(SOLA, !caben);
         if (caben && acciones.getParent() != fila) {
             raiz.getChildren().remove(acciones);

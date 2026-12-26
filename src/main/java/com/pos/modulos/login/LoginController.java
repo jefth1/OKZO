@@ -87,6 +87,9 @@ public class LoginController {
             avisoRestauracion.setVisible(true);
             avisoRestauracion.setManaged(true);
         }
+        // Sin buscar el ratón: con las flechas se elige quién entra y enseguida se escribe el PIN o la contraseña
+        Platform.runLater(() -> Controles.enfocar(escena, seleccionado == null && !usuarios.getChildren().isEmpty()
+                ? usuarios.getChildren().get(0) : campoSecreto()));
         Actualizaciones.disponible().addListener(new javafx.beans.value.WeakChangeListener<>(alHaberVersion));
         mostrarVersionNueva(Actualizaciones.disponible().get());
     }
@@ -197,12 +200,15 @@ public class LoginController {
         campoPin.clear();
         campoContrasena.clear();
         mostrarZonas(!u.esJefe(), u.esJefe());
-        if (u.esJefe()) {
-            campoContrasena.requestFocus();
-        } else {
+        if (!u.esJefe()) {
             etiquetaPin.setText("PIN de " + u.nombre());
-            campoPin.requestFocus();
         }
+        campoSecreto().requestFocus();
+    }
+
+    /** Donde escribe quien está elegido: el jefe su contraseña, un cajero su PIN. */
+    private PasswordField campoSecreto() {
+        return seleccionado != null && seleccionado.esJefe() ? campoContrasena : campoPin;
     }
 
     private void mostrarZonas(boolean pin, boolean contrasena) {
@@ -218,7 +224,7 @@ public class LoginController {
             mensaje.setText("Primero elige quién atiende.");
             return;
         }
-        String secreto = seleccionado.esJefe() ? campoContrasena.getText() : campoPin.getText();
+        String secreto = campoSecreto().getText();
         try {
             AuthService.Acceso acceso = auth.entrar(seleccionado.id(), secreto);
             Usuario usuario = acceso.usuario();
@@ -228,7 +234,7 @@ public class LoginController {
             mensaje.setText(e.getMessage());
             campoPin.clear();
             campoContrasena.clear();
-            (seleccionado.esJefe() ? campoContrasena : campoPin).requestFocus();
+            campoSecreto().requestFocus();
         }
     }
 }

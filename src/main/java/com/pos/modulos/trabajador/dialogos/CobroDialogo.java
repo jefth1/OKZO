@@ -15,12 +15,14 @@ import com.pos.core.service.ValidacionException;
 import com.pos.core.service.VentaService;
 import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.Impresion;
 import java.util.ArrayList;
 import java.util.List;
 import javafx.application.Platform;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -29,15 +31,15 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
-import javafx.geometry.Pos;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.input.KeyEvent;
 
 /**
  * Cobro (F12) con pagos combinados. Las cifras (restante y cambio) salen de
@@ -73,7 +75,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
     /** A quién se le fía (solo con el método Fiado): se elige al tocar «Fiado». */
     private Cuenta cliente;
     private final Label aQuien = new Label();
-    private final Button cambiarCliente = new Button("Cambiar");
+    private final Button cambiarCliente = BotonTecla.de("Cambiar  F10"); // la misma tecla de buscar en Caja
     private final HBox filaCliente = new HBox(aQuien, cambiarCliente);
 
     public CobroDialogo(Ticket ticket) {
@@ -91,11 +93,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
             if (m == MetodoPago.FIADO && !seFia()) {
                 continue; // la tienda no fía, o este cajero no tiene permiso
             }
-            ToggleButton b = new ToggleButton(m.etiqueta());
-            b.getStyleClass().add("chip");
-            b.setUserData(m);
-            b.setToggleGroup(metodos); // enfocables: con Tab y flechas se elige el método
-            fila.getChildren().add(b);
+            fila.getChildren().add(formaDePago(m, metodos));
         }
         Controles.evitarDeseleccion(metodos);
         metodos.selectToggle(metodos.getToggles().get(0));
@@ -121,7 +119,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         ayudaEnter.getStyleClass().add("texto-suave");
         ayudaEnter.setWrapText(true);
         monto.textProperty().addListener((o, a, n) -> mostrarCifras());
-        agregar = new Button("Agregar pago");
+        agregar = BotonTecla.de("Agregar pago  Enter");
         agregar.setOnAction(e -> agregar()); // el botón solo agrega: el cajero revisa y luego cobra
         agregar.setMinWidth(Region.USE_PREF_SIZE);
         monto.setPrefColumnCount(7);
@@ -156,8 +154,7 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         filaCambio.getStyleClass().add("fila");
         filaCambio.setAlignment(Pos.BASELINE_LEFT);
 
-        quitar = new Button("Quitar último pago");
-        quitar.setOnAction(e -> quitarUltimo());
+        quitar = accion("Quitar último pago  F3", false, this::quitarUltimo);
         notaPuesta.setWrapText(true);
         notaPuesta.getStyleClass().add("texto-suave");
         Controles.mostrarMensaje(notaPuesta, null);
@@ -166,15 +163,16 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         montos.getStyleClass().add("formulario-cobro");
         ColumnConstraints crece = new ColumnConstraints();
         crece.setHgrow(Priority.ALWAYS);
-        ColumnConstraints etiqueta = new ColumnConstraints();
-        etiqueta.setMinWidth(Region.USE_PREF_SIZE);
-        montos.getColumnConstraints().addAll(etiqueta, crece);
-        montos.addRow(0, new Label("Total a Cobrar:"), totalEtiqueta);
-        montos.add(fila, 0, 1, 2, 1);
-        montos.add(filaCliente, 0, 2, 2, 1);
-        montos.addRow(3, new Label("Pagó Con:"), filaMonto);
-        montos.add(referencia, 1, 4);
-        montos.addRow(5, new Label("Su Cambio:"), filaCambio);
+        ColumnConstraints justa = new ColumnConstraints();
+        justa.setMinWidth(Region.USE_PREF_SIZE);
+        montos.getColumnConstraints().addAll(justa, crece);
+        VBox formas = new VBox(fila, filaCliente);
+        formas.getStyleClass().add("campo-formulario");
+        montos.addRow(0, etiqueta("Total a Cobrar:"), totalEtiqueta);
+        montos.add(formas, 0, 1, 2, 1);
+        montos.addRow(2, etiqueta("Pagó Con:"), filaMonto);
+        montos.add(referencia, 1, 3);
+        montos.addRow(4, etiqueta("Su Cambio:"), filaCambio);
         VBox pago = new VBox(montos, ayudaEnter, lista, notaPuesta);
         pago.getStyleClass().add("grupo");
         pago.setMinWidth(0);
@@ -183,42 +181,52 @@ public class CobroDialogo extends Dialogo<VentaCobrada> {
         VBox acciones = new VBox();
         acciones.getStyleClass().add("acciones-cobro");
         if (hayImpresora) {
-            acciones.getChildren().addAll(accion("F1 - Cobrar e Imprimir Ticket", true, () -> cobrar(true)),
-                    accion("F2 - Cobrar solo registrando la venta", false, () -> cobrar(false)));
+            acciones.getChildren().addAll(accion("Cobrar e imprimir ticket  F1", true, () -> cobrar(true)),
+                    accion("Cobrar solo registrando la venta  F2", false, () -> cobrar(false)));
         } else {
-            acciones.getChildren().add(accion("F1 - Cobrar", true, () -> cobrar(false)));
+            acciones.getChildren().add(accion("Cobrar  F1", true, () -> cobrar(false)));
         }
-        acciones.getChildren().add(accion("ESC - Cancelar", false, this::cerrar));
+        acciones.getChildren().add(accion("Cancelar  Esc", false, this::cerrar));
         if (hayImpresora) {
-            acciones.getChildren().add(accion("F4 - Ingresar notas", false, this::ponerNota));
+            acciones.getChildren().add(accion("Ingresar notas  F4", false, this::ponerNota));
         }
         acciones.getChildren().add(quitar);
-        quitar.setMaxWidth(Double.MAX_VALUE);
         HBox columnas = new HBox(pago, acciones);
         columnas.getStyleClass().add("columnas-cobro");
         cuerpo.getChildren().add(columnas);
         botones.setVisible(false);
         botones.setManaged(false);
         tarjeta.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            switch (e.getCode()) {
-                case F1 -> cobrar(hayImpresora);
-                case F2 -> cobrar(false);
-                case F4 -> {
-                    if (hayImpresora) {
-                        ponerNota();
-                    }
-                }
-                default -> {
-                    return;
-                }
+            if (e.getCode() == KeyCode.F2 && !hayImpresora) { // quien cobra siempre sin ticket no se queda esperando
+                e.consume();
+                cobrar(false);
             }
-            e.consume();
         });
         actualizar();
     }
 
+    private static Label etiqueta(String texto) {
+        Label l = new Label(texto);
+        l.getStyleClass().add("etiqueta-cobro");
+        return l;
+    }
+
+    /** Una forma de pago, con la misma tecla en el cobro y en los abonos. */
+    static ToggleButton formaDePago(MetodoPago m, ToggleGroup grupo) {
+        ToggleButton b = BotonTecla.ponerEn(new ToggleButton(m.etiqueta()), switch (m) {
+            case EFECTIVO -> "F5";
+            case FIADO -> "F6";
+            case TARJETA -> "F7";
+            case TRANSFERENCIA -> "F8";
+        });
+        b.getStyleClass().add("chip");
+        b.setUserData(m);
+        b.setToggleGroup(grupo);
+        return b;
+    }
+
     private static Button accion(String texto, boolean primario, Runnable accion) {
-        Button b = new Button(texto);
+        Button b = BotonTecla.de(texto);
         if (primario) {
             b.getStyleClass().add("primario");
         }

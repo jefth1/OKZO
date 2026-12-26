@@ -50,6 +50,9 @@ public class ProductoService {
     /** Códigos de barras o internos: letras, números, guion y punto (sin espacios). */
     private static final Pattern CODIGO = Pattern.compile("[\\p{Alnum}.\\-]{1," + MAX_CODIGO + "}");
 
+    /** Un código escaneado en el campo del nombre. */
+    private static final Pattern PARECE_CODIGO = Pattern.compile("\\d{8,}");
+
     private final ConexionBD bd;
     private final ProductoDAO productos;
     private final PaqueteDAO paquetes;
@@ -88,6 +91,16 @@ public class ProductoService {
         });
     }
 
+    /** Otro producto que ya se llama así: el mismo dado de alta dos veces parte en dos su existencia. */
+    public Optional<Producto> conNombre(String nombre, Long menosEste) {
+        return bd.enLectura(c -> {
+            Usuario u = permisos.exigir(Permiso.ALTA_PRODUCTOS);
+            return productos.conNombre(limpiarNombre(nombre)).stream()
+                    .filter(p -> menosEste == null || p.id() != menosEste)
+                    .findFirst().map(p -> permisos.paraVer(p, u));
+        });
+    }
+
     /** Proveedores activos para elegir en el producto (el jefe o quien puede dar de alta o editar productos). */
     public List<Proveedor> proveedores() {
         return bd.enLectura(c -> {
@@ -109,42 +122,6 @@ public class ProductoService {
         return bd.enLectura(c -> {
             permisos.exigirJefe();
             return productos.altaPendiente(id);
-        });
-    }
-
-    /** Precio de mayoreo del producto, o null si no tiene. */
-    public Long precioMayoreo(long id) {
-        return bd.enLectura(c -> {
-            permisos.exigir(Permiso.VER_INVENTARIO);
-            return productos.precioMayoreo(exigir(id).id());
-        });
-    }
-
-    /**
-     * El precio que Caja aplica con «Mayoreo» (F11).
-     *
-     * @param centavos menor que el precio normal; null = el producto ya no tiene precio de mayoreo
-     */
-    public void cambiarPrecioMayoreo(long id, Long centavos) {
-        bd.enTransaccion(c -> {
-            Usuario u = permisos.exigir(Permiso.PRECIOS_Y_COSTOS);
-            Producto p = exigir(id);
-            if (centavos != null && centavos <= 0) {
-                throw new ValidacionException("Escribe el precio de mayoreo: mayor a $0.00.");
-            }
-            if (centavos != null && centavos >= p.precioCentavos()) {
-                throw new ValidacionException("El precio de mayoreo va por debajo del normal ("
-                        + Dinero.formato(p.precioCentavos()) + ").");
-            }
-            Long antes = productos.precioMayoreo(id);
-            if (Objects.equals(antes, centavos)) {
-                return null;
-            }
-            productos.cambiarPrecioMayoreo(id, centavos);
-            bitacora.registrar(u.id(), Evento.CAMBIO_PRECIO, p.nombre() + ", mayoreo: "
-                    + (antes == null ? "sin precio" : Dinero.formato(antes)) + " → "
-                    + (centavos == null ? "sin precio" : Dinero.formato(centavos)));
-            return null;
         });
     }
 
@@ -171,6 +148,9 @@ public class ProductoService {
             if (d.costoCentavos() != 0 && !permisos.veCostos(u)) {
                 permisos.exigir(Permiso.PRECIOS_Y_COSTOS); // el costo del catálogo es de quien cambia costos
             }
+            if (d.mayoreoCentavos() != null) {
+                permisos.exigir(Permiso.PRECIOS_Y_COSTOS);
+            }
             if (existenciaInicial > 0 && !u.esJefe()) {
                 permisos.exigir(Permiso.REGISTRAR_ENTRADAS);
             }
@@ -178,7 +158,7 @@ public class ProductoService {
             String fecha = Fechas.marca(reloj);
             long id = productos.insertar(new Producto(0, d.codigoBarras(), d.nombre(), d.categoriaId(),
                     d.proveedorId(), d.unidad(), d.precioCentavos(), d.costoCentavos(), 0, d.stockMinimo(),
-                    d.esAlcohol(), true));
+                    d.esAlcohol(), true, false, d.mayoreoCentavos()));
             Long costo = d.costoCentavos() > 0 ? d.costoCentavos() : null; // 0 = no se sabe (igual que las entradas)
             String detalle = d.nombre() + " a " + Dinero.formato(d.precioCentavos()) + " por " + d.unidad().abreviatura();
             if (u.esJefe()) {
@@ -297,9 +277,13 @@ public class ProductoService {
             bitacora.registrar(u.id(), Evento.CAMBIO_COSTO, d.nombre() + ": "
                     + Dinero.formato(actual.costoCentavos()) + " → " + Dinero.formato(d.costoCentavos()));
         }
+        if (!Objects.equals(actual.mayoreoCentavos(), d.mayoreoCentavos())) {
+            bitacora.registrar(u.id(), Evento.CAMBIO_PRECIO, d.nombre() + ", mayoreo: "
+                    + mayoreo(actual.mayoreoCentavos()) + " → " + mayoreo(d.mayoreoCentavos()));
+        }
         if (!u.esJefe()) {
-            // Lo delegado queda en la bitácora con el cajero (el precio y el costo ya van arriba)
-            List<String> otros = diferencias(DatosProducto.de(actual), conPrecioYCosto(d, actual));
+            // Lo delegado queda en la bitácora con el cajero (los precios y el costo ya van arriba)
+            List<String> otros = diferencias(DatosProducto.de(actual), conSusPrecios(d, actual));
             if (!otros.isEmpty()) {
                 bitacora.registrar(u.id(), Evento.PRODUCTO_EDITADO, actual.nombre() + ": " + String.join(", ", otros));
             }
@@ -310,8 +294,8 @@ public class ProductoService {
     /**
      * Cada campo que cambia, con su permiso. Datos (nombre, código, categoría, proveedor, mínimo): «Alta y edición de
      * productos». Precio y unidad: «Cambiar precios y costos», salvo en un producto por aprobar (es una propuesta que
-     * el jefe revisa). Costo: siempre «Cambiar precios y costos». Alcohol: se puede marcar (con «Alta y edición»), no
-     * quitar.
+     * el jefe revisa). Costo y mayoreo: siempre «Cambiar precios y costos». Alcohol: se puede marcar (con «Alta y
+     * edición»), no quitar.
      */
     private void exigirPermisosDeCampos(Usuario u, Producto actual, DatosProducto d) {
         if (!Objects.equals(actual.codigoBarras(), d.codigoBarras()) || !Objects.equals(actual.nombre(), d.nombre())
@@ -324,7 +308,8 @@ public class ProductoService {
                 permisos.exigir(Permiso.PRECIOS_Y_COSTOS);
             }
         }
-        if (actual.costoCentavos() != d.costoCentavos()) {
+        if (actual.costoCentavos() != d.costoCentavos()
+                || !Objects.equals(actual.mayoreoCentavos(), d.mayoreoCentavos())) {
             permisos.exigir(Permiso.PRECIOS_Y_COSTOS);
         }
         if (actual.esAlcohol() && !d.esAlcohol()) {
@@ -337,13 +322,13 @@ public class ProductoService {
 
     private static DatosProducto conCosto(DatosProducto d, long costo) {
         return new DatosProducto(d.codigoBarras(), d.nombre(), d.categoriaId(), d.proveedorId(), d.unidad(),
-                d.precioCentavos(), costo, d.stockMinimo(), d.esAlcohol());
+                d.precioCentavos(), costo, d.stockMinimo(), d.esAlcohol(), d.mayoreoCentavos());
     }
 
-    /** Los datos de {@code d} con el precio y el costo de {@code p} (para listar los demás cambios). */
-    private static DatosProducto conPrecioYCosto(DatosProducto d, Producto p) {
+    /** Los datos de {@code d} con los precios y el costo de {@code p} (para listar los demás cambios). */
+    private static DatosProducto conSusPrecios(DatosProducto d, Producto p) {
         return new DatosProducto(d.codigoBarras(), d.nombre(), d.categoriaId(), d.proveedorId(), d.unidad(),
-                p.precioCentavos(), p.costoCentavos(), d.stockMinimo(), d.esAlcohol());
+                p.precioCentavos(), p.costoCentavos(), d.stockMinimo(), d.esAlcohol(), p.mayoreoCentavos());
     }
 
     /** Desactivado ya no aparece en Caja (ni por código ni en la búsqueda); su historial se conserva. */
@@ -408,6 +393,9 @@ public class ProductoService {
         if (antes.costoCentavos() != ahora.costoCentavos()) {
             cambios.add("costo " + Dinero.formato(antes.costoCentavos()) + " → " + Dinero.formato(ahora.costoCentavos()));
         }
+        if (!Objects.equals(antes.mayoreoCentavos(), ahora.mayoreoCentavos())) {
+            cambios.add("mayoreo " + mayoreo(antes.mayoreoCentavos()) + " → " + mayoreo(ahora.mayoreoCentavos()));
+        }
         if (antes.stockMinimo() != ahora.stockMinimo()) {
             cambios.add("stock mínimo");
         }
@@ -415,6 +403,10 @@ public class ProductoService {
             cambios.add(ahora.esAlcohol() ? "ahora es bebida alcohólica" : "ya no es bebida alcohólica");
         }
         return cambios;
+    }
+
+    private static String mayoreo(Long centavos) {
+        return centavos == null ? "sin precio" : Dinero.formato(centavos);
     }
 
     /**
@@ -469,17 +461,25 @@ public class ProductoService {
         return codigo.isEmpty() ? null : codigo;
     }
 
+    private static String limpiarNombre(String capturado) {
+        return capturado == null ? "" : capturado.trim().replaceAll("\\s+", " ");
+    }
+
     /** Limpia y valida lo capturado; devuelve los datos listos para guardar. */
     static DatosProducto normalizar(DatosProducto d) {
         if (d == null) {
             throw new ValidacionException("Faltan los datos del producto.");
         }
-        String nombre = d.nombre() == null ? "" : d.nombre().trim().replaceAll("\\s+", " ");
+        String nombre = limpiarNombre(d.nombre());
         if (nombre.isEmpty()) {
             throw new ValidacionException("Escribe el nombre del producto.");
         }
         if (nombre.length() > MAX_NOMBRE) {
             throw new ValidacionException("El nombre puede tener hasta " + MAX_NOMBRE + " letras.");
+        }
+        if (PARECE_CODIGO.matcher(nombre).matches()) {
+            throw new ValidacionException("«" + nombre + "» parece un código de barras, no un nombre. Escribe cómo se llama "
+                    + "el producto.");
         }
         String codigo = limpiarCodigo(d.codigoBarras());
         if (d.unidad() == null) {
@@ -494,9 +494,16 @@ public class ProductoService {
         if (d.costoCentavos() < 0) {
             throw new ValidacionException("El costo no puede ser negativo.");
         }
+        if (d.mayoreoCentavos() != null && d.mayoreoCentavos() <= 0) {
+            throw new ValidacionException("El precio de mayoreo debe ser mayor a $0.00. Si no tiene, déjalo vacío.");
+        }
+        if (d.mayoreoCentavos() != null && d.mayoreoCentavos() >= d.precioCentavos()) {
+            throw new ValidacionException("El precio de mayoreo (" + Dinero.formato(d.mayoreoCentavos())
+                    + ") debe ser menor que el normal (" + Dinero.formato(d.precioCentavos()) + ").");
+        }
         validarCantidad(d.stockMinimo(), d.unidad(), "El stock mínimo", true);
         return new DatosProducto(codigo, nombre, d.categoriaId(), d.proveedorId(), d.unidad(),
-                d.precioCentavos(), d.costoCentavos(), d.stockMinimo(), d.esAlcohol());
+                d.precioCentavos(), d.costoCentavos(), d.stockMinimo(), d.esAlcohol(), d.mayoreoCentavos());
     }
 
     /**

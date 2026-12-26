@@ -1,14 +1,15 @@
 package com.pos.modulos.trabajador.dialogos;
 
 import com.pos.app.Contenedor;
-import com.pos.core.service.ValidacionException;
 import com.pos.core.model.Caja.LineaVendida;
 import com.pos.core.model.Caja.VentaDetalle;
 import com.pos.core.service.AuthService.Autorizacion.Operacion;
 import com.pos.core.service.DevolucionService.Reembolso;
+import com.pos.core.service.ValidacionException;
 import com.pos.core.util.Dinero;
-import com.pos.modulos.comun.Dialogo;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.ConfirmacionDialogo;
+import com.pos.modulos.comun.Dialogo;
 import com.pos.modulos.comun.Impresion;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -54,11 +55,11 @@ public class DevolucionDialogo extends Dialogo<String> {
         HBox fila = new HBox(folio);
         fila.getStyleClass().add("fila");
         HBox.setHgrow(folio, Priority.ALWAYS);
-        fila.getChildren().add(nuevoBoton("Buscar", this::buscar));
+        fila.getChildren().add(nuevoBoton("Buscar  Enter", this::buscar));
         lineas.getStyleClass().add("rejilla-opciones");
         cuerpo.getChildren().addAll(fila, lineas);
         botonCancelar();
-        boton("Devolver", true, this::devolver);
+        boton("Devolver  Enter", true, this::devolver);
         if (inicial != null) {
             folio.setText(Long.toString(inicial));
             buscar();
@@ -66,7 +67,7 @@ public class DevolucionDialogo extends Dialogo<String> {
     }
 
     private static Button nuevoBoton(String texto, Runnable accion) {
-        Button b = new Button(texto);
+        Button b = BotonTecla.de(texto);
         b.setOnAction(e -> accion.run());
         return b;
     }

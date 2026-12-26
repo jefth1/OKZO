@@ -10,6 +10,8 @@ import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.administrador.dialogos.Campos.CampoInvalido;
 import com.pos.modulos.comun.Dialogo;
+import java.util.ArrayList;
+import java.util.List;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -41,7 +43,7 @@ public class PaqueteDialogo extends Dialogo<Paquete> {
         nombre.setPromptText("Por ejemplo: Six");
         piezas.setPromptText("Por ejemplo: 6");
         precio.setPromptText("En pesos, por ejemplo 100");
-        codigo.setPromptText("Escanéalo; vacío si no tiene");
+        recibeCodigos(codigo).setPromptText("Escanéalo; vacío si no tiene");
         FlowPane comunes = new FlowPane();
         comunes.getStyleClass().add("opciones");
         for (String n : new String[] {"Six", "Doce", "Caja", "Cajetilla", "Paquete"}) {
@@ -76,7 +78,7 @@ public class PaqueteDialogo extends Dialogo<Paquete> {
                 Campos.campo("Código de barras del paquete", codigo,
                         new Label("El que trae impreso el paquete, distinto al de la pieza.")));
         botonCancelar();
-        boton("Guardar", true, this::guardar);
+        boton("Guardar  Enter", true, this::guardar);
         mostrarCuenta();
     }
 
@@ -117,6 +119,38 @@ public class PaqueteDialogo extends Dialogo<Paquete> {
                         : p > sueltas ? ": el paquete sale más caro que comprarlas sueltas." : ", lo mismo."));
     }
 
+    /** Con el foco en cualquier campo, el código del paquete cae en el suyo. */
+    @Override
+    protected boolean alEscanear(String leido) {
+        if (!codigo.getText().isBlank() && !codigo.getText().trim().equals(leido)) {
+            return false;
+        }
+        codigo.setText(leido);
+        return true;
+    }
+
+    /** Un código que no cuadra, o un paquete que se vende perdiendo o más caro que suelto: casi siempre está mal escrito. */
+    private List<Duda> dudas(int cuantas, long precioCentavos) {
+        List<Duda> dudas = new ArrayList<>();
+        String suCodigo = Campos.dudaDeCodigo(codigo, actual == null ? null : actual.codigoBarras());
+        if (suCodigo != null) {
+            dudas.add(new Duda(suCodigo, codigo));
+        }
+        long suCosto = veCostos ? producto.costoCentavos() * cuantas : 0;
+        long sueltas = producto.precioCentavos() * cuantas;
+        if (actual != null && actual.piezas() == cuantas && actual.precioCentavos() == precioCentavos) {
+            return dudas; // así estaba
+        }
+        if (precioCentavos < suCosto) {
+            dudas.add(new Duda("Esas " + cuantas + " piezas cuestan " + Dinero.formato(suCosto)
+                    + " y el paquete se vendería a " + Dinero.formato(precioCentavos) + ".", precio));
+        } else if (precioCentavos > sueltas) {
+            dudas.add(new Duda("El paquete sale más caro que comprar las " + cuantas + " piezas sueltas ("
+                    + Dinero.formato(sueltas) + ").", precio));
+        }
+        return dudas;
+    }
+
     private void guardar() {
         Paquete hecho;
         try {
@@ -124,9 +158,13 @@ public class PaqueteDialogo extends Dialogo<Paquete> {
             if (piezas.getText().isBlank()) {
                 throw new CampoInvalido(piezas, "Escribe cuántas piezas trae.");
             }
-            hecho = Contenedor.paquetes().guardar(actual, new Paquete(0, producto.id(), nombre.getText(),
-                    Integer.parseInt(piezas.getText().trim()), Campos.leerMonto(precio, "el precio del paquete", null),
-                    codigo.getText()));
+            int cuantas = Integer.parseInt(piezas.getText().trim());
+            long precioCentavos = Campos.leerMonto(precio, "el precio del paquete", null);
+            if (!confirmado(dudas(cuantas, precioCentavos))) {
+                return;
+            }
+            hecho = Contenedor.paquetes().guardar(actual, new Paquete(0, producto.id(), nombre.getText(), cuantas,
+                    precioCentavos, codigo.getText()));
         } catch (CampoInvalido e) {
             error(e.getMessage());
             e.campo.requestFocus();

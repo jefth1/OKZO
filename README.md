@@ -70,9 +70,10 @@ lugar de borrarla.
 - **Inicio de sesión:** jefe con contraseña, cajeros con PIN; apariencia por trabajador (colores, modo claro/oscuro, tamaño de letra).
 - **Caja:** venta por código o búsqueda, cobro en efectivo/tarjeta/transferencia, ventas en pausa, devoluciones,
   cancelaciones, apertura y corte de caja, horario y días de ley seca para alcohol.
-- **Panel del jefe:** productos, categorías e inventario; usuarios, proveedores, clientes y configuración;
-  inicio con indicadores, reportes por periodo y cortes; exportar a Excel e importar inventario desde Excel; el jefe
-  también vende en su propia caja.
+- **Casi sin ratón:** cada botón de uso diario enseña su tecla, y el lector de códigos nunca escribe donde no debe.
+- **Panel del jefe:** productos (con sus existencias y categorías); usuarios, proveedores, clientes y configuración;
+  inicio con indicadores, reportes por periodo y cortes; exportar a Excel e importar productos desde Excel o desde
+  Abarrotes Punto de Venta; el jefe también vende en su propia caja.
 - **El cajero cuida los productos cuando el jefe no está:** el jefe elige, por cajero, qué puede hacer (ver
   inventario sin costos, registrar entradas, agregar proveedores, dar de alta y editar productos, ajustar existencias,
   cambiar precios). En Caja, «F3 Productos». Lo que da de alta un cajero no se vende hasta que el jefe lo aprueba.
@@ -106,7 +107,7 @@ los OKZO instalados (1.1.0 o más nuevos) la ofrecen.
 3. Con todo en `main`, sube la etiqueta:
 
 ```bash
-git tag v1.2.3 && git push origin v1.2.3
+git tag v1.2.4 && git push origin v1.2.4
 ```
 
 La arquitectura, las reglas de negocio y las decisiones de diseño están en [`contexto/`](contexto/).

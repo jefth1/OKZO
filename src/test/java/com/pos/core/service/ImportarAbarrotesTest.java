@@ -11,6 +11,7 @@ import com.pos.BaseFirebirdPrueba.Columna;
 import com.pos.BaseFirebirdPrueba.Estado;
 import com.pos.BaseFirebirdPrueba.Tipo;
 import com.pos.CajaPrueba;
+import com.pos.core.model.Inventario.DatosProducto;
 import com.pos.core.model.Inventario.FiltroProductos;
 import com.pos.core.model.Producto;
 import com.pos.core.model.Unidad;
@@ -91,10 +92,10 @@ class ImportarAbarrotesTest {
         assertEquals(1_233, limon.costoCentavos(), "12.3299999 es 12.33");
         assertEquals(24_000, limon.existencia());
         assertEquals(6_000, limon.stockMinimo());
-        assertEquals(1_500, caja.productos.precioMayoreo(limon.id()));
+        assertEquals(1_500, limon.mayoreoCentavos());
         Producto pina = guardado("Refresco de piña 2 L");
         assertEquals(limon.categoriaId(), pina.categoriaId(), "«Refrescos» y «REFRESCOS» son la misma categoría");
-        assertNull(caja.productos.precioMayoreo(pina.id()));
+        assertNull(pina.mayoreoCentavos());
         Producto jitomate = guardado("Jitomate Kg");
         assertEquals(Unidad.KG, jitomate.unidad());
         assertEquals(1_850, jitomate.existencia());
@@ -104,6 +105,17 @@ class ImportarAbarrotesTest {
         Analisis otra = caja.importacion.analizar(f);
         assertEquals(4, otra.cuantos(Accion.SIN_CAMBIO));
         assertFalse(otra.sePuedeImportar());
+    }
+
+    /** Ese programa guarda sin su cero los códigos que empiezan con cero; el lector sí lo manda. */
+    @Test
+    void loQuePerdioSuCeroSeEscaneaIgualYNoSeDaDeAltaOtraVez() throws Exception {
+        Path f = escribir(conProductos().fila("12345678905", "Avena en hojuelas 400 g", "U", 15.0, 22.0, 0, 0.0, 4.0, 0.0, ""));
+        caja.importacion.importar(f, caja.importacion.analizar(f));
+        assertEquals("Avena en hojuelas 400 g", caja.catalogo.porCodigo("012345678905").nombre());
+        String yaEsDe = assertThrows(ValidacionException.class, () -> caja.productosJefe.crear(new DatosProducto("012345678905",
+                "Avena", null, null, Unidad.PIEZA, 2_200, 0, 0, false), 0)).getMessage();
+        assertEquals("El código 012345678905 ya es de «Avena en hojuelas 400 g».", yaEsDe);
     }
 
     @Test

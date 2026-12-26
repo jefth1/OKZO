@@ -3,6 +3,7 @@ package com.pos.core.service;
 import com.pos.core.firebird.LectorFirebird;
 import com.pos.core.model.Unidad;
 import com.pos.core.service.ImportacionService.Fila;
+import com.pos.core.util.Codigos;
 import com.pos.core.util.Textos;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -82,7 +83,7 @@ final class CatalogoAbarrotes {
         productos.forEach(p -> {
             String codigo = texto(p, "CODIGO");
             if (!CODIGO_LIMPIO.matcher(codigo).find()) {
-                usados.add(codigo);
+                usados.add(Codigos.sinCeros(codigo));
             }
         });
         int alcohol = 0;
@@ -252,6 +253,7 @@ final class CatalogoAbarrotes {
             return original;
         }
         String limpio = CODIGO_LIMPIO.matcher(original.replace(' ', '-')).replaceAll("");
-        return limpio.isEmpty() || limpio.length() > ProductoService.MAX_CODIGO || !usados.add(limpio) ? "" : limpio;
+        return limpio.isEmpty() || limpio.length() > ProductoService.MAX_CODIGO || !usados.add(Codigos.sinCeros(limpio))
+                ? "" : limpio;
     }
 }

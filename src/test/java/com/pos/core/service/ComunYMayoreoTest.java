@@ -9,6 +9,7 @@ import com.pos.CajaPrueba;
 import com.pos.core.dao.VentaDAOSQLite;
 import com.pos.core.model.Caja.MetodoPago;
 import com.pos.core.model.Caja.Pago;
+import com.pos.core.model.Inventario.DatosProducto;
 import com.pos.core.model.Inventario.FiltroProductos;
 import com.pos.core.model.Permiso;
 import com.pos.core.session.Sesion;
@@ -106,14 +107,41 @@ class ComunYMayoreoTest {
     void elPrecioDeMayoreoVaPorDebajoDelNormal() {
         var p = caja.leche;
         Sesion.iniciar(caja.jefe, null);
-        assertThrows(ValidacionException.class, () -> caja.productosJefe.cambiarPrecioMayoreo(p.id(), 2950L));
-        assertThrows(ValidacionException.class, () -> caja.productosJefe.cambiarPrecioMayoreo(p.id(), 0L));
-        caja.productosJefe.cambiarPrecioMayoreo(p.id(), 2800L);
-        assertEquals(2800L, caja.productosJefe.precioMayoreo(p.id()));
-        caja.productosJefe.cambiarPrecioMayoreo(p.id(), null);
-        assertEquals(null, caja.productosJefe.precioMayoreo(p.id()));
+        assertThrows(ValidacionException.class, () -> guardar(p.id(), p.precioCentavos(), 2950L));
+        assertThrows(ValidacionException.class, () -> guardar(p.id(), p.precioCentavos(), 0L));
+        assertEquals(2800L, guardar(p.id(), p.precioCentavos(), 2800L).mayoreoCentavos());
+        assertTrue(caja.datos.bitacora.ultimos(1).get(0).detalle().endsWith("mayoreo: sin precio → $28.00"));
+        assertEquals(null, guardar(p.id(), p.precioCentavos(), null).mayoreoCentavos());
         Sesion.iniciar(caja.ana, null);
-        assertThrows(ValidacionException.class, () -> caja.productosJefe.cambiarPrecioMayoreo(p.id(), 2800L));
+        assertThrows(ValidacionException.class, () -> guardar(p.id(), p.precioCentavos(), 2800L));
+    }
+
+    /** Bajar el precio normal por debajo del mayoreo cobraría de más a quien compra por mayoreo: no se puede guardar así. */
+    @Test
+    void alBajarElPrecioElMayoreoNoSeQuedaMasCaro() {
+        var p = caja.leche;
+        mayoreo(p.id(), 2700L);
+        Sesion.iniciar(caja.jefe, null);
+        assertEquals("El precio de mayoreo ($27.00) debe ser menor que el normal ($26.00).",
+                assertThrows(ValidacionException.class, () -> guardar(p.id(), 2600, 2700L)).getMessage());
+        // Uno que ya quedó así con una versión anterior no se aplica en Caja, y se dice por qué
+        caja.datos.bd.usar(c -> c.createStatement().executeUpdate("UPDATE productos SET precio_centavos = 2600 WHERE id = " + p.id()));
+        Sesion.iniciar(caja.ana, null);
+        caja.ventas.agregar(ticket, caja.productos.buscarPorId(p.id()).orElseThrow(), 1000);
+        assertEquals("El precio de mayoreo de «Leche entera 1 L» ($27.00) ya no es menor que el normal: corrígelo en Productos "
+                + "(F3), al editarlo.", assertThrows(ValidacionException.class,
+                () -> caja.ventas.alternarMayoreo(ticket, 0)).getMessage());
+        assertEquals(2_600, ticket.totalCentavos());
+    }
+
+    @Test
+    void unCodigoEscaneadoNoQuedaComoNombre() {
+        Sesion.iniciar(caja.jefe, null);
+        var p = caja.leche;
+        var d = DatosProducto.de(p);
+        assertThrows(ValidacionException.class, () -> caja.productosJefe.editar(p.id(), d, new DatosProducto(d.codigoBarras(),
+                "7501055300075", null, null, d.unidad(), d.precioCentavos(), d.costoCentavos(), 0, false)));
+        assertEquals("Leche entera 1 L", caja.productos.buscarPorId(p.id()).orElseThrow().nombre());
     }
 
     @Test
@@ -139,8 +167,20 @@ class ComunYMayoreoTest {
 
     private void mayoreo(long id, Long centavos) {
         Sesion.iniciar(caja.jefe, null);
-        caja.productosJefe.cambiarPrecioMayoreo(id, centavos);
+        guardar(id, caja.productos.buscarPorId(id).orElseThrow().precioCentavos(), centavos);
         Sesion.iniciar(caja.ana, null);
+    }
+
+    private com.pos.core.model.Producto guardar(long id, long precio, Long mayoreo) {
+        DatosProducto d = DatosProducto.de(caja.productos.buscarPorId(id).orElseThrow());
+        return caja.productosJefe.editar(id, Sesion.usuario().esJefe() ? d : conCosto(d, 0), new DatosProducto(d.codigoBarras(),
+                d.nombre(), d.categoriaId(), d.proveedorId(), d.unidad(), precio, Sesion.usuario().esJefe() ? d.costoCentavos() : 0,
+                d.stockMinimo(), d.esAlcohol(), mayoreo));
+    }
+
+    private static DatosProducto conCosto(DatosProducto d, long costo) {
+        return new DatosProducto(d.codigoBarras(), d.nombre(), d.categoriaId(), d.proveedorId(), d.unidad(), d.precioCentavos(),
+                costo, d.stockMinimo(), d.esAlcohol(), d.mayoreoCentavos());
     }
 
     private void permisos(Set<Permiso> nuevos) {

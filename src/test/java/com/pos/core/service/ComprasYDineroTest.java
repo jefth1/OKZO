@@ -229,6 +229,19 @@ class ComprasYDineroTest {
     }
 
     @Test
+    void soloElJefePagaUnaCompraConDineroQueNoEsDeLaCaja() {
+        comoAna(Permiso.MOVER_DINERO, Permiso.VER_INVENTARIO, Permiso.REGISTRAR_ENTRADAS);
+        caja.abrirCaja(50_000);
+        List<RenglonCompra> leche = List.of(piezas(caja.leche.id(), 10, 2_000L, null));
+        assertThrows(ValidacionException.class, () -> caja.compras.registrar(lala.id(), leche, null, Pago.FUERA, ""));
+        assertEquals(20 * PIEZA, caja.existencia(caja.leche), "Todo o nada");
+        Compra debe = caja.compras.registrar(lala.id(), leche, null, Pago.PENDIENTE, "");
+        assertThrows(ValidacionException.class, () -> caja.compras.pagar(debe.id(), Pago.FUERA));
+        comoJefe();
+        assertEquals(Pago.FUERA, caja.compras.pagar(debe.id(), Pago.FUERA).pago());
+    }
+
+    @Test
     void elCajeroVeQueSeCompraPeroNoCuantoCuesta() {
         caja.compras.registrar(lala.id(), List.of(piezas(caja.leche.id(), 10, 2_000L, null)), null, Pago.FUERA, "");
         comoAna(Permiso.PROVEEDORES);

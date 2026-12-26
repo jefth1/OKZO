@@ -11,7 +11,7 @@ import java.util.Optional;
 /** Acceso al catálogo de productos y a su historial de existencias. */
 public interface ProductoDAO {
 
-    /** Producto activo con ese código de barras. */
+    /** Producto activo con ese código de barras; los ceros de la izquierda de un número largo no cuentan. */
     Optional<Producto> buscarPorCodigo(String codigoBarras);
 
     Optional<Producto> buscarPorId(long id);
@@ -56,6 +56,9 @@ public interface ProductoDAO {
 
     /** Producto con ese código, activo o no (el código es único en todo el catálogo). */
     Optional<Producto> buscarPorCodigoCualquiera(String codigoBarras);
+
+    /** Los que se llaman igual, sin distinguir acentos ni mayúsculas: primero los activos. */
+    List<Producto> conNombre(String nombre);
 
     /** Productos según el filtro del jefe, por nombre. */
     List<Producto> listar(FiltroProductos filtro);
@@ -104,13 +107,7 @@ public interface ProductoDAO {
 
     enum TipoMovimiento { VENTA, DEVOLUCION, ENTRADA, AJUSTE }
 
-    // ---------- Caja: mayoreo y artículo común (V16) ----------
-
-    /** Precio de mayoreo, o null si no tiene. */
-    Long precioMayoreo(long id);
-
-    /** @param centavos null = ya no tiene precio de mayoreo */
-    void cambiarPrecioMayoreo(long id, Long centavos);
+    // ---------- Caja: artículo común (V16) ----------
 
     /**
      * El producto oculto con que se guardan los artículos comunes (se crea la primera vez). No sale en ninguna lista ni

@@ -1,5 +1,5 @@
-1.2.3
-Más sencilla: cada pantalla abre con lo necesario. Toca «Ver más» para desplegar lo demás; OKZO recuerda cómo lo dejas.
-En Caja, escanea y teclea cuántos son: la cantidad cambia en su renglón, sin ventanas. El peso también se teclea ahí.
-Los demás botones de Caja están en «Más opciones», y las teclas (F5, F7, F9…) funcionan igual. Al cobrar, el cambio sale en grande.
-Corregido: al elegir otro producto, las letras del anterior ya no se oscurecen.
+1.2.4
+En Caja, un número y Enter cambia la cantidad y nunca agrega otro producto. Un código corto se agrega con asterisco: *5
+Todos los botones están a la vista y cada uno enseña su tecla: casi no necesitas el ratón.
+Productos, Inventario y Categorías ahora son una sola pantalla. F3 y F4 la abren.
+OKZO te avisa de un precio raro, un producto repetido o un código que no entró a la venta.

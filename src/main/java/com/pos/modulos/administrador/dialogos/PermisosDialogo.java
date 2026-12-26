@@ -72,13 +72,6 @@ public class PermisosDialogo extends Dialogo<PermisosDialogo.Resultado> {
         // Sin «Ver productos e inventario», lo que depende de verlos queda en gris (y no se guarda)
         casillas.values().forEach(c -> c.selectedProperty().addListener((o, antes, ahora) -> ajustarDependientes()));
         mostrar(vistos);
-        // Espacio marca la casilla enfocada; Enter guarda (las casillas no usan Enter)
-        cuerpo.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == javafx.scene.input.KeyCode.ENTER) {
-                e.consume();
-                guardar();
-            }
-        });
         botonCancelar();
         boton("Guardar permisos  Enter", true, this::guardar);
     }

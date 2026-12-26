@@ -1,22 +1,17 @@
 package com.pos.modulos.administrador;
 
-/**
- * Secciones del panel del jefe, en el orden del menú. Las que aún no están construidas se muestran
- * como "próximamente" con la etapa en que llegan (para que el jefe sepa qué esperar).
- */
+/** Secciones del panel, en el orden del menú. La descripción sale en las tarjetas de Inicio: en una línea. */
 public enum Seccion {
 
     INICIO("Inicio", "Resumen y stock por acabarse"),
-    PRODUCTOS("Productos", "Alta, precios y estado"),
-    INVENTARIO("Inventario", "Entradas y ajustes"),
-    CATEGORIAS("Categorías", "Agrupa tus productos"),
-    PROVEEDORES("Proveedores", "Visitas, compras y productos"),
+    PRODUCTOS("Productos", "Precios y existencias"),
+    PROVEEDORES("Proveedores", "Visitas y compras"),
     CLIENTES("Clientes", "Directorio de clientes"),
     USUARIOS("Usuarios", "Cajeros y jefes"),
-    DINERO("Dinero", "Lo que ganas, gastas e inviertes"),
-    REPORTES("Reportes", "Día, semana, mes y más vendidos"),
-    CORTES("Cortes de caja", "Historial con diferencias"),
-    CONFIGURACION("Configuración", "Tienda y horario de alcohol");
+    DINERO("Dinero", "Lo que ganas y gastas"),
+    REPORTES("Reportes", "Ventas y ganancia"),
+    CORTES("Cortes de caja", "Cierres y diferencias"),
+    CONFIGURACION("Configuración", "Tienda, ticket y más");
 
     private final String titulo;
     private final String descripcion;
@@ -34,21 +29,32 @@ public enum Seccion {
         return descripcion;
     }
 
+    /** La tecla que la abre, la misma que en Caja; vacía si no tiene. */
+    public String tecla() {
+        return switch (this) {
+            case CLIENTES -> "F2";
+            case PRODUCTOS -> "F3";
+            case PROVEEDORES -> "Ctrl+D";
+            case CONFIGURACION -> "Ctrl+G";
+            default -> "";
+        };
+    }
+
     /** Se abre de vez en cuando: en el menú va bajo «Más». */
     public boolean deVezEnCuando() {
-        return this == CATEGORIAS || this == USUARIOS || this == CORTES || this == CONFIGURACION;
+        return this == USUARIOS || this == CORTES || this == CONFIGURACION;
     }
 
     /**
-     * ¿La ve quien tiene esos permisos? El jefe, todas. Un cajero: Productos e Inventario con «Ver productos e
-     * inventario» y Proveedores con «Proveedores»; las demás son del jefe.
+     * ¿La ve quien tiene esos permisos? El jefe, todas. Un cajero: Productos con «Ver productos e inventario» y
+     * Proveedores con «Proveedores»; las demás son del jefe.
      */
     public boolean permitida(boolean jefe, java.util.Set<com.pos.core.model.Permiso> permisos) {
         if (jefe) {
             return true;
         }
         return switch (this) {
-            case PRODUCTOS, INVENTARIO -> permisos.contains(com.pos.core.model.Permiso.VER_INVENTARIO);
+            case PRODUCTOS -> permisos.contains(com.pos.core.model.Permiso.VER_INVENTARIO);
             case PROVEEDORES -> permisos.contains(com.pos.core.model.Permiso.PROVEEDORES);
             default -> false;
         };

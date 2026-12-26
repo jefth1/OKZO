@@ -90,29 +90,35 @@ public class ExcelService {
 
     // ---------- Productos e inventario ----------
 
-    private record Catalogo(List<Producto> productos, List<Paquete> paquetes, Map<Long, String> categorias,
-                            Map<Long, String> proveedores) {
+    private record Catalogo(List<Producto> productos, List<Paquete> paquetes, List<Movimiento> movimientos,
+                            Map<Long, String> categorias, Map<Long, String> proveedores) {
     }
 
     private Catalogo catalogo() {
         return bd.enLectura(c -> {
             permisos.exigirJefe();
             return new Catalogo(productos.listar(new FiltroProductos("", null, true, false)), paquetes.todos(),
+                    productos.movimientos(null, MAX_MOVIMIENTOS, null),
                     categorias.listar(true).stream().collect(Collectors.toMap(Categoria::id, Categoria::nombre)),
                     proveedores.listar(true).stream().collect(Collectors.toMap(Proveedor::id, Proveedor::nombre)));
         });
     }
 
-    /** Todos los productos (activos y desactivados) con sus datos. @return cuántos se exportaron */
+    /**
+     * Todo lo de Productos en un archivo: cada producto (activo o no) con sus precios, su existencia y lo que vale; sus
+     * paquetes, y los movimientos más recientes. @return cuántos productos se exportaron
+     */
     public Exportacion exportarProductos(Destino destino) {
         Catalogo cat = catalogo();
-        Exportacion hecha = exportar(destino, "Productos (" + cat.productos().size() + ")", libro -> {
-            libro.hoja("Productos", "Código de barras", "Nombre", "Categoría", "Unidad", "Precio", "Costo",
-                    "Existencia", "Stock mínimo", "Alcohol", "Proveedor", "Activo");
+        Exportacion hecha = exportar(destino, "Productos (" + cat.productos().size() + " productos, "
+                + cat.movimientos().size() + " movimientos)", libro -> {
+            libro.hoja("Productos", "Código de barras", "Nombre", "Categoría", "Unidad", "Precio", "Mayoreo", "Costo",
+                    "Existencia", "Stock mínimo", "Estado", "Valor al costo", "Alcohol", "Proveedor", "Activo");
             for (Producto p : cat.productos()) {
                 libro.fila(p.codigoBarras(), p.nombre(), nombre(cat.categorias(), p.categoriaId()), p.unidad().etiqueta(),
-                        new Pesos(p.precioCentavos()), p.costoCentavos() == 0 ? null : new Pesos(p.costoCentavos()),
-                        new Cantidad(p.existencia(), p.unidad()), new Cantidad(p.stockMinimo(), p.unidad()),
+                        new Pesos(p.precioCentavos()), pesos(p.mayoreoCentavos()), pesos(p.costoCentavos()),
+                        new Cantidad(p.existencia(), p.unidad()), new Cantidad(p.stockMinimo(), p.unidad()), estado(p),
+                        p.existencia() <= 0 ? null : pesos(p.unidad().importe(p.costoCentavos(), p.existencia())),
                         p.esAlcohol(), nombre(cat.proveedores(), p.proveedorId()), p.activo());
             }
             if (!cat.paquetes().isEmpty()) {
@@ -124,38 +130,22 @@ public class ExcelService {
                             k.codigoBarras());
                 }
             }
+            libro.hoja("Movimientos", "Fecha", "Producto", "Tipo", "Cantidad", "Detalle", "Costo", "Proveedor", "Quién");
+            for (Movimiento m : cat.movimientos()) {
+                libro.fila(new Momento(m.fecha()), m.producto(), m.tipo().name(), new Cantidad(m.cantidad(), m.unidad()),
+                        m.referencia(), pesos(m.costoUnitario()), m.proveedor(), m.usuario());
+            }
         });
         return hecha.conRegistros(cat.productos().size());
     }
 
-    /** Existencias con su estado y valor, y los movimientos más recientes. @return cuántos productos */
-    public Exportacion exportarInventario(Destino destino) {
-        record Datos(List<Producto> productos, List<Movimiento> movimientos) {
-        }
-        Datos d = bd.enLectura(c -> {
-            permisos.exigirJefe();
-            return new Datos(productos.listar(new FiltroProductos("", null, false, false)),
-                    productos.movimientos(null, MAX_MOVIMIENTOS, null));
-        });
-        Exportacion hecha = exportar(destino, "Inventario (" + d.productos().size() + " productos, " + d.movimientos().size() + " movimientos)", libro -> {
-            libro.hoja("Existencias", "Producto", "Unidad", "Existencia", "Stock mínimo", "Estado", "Costo",
-                    "Valor al costo");
-            for (Producto p : d.productos()) {
-                String estado = p.porAprobar() ? "Por aprobar" : p.requiereResurtir() ? p.marcaResurtir() : "Bien";
-                libro.fila(p.nombre(), p.unidad().etiqueta(), new Cantidad(p.existencia(), p.unidad()),
-                        new Cantidad(p.stockMinimo(), p.unidad()), estado,
-                        p.costoCentavos() == 0 ? null : new Pesos(p.costoCentavos()),
-                        p.costoCentavos() == 0 || p.existencia() <= 0 ? null
-                                : new Pesos(p.unidad().importe(p.costoCentavos(), p.existencia())));
-            }
-            libro.hoja("Movimientos", "Fecha", "Producto", "Tipo", "Cantidad", "Detalle", "Costo", "Proveedor", "Quién");
-            for (Movimiento m : d.movimientos()) {
-                libro.fila(new Momento(m.fecha()), m.producto(), m.tipo().name(), new Cantidad(m.cantidad(), m.unidad()),
-                        m.referencia(), m.costoUnitario() == null ? null : new Pesos(m.costoUnitario()), m.proveedor(),
-                        m.usuario());
-            }
-        });
-        return hecha.conRegistros(d.productos().size());
+    /** Sin costo (o sin mayoreo) la celda va vacía: un $0.00 parecería un dato. */
+    private static Pesos pesos(Long centavos) {
+        return centavos == null || centavos == 0 ? null : new Pesos(centavos);
+    }
+
+    private static String estado(Producto p) {
+        return !p.activo() ? "Desactivado" : p.porAprobar() ? "Por aprobar" : p.requiereResurtir() ? p.marcaResurtir() : "Bien";
     }
 
     // ---------- Ventas, reporte y cortes ----------
@@ -188,7 +178,7 @@ public class ExcelService {
             libro.fila("Ticket promedio", new Pesos(r.promedioCentavos()));
             libro.fila("Devoluciones", new Pesos(r.devueltoCentavos()));
             libro.fila("Neto", new Pesos(r.netoCentavos()));
-            libro.fila("Ganancia estimada", new Pesos(r.gananciaCentavos()));
+            libro.fila("Ganancia antes de gastos", new Pesos(r.gananciaCentavos()));
             libro.fila("Productos sin costo registrado", r.productosSinCosto());
             libro.hoja("Por día", "Día", "Tickets", "Vendido", "Devoluciones", "Neto");
             for (TotalDia d : r.porDia()) {

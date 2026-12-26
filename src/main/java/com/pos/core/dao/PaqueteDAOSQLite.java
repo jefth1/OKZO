@@ -4,12 +4,15 @@ import com.pos.core.db.ConexionBD;
 import com.pos.core.model.Articulo;
 import com.pos.core.model.Paquete;
 import com.pos.core.model.Producto;
+import com.pos.core.util.Codigos;
 import com.pos.core.util.Textos;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,12 +45,15 @@ public class PaqueteDAOSQLite implements PaqueteDAO {
 
     @Override
     public Optional<Paquete> buscarPorCodigo(String codigoBarras) {
-        return consultar(CONSULTA + "WHERE codigo_barras = ?", codigoBarras).stream().findFirst();
+        List<String> formas = Codigos.formas(codigoBarras);
+        return consultar(CONSULTA + "WHERE codigo_barras IN (" + String.join(", ", Collections.nCopies(formas.size(), "?"))
+                + ")", formas.toArray()).stream().min(Comparator.comparingInt(k -> formas.indexOf(k.codigoBarras())));
     }
 
     @Override
     public List<Articulo> buscarPorTexto(String texto) {
         String buscado = Textos.normalizar(texto);
+        String codigo = Codigos.sinCeros(buscado);
         List<String> palabras = List.of(buscado.split("\\s+"));
         return bd.usar(c -> {
             String sql = "SELECT p.*, k.id AS k_id, k.nombre AS k_nombre, k.piezas AS k_piezas, k.precio_centavos AS k_precio, "
@@ -60,7 +66,7 @@ public class PaqueteDAOSQLite implements PaqueteDAO {
                     Articulo a = new Articulo(p, new Paquete(rs.getLong("k_id"), p.id(), rs.getString("k_nombre"),
                             rs.getInt("k_piezas"), rs.getLong("k_precio"), rs.getString("k_codigo")));
                     String nombre = Textos.normalizar(a.nombre());
-                    if (palabras.stream().allMatch(nombre::contains) || Textos.contiene(a.codigoBarras(), buscado)) {
+                    if (palabras.stream().allMatch(nombre::contains) || Textos.contiene(a.codigoBarras(), codigo)) {
                         lista.add(a);
                     }
                 }

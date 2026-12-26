@@ -1,6 +1,5 @@
 package com.pos.modulos.administrador.secciones;
 
-import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.app.Navegador;
 import com.pos.core.model.Permiso;
@@ -13,6 +12,7 @@ import com.pos.modulos.administrador.PanelJefe;
 import com.pos.modulos.administrador.Seccion;
 import com.pos.modulos.administrador.dialogos.PermisosDialogo;
 import com.pos.modulos.administrador.dialogos.UsuarioDialogo;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.ConfirmacionDialogo;
 import com.pos.modulos.comun.SegundoPlano;
 import com.pos.modulos.comun.Tablas;
@@ -21,7 +21,6 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.TableView;
 import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -34,12 +33,12 @@ import javafx.scene.layout.VBox;
 public class UsuariosSeccion extends VistaSeccion {
 
     private final TableView<Usuario> tabla = Tablas.nueva("Aún no hay usuarios.");
-    private final Button cambiar = Botones.conTecla("Cambiar PIN  Enter");
+    private final BotonTecla cambiar = BotonTecla.de("Cambiar PIN  Enter");
     private final Button estado = new Button("Desactivar");
-    private final Button permisosBoton = new Button("Permisos");
+    private final Button permisosBoton = BotonTecla.de("Permisos  Ctrl+P");
     /** Permisos de cada cajero, leídos con la lista (un cajero sin ninguno no aparece). */
     private java.util.Map<Integer, java.util.Set<Permiso>> permisos = java.util.Map.of();
-    private final Button nuevoCajero = Botones.conTecla("Nuevo cajero  Ctrl+N");
+    private final BotonTecla nuevoCajero = BotonTecla.de("Nuevo cajero  Ctrl+N");
 
     public UsuariosSeccion(PanelJefe panel) {
         super(panel, Seccion.USUARIOS);
@@ -93,15 +92,6 @@ public class UsuariosSeccion extends VistaSeccion {
         return tabla.getItems().isEmpty() ? nuevoCajero : tabla;
     }
 
-    @Override
-    public boolean atajo(KeyEvent e) {
-        if (e.isShortcutDown() && e.getCode() == KeyCode.N) {
-            nuevo(Rol.TRABAJADOR);
-            return true;
-        }
-        return false;
-    }
-
     /** @return true si la lista quedó al día */
     private boolean recargar() {
         Usuario elegido = seleccionado();
@@ -127,7 +117,7 @@ public class UsuariosSeccion extends VistaSeccion {
         Usuario u = seleccionado();
         // También para desactivados: el jefe puede cambiar la credencial antes de reactivar (la vieja no vuelve)
         cambiar.setDisable(u == null);
-        cambiar.setText(u != null && u.esJefe() ? "Cambiar contraseña  Enter" : "Cambiar PIN  Enter");
+        cambiar.poner(u != null && u.esJefe() ? "Cambiar contraseña  Enter" : "Cambiar PIN  Enter");
         // Uno mismo no se puede desactivar (lo impide también el servicio): el botón ni se ofrece
         boolean yoMismo = u != null && Sesion.activa() && u.id() == Sesion.usuario().id();
         estado.setDisable(u == null || yoMismo);

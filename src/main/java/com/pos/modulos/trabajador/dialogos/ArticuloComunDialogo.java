@@ -21,6 +21,9 @@ public class ArticuloComunDialogo extends Dialogo<Void> {
         void agregar(String descripcion, long cantidad, long precioCentavos);
     }
 
+    /** Desde $1,000 lo suelto casi siempre es un punto que faltó (1250 por 12.50): se pregunta. */
+    private static final long PRECIO_ALTO = 100_000;
+
     private final TextField descripcion = new TextField();
     private final TextField cantidad = new TextField("1");
     private final TextField precio = new TextField();
@@ -60,6 +63,10 @@ public class ArticuloComunDialogo extends Dialogo<Void> {
         } catch (IllegalArgumentException e) {
             error("Escribe el precio en pesos, por ejemplo 12.50.");
             precio.requestFocus();
+            return;
+        }
+        if (!confirmado(centavos < PRECIO_ALTO ? null : "Cada uno se cobrará en " + Dinero.formato(centavos) + ".",
+                precio)) {
             return;
         }
         try {

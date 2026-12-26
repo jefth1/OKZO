@@ -4,18 +4,17 @@ import com.pos.core.session.Sesion;
 import com.pos.core.tema.Opciones.Navegacion;
 import com.pos.core.util.Controles;
 import com.pos.app.Contenedor;
-import com.pos.modulos.administrador.secciones.CategoriasSeccion;
 import com.pos.modulos.administrador.secciones.ConfiguracionSeccion;
 import com.pos.modulos.administrador.secciones.DineroSeccion;
 import com.pos.modulos.administrador.secciones.DirectorioSeccion;
 import com.pos.modulos.administrador.secciones.UsuariosSeccion;
 import com.pos.modulos.administrador.secciones.InicioSeccion;
-import com.pos.modulos.administrador.secciones.InventarioSeccion;
 import com.pos.modulos.administrador.secciones.ProductosSeccion;
 import com.pos.modulos.administrador.secciones.ProveedoresSeccion;
 import com.pos.modulos.administrador.secciones.ReportesSeccion;
 import com.pos.modulos.administrador.secciones.CortesSeccion;
 import com.pos.modulos.administrador.secciones.VistaSeccion;
+import com.pos.modulos.comun.BotonTecla;
 import com.pos.modulos.comun.Dialogo;
 import java.util.EnumMap;
 import java.util.Map;
@@ -26,6 +25,7 @@ import javafx.fxml.FXML;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -70,20 +70,14 @@ public class PanelAdministradorController implements PanelJefe {
             if (capas.getChildren().size() != 1) {
                 return;
             }
-            // F1 a F4, igual que en Caja: ventas (conserva su ticket), clientes, productos e inventario
-            Seccion modulo = switch (e.getCode()) {
-                case F2 -> Seccion.CLIENTES;
-                case F3 -> Seccion.PRODUCTOS;
-                case F4 -> Seccion.INVENTARIO;
-                default -> null;
-            };
-            if (e.getCode() == javafx.scene.input.KeyCode.F1) {
+            Seccion otra = seccionDe(e);
+            if (e.getCode() == KeyCode.F1) { // a ventas, que conserva su ticket
                 e.consume();
                 com.pos.app.Navegador.irACaja();
-            } else if (modulo != null) {
+            } else if (otra != null) {
                 e.consume();
-                irA(modulo);
-            } else if (actual != null && actual.atajo(e)) {
+                irA(otra);
+            } else if (actual != null && (e.getCode() == KeyCode.F9 && actual.alternarVerMas() || actual.atajo(e))) {
                 e.consume();
             }
         });
@@ -91,7 +85,7 @@ public class PanelAdministradorController implements PanelJefe {
             irA(permitidas.get(0)); // el jefe empieza en Inicio; un cajero, en su primera sección
         } else {
             javafx.scene.control.Label sinSecciones = new javafx.scene.control.Label("El jefe ya no te permite ver "
-                    + "productos, inventario ni proveedores. Vuelve a Caja con el botón de arriba.");
+                    + "productos ni proveedores. Vuelve a Caja con F1.");
             sinSecciones.setWrapText(true);
             sinSecciones.getStyleClass().add("mensaje-error");
             base.setCenter(sinSecciones);
@@ -101,9 +95,21 @@ public class PanelAdministradorController implements PanelJefe {
         raiz.getProperties().put(com.pos.app.Navegador.AL_VOLVER, (Runnable) () -> {
             if (actual != null) {
                 actual.alVolver();
-                Platform.runLater(() -> actual.enfoqueInicial().requestFocus());
+                Platform.runLater(() -> Controles.enfocar(raiz, actual.enfoqueInicial()));
             }
         });
+    }
+
+    /** Las mismas teclas que en Caja (F3 y F4 abren Productos). */
+    private static Seccion seccionDe(KeyEvent e) {
+        if (e.isShortcutDown() && !e.isAltDown()) {
+            return e.getCode() == KeyCode.D ? Seccion.PROVEEDORES : e.getCode() == KeyCode.G ? Seccion.CONFIGURACION : null;
+        }
+        return switch (e.getCode()) {
+            case F2 -> Seccion.CLIENTES;
+            case F3, F4 -> Seccion.PRODUCTOS;
+            default -> null;
+        };
     }
 
     private void construirNavegacion() {
@@ -114,6 +120,9 @@ public class PanelAdministradorController implements PanelJefe {
             ToggleButton b = new ToggleButton(s.titulo());
             b.getStyleClass().add("nav-item");
             b.setToggleGroup(grupo);
+            if (!s.tecla().isEmpty()) {
+                BotonTecla.ponerEn(b, s.tecla());
+            }
             b.setMaxWidth(Double.MAX_VALUE);
             b.setOnAction(e -> irA(s));
             botones.put(s, b);
@@ -176,15 +185,13 @@ public class PanelAdministradorController implements PanelJefe {
             boton.setSelected(true);
         }
         vista.alMostrar();
-        Platform.runLater(() -> vista.enfoqueInicial().requestFocus());
+        Platform.runLater(() -> Controles.enfocar(raiz, vista.enfoqueInicial()));
     }
 
     private VistaSeccion crear(Seccion seccion) {
         return switch (seccion) {
             case INICIO -> new InicioSeccion(this);
             case PRODUCTOS -> new ProductosSeccion(this);
-            case INVENTARIO -> new InventarioSeccion(this);
-            case CATEGORIAS -> new CategoriasSeccion(this);
             case USUARIOS -> new UsuariosSeccion(this);
             case PROVEEDORES -> new ProveedoresSeccion(this);
             case DINERO -> new DineroSeccion(this);

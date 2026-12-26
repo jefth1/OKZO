@@ -1,7 +1,6 @@
 package com.pos.modulos.comun;
 
 import javafx.scene.Node;
-import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 
@@ -11,8 +10,8 @@ import javafx.scene.input.KeyCode;
  */
 public class ConfirmacionDialogo extends Dialogo<Boolean> {
 
-    private final Button confirmar;
-    private final Button corregir;
+    private final BotonTecla confirmar;
+    private final BotonTecla corregir;
     /** El foco empieza en «Corregir»: un Enter por costumbre no acepta (ver {@link #conFocoEnCorregir}). */
     private boolean focoEnCorregir;
     private final String textoConfirmar;
@@ -49,9 +48,9 @@ public class ConfirmacionDialogo extends Dialogo<Boolean> {
     public ConfirmacionDialogo conFocoEnCorregir() {
         focoEnCorregir = true;
         // Los botones dicen lo que hace Enter: «Corregir» pasa a ser el principal y aceptar se elige a propósito
-        corregir.setText("Corregir  Enter");
+        corregir.poner("Corregir  Enter");
         corregir.getStyleClass().add("primario");
-        confirmar.setText(textoConfirmar);
+        confirmar.poner(textoConfirmar);
         confirmar.getStyleClass().remove("primario");
         return this;
     }

@@ -52,6 +52,8 @@ public class ImportarDialogo extends Dialogo<Analisis> {
     private final Button importar;
     private Path elegido;
     private Analisis vista;
+    /** El renglón con error que ya explica el aviso rojo: no se repite abajo de la tabla. */
+    private Renglon enElAviso;
     private boolean ocupado;
 
     public ImportarDialogo() {
@@ -67,13 +69,14 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         Controles.mostrarMensaje(avisoPlantilla, null);
         resumen.getStyleClass().add("cifra");
 
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Fila", (Renglon r) -> Integer.toString(r.fila()), true), 4));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Fila", (Renglon r) -> Integer.toString(r.fila()), true), 3));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Producto", Renglon::nombre, false), 12));
-        tabla.getColumns().add(Tablas.anchoMinimo(accion(), 9));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Qué pasará", Renglon::detalle, false), 22));
+        tabla.getColumns().add(Tablas.anchoMinimo(accion(), 6.6));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Qué pasará", Renglon::detalle, false), 20));
         tabla.getStyleClass().add("tabla-importacion");
-        // El detalle completo del renglón elegido (en la tabla un texto largo se corta con «…»)
-        tabla.getSelectionModel().selectedItemProperty().addListener((o, a, r) -> detalleElegido.setText(r == null ? ""
+        // El detalle completo del renglón elegido (en la tabla un texto largo se corta con «…»), si no está ya en el aviso
+        tabla.getSelectionModel().selectedItemProperty().addListener((o, a, r) -> detalleElegido.setText(
+                r == null || r == enElAviso ? ""
                 : "Fila " + r.fila() + (r.nombre().isEmpty() ? "" : " · " + r.nombre()) + " · " + r.accion().etiqueta()
                 + ": " + r.detalle()));
 
@@ -87,7 +90,7 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         resultado.getStyleClass().add("grupo");
         cuerpo.getChildren().addAll(ayuda, acciones, avisoPlantilla, resultado);
         cancelar = botonCancelar();
-        importar = boton("Importar", true, this::importar);
+        importar = boton("Importar  F12", true, this::importar);
         importar.setDisable(true);
     }
 
@@ -203,22 +206,22 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         ayuda.setManaged(false);
         tabla.getItems().setAll(vista.renglones());
         verExistencias(vista.deOtroPunto());
-        Controles.mostrarMensaje(avisoArchivo, vista.aviso().isEmpty() ? null : vista.aviso());
+        String repetido = vista.repetido() == null ? "" : "Este mismo archivo ya se importó el " + vista.repetido() + ". ";
+        Controles.mostrarMensaje(avisoArchivo, (repetido + vista.aviso()).isEmpty() ? null : repetido + vista.aviso());
         long errores = vista.cuantos(Accion.ERROR);
         String nombre = elegido.getFileName().toString();
         resumen.setText(textoResumen() + (nombre.length() > 40 ? "\nArchivo: " + nombre : ""));
         if (errores > 0) {
             // El primer error, con su fila y qué corregir, en el aviso fijo: se lee aunque la tabla quede abajo
             Renglon primero = vista.renglones().stream().filter(r -> r.accion() == Accion.ERROR).findFirst().orElseThrow();
+            enElAviso = primero;
             error((motivo == null ? "" : motivo + " ")
                     + "Fila " + primero.fila() + (primero.nombre().isEmpty() ? "" : " · " + primero.nombre()) + ": "
                     + primero.detalle().replaceAll("[.]\\s*$", "") + (errores > 1 ? " (y " + (errores - 1) + " fila" + (errores > 2 ? "s" : "")
                     + " más con error)" : "") + ". Corrígelo en Excel y vuelve a elegir el archivo: no se importa nada "
                     + "mientras haya errores.");
-            vista.renglones().stream().filter(r -> r.accion() == Accion.ERROR).findFirst().ifPresent(r -> {
-                tabla.getSelectionModel().select(r);
-                Tablas.desplazarA(tabla, r);
-            });
+            tabla.getSelectionModel().select(primero);
+            Tablas.desplazarA(tabla, primero);
         } else if (!vista.sePuedeImportar()) {
             error(vista.deOtroPunto() ? "No hay nada que importar: todos sus productos ya están en OKZO."
                     : "El archivo no trae nada que importar (ningún producto nuevo ni cantidad que sumar).");
@@ -226,6 +229,7 @@ public class ImportarDialogo extends Dialogo<Analisis> {
             error(motivo + " Revisa la nueva vista previa y, si está bien, vuelve a importar.");
         }
         importar.setDisable(!vista.sePuedeImportar());
+        (vista.sePuedeImportar() ? importar : elegir).requestFocus();
         // Lo que hay que leer (resumen y primer error) queda a la vista aunque la pantalla sea chica
         desplazarHasta(resultado);
     }
@@ -236,6 +240,10 @@ public class ImportarDialogo extends Dialogo<Analisis> {
         }
         Analisis aprobada = vista;
         Path archivoElegido = elegido;
+        if (!confirmado(!aprobada.duplicaria() ? null : "Este archivo ya se importó el " + aprobada.repetido()
+                + ": su mercancía se sumaría otra vez.", null)) {
+            return;
+        }
         limpiarError();
         ocupar(true, "Importando…");
         String sesion = com.pos.core.session.Sesion.id();

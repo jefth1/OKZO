@@ -5,6 +5,7 @@ import com.pos.core.model.Articulo;
 import com.pos.core.model.Unidad;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.comun.Dialogo;
+import com.pos.modulos.comun.Tablas;
 import javafx.animation.PauseTransition;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -41,7 +42,7 @@ public class BusquedaDialogo extends Dialogo<Articulo> {
         super("Buscar producto");
         this.conPaquetes = conPaquetes;
         tarjeta.getStyleClass().add("dialogo-ancho");
-        texto.setPromptText("Escribe al menos 2 letras del nombre o del código");
+        recibeCodigos(texto).setPromptText("Escribe al menos 2 letras del nombre o del código");
         resultados.setPlaceholder(new Label("Escribe para buscar"));
         resultados.getStyleClass().add("lista-corta");
         resultados.setCellFactory(l -> new ListCell<>() {
@@ -95,6 +96,7 @@ public class BusquedaDialogo extends Dialogo<Articulo> {
             }
             elegir(resultados.getItems().isEmpty() ? null : resultados.getItems().get(0));
         });
+        Tablas.escribirBusca(resultados, texto);
         resultados.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER) {
                 elegirDeLaLista();

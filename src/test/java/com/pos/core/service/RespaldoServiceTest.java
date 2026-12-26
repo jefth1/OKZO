@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -131,6 +132,19 @@ class RespaldoServiceTest {
                 quedan.stream().filter(r -> r.tipo().automatico()).count());
         assertTrue(Files.exists(manual.archivo()), "El manual no rota");
         assertFalse(Files.exists(primero.archivo()), "El automático más viejo se borró");
+    }
+
+    @Test
+    void conElRelojAtrasadoNoSeBorraElRespaldoRecienHecho() throws Exception {
+        Respaldo primero = servicio.trasCorte().respaldo();
+        for (int i = 1; i < RespaldoService.AUTOMATICOS_QUE_SE_CONSERVAN; i++) {
+            caja.reloj.avanzar(Duration.ofHours(1));
+            servicio.trasCorte();
+        }
+        caja.reloj.poner(LocalDateTime.of(2020, 1, 1, 0, 5)); // la computadora se quedó sin pila y perdió la fecha
+        Respaldo nuevo = servicio.trasCorte().respaldo();
+        assertTrue(Files.exists(nuevo.archivo()), "Es el único que trae el corte de hoy");
+        assertFalse(Files.exists(primero.archivo()), "El que sale es el que se hizo primero");
     }
 
     @Test
