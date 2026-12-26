@@ -1,5 +1,7 @@
 package com.pos.modulos.administrador.secciones;
 
+import javafx.scene.control.TableColumn;
+import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Finanzas.MovimientoDinero;
 import com.pos.core.model.Finanzas.ResumenDinero;
@@ -43,24 +45,24 @@ public class DineroSeccion extends VistaSeccion {
     private final Indicador ganancia = new Indicador("Ganancia");
     private final Indicador invertido = new Indicador("Invertido en mercancía");
     private final Indicador porPagar = new Indicador("Se debe a proveedores");
-    private final Indicador porCobrar = new Indicador("Te deben tus clientes (fiado)");
+    private final Indicador porCobrar = new Indicador("Te deben tus clientes");
     private final Label notaCosto = new Label();
     private final TableView<MovimientoDinero> movimientos = Tablas.nueva("");
     private final TableView<TotalPorNombre> porProveedor = Tablas.nueva("");
     private final TableView<TotalPorNombre> porGasto = Tablas.nueva("");
     private final ToggleGroup vistas = new ToggleGroup();
     private final StackPane listas = new StackPane();
-    private final Button registrar = new Button("Registrar entrada o salida  Ctrl+N");
+    private final Button registrar = Botones.conTecla("Registrar entrada o salida  Ctrl+N");
     private final Button anular = new Button("Anular la elegida");
     /** Lo que se está viendo (null si la última carga falló): es lo que se exporta. */
     private ResumenDinero actual;
 
     public DineroSeccion(PanelJefe panel) {
         super(panel, Seccion.DINERO);
-        FlowPane loQueGanas = new FlowPane(ventas, costo, gastos, ganancia); // en el orden de la cuenta
-        FlowPane loQueInviertes = new FlowPane(invertido, porPagar, porCobrar);
-        loQueGanas.getStyleClass().add("rejilla-indicadores");
-        loQueInviertes.getStyleClass().add("rejilla-indicadores");
+        FlowPane loPrincipal = new FlowPane(ganancia, ventas, porPagar, porCobrar);
+        FlowPane comoSalio = new FlowPane(costo, gastos, invertido);
+        loPrincipal.getStyleClass().add("rejilla-indicadores");
+        comoSalio.getStyleClass().add("rejilla-indicadores");
         Label explicacion = new Label("Ganancia = ventas − costo de lo vendido − gastos + otros ingresos. Lo invertido en "
                 + "mercancía no se resta aquí: se descuenta cuando se vende. Los retiros y el cambio tampoco cuentan. "
                 + "Lo fiado cuenta como venta el día que se fía; el abono no se suma otra vez.");
@@ -78,9 +80,13 @@ public class DineroSeccion extends VistaSeccion {
                 (MovimientoDinero m) -> m.concepto().etiqueta() + (m.anulado() ? " (anulado)" : ""), false), 11));
         movimientos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Detalle", MovimientoDinero::descripcion, false), 13));
         movimientos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Monto", MovimientosTurnoDialogo::conSigno, true), 8));
-        movimientos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("De dónde",
-                (MovimientoDinero m) -> m.deCaja() ? "Caja" : "Otro dinero", false), 7));
-        movimientos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Quién", MovimientoDinero::usuario, false), 7));
+        TableColumn<MovimientoDinero, String> deDonde = Tablas.anchoMinimo(Tablas.columna("De dónde",
+                (MovimientoDinero m) -> m.deCaja() ? "Caja" : "Otro dinero", false), 7);
+        TableColumn<MovimientoDinero, String> quien = Tablas.anchoMinimo(
+                Tablas.columna("Quién", MovimientoDinero::usuario, false), 7);
+        movimientos.getColumns().add(deDonde);
+        movimientos.getColumns().add(quien);
+        secundarias(deDonde, quien);
         movimientos.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarAnular());
         totales(porProveedor, "Proveedor", "Días que se compró", "Invertido");
         totales(porGasto, "Gasto", "Veces", "Total");
@@ -106,7 +112,8 @@ public class DineroSeccion extends VistaSeccion {
         FlowPane acciones = new FlowPane(registrar, anular, excel);
         acciones.getStyleClass().add("opciones");
         VBox.setVgrow(listas, Priority.ALWAYS);
-        getChildren().addAll(selector, loQueGanas, loQueInviertes, explicacion, notaCosto, acciones, botonesVista, listas);
+        getChildren().addAll(selector, loPrincipal, comoSalio, explicacion, notaCosto, acciones, botonesVista, listas);
+        secundario(comoSalio, explicacion, excel);
     }
 
     private static void totales(TableView<TotalPorNombre> tabla, String nombre, String veces, String total) {
@@ -165,7 +172,7 @@ public class DineroSeccion extends VistaSeccion {
 
     private void mostrar(ResumenDinero r) {
         actual = r;
-        ventas.poner(Dinero.formato(r.ventasNetasCentavos()), "Sin devoluciones");
+        ventas.poner(Dinero.formato(r.ventasNetasCentavos()), null);
         costo.poner(Dinero.formato(r.costoVendidoCentavos()), null);
         gastos.poner(Dinero.formato(r.gastosCentavos()), null);
         ganancia.poner(Dinero.formato(r.gananciaCentavos()), String.join(" · ", java.util.stream.Stream.of(
@@ -174,11 +181,11 @@ public class DineroSeccion extends VistaSeccion {
                 .filter(t -> !t.isEmpty()).toList()));
         invertido.poner(Dinero.formato(r.invertidoCentavos()), "Hoy hay " + Dinero.formato(r.enMercanciaCentavos())
                 + " en la tienda");
-        porPagar.poner(Dinero.formato(r.porPagarCentavos()), "Hoy, de todas las compras");
-        porCobrar.poner(Dinero.formato(r.porCobrarCentavos()), "Hoy, de todos");
+        porPagar.poner(Dinero.formato(r.porPagarCentavos()), null);
+        porCobrar.poner(Dinero.formato(r.porCobrarCentavos()), null);
         Controles.mostrarMensaje(notaCosto, r.productosSinCosto() == 0 ? null : (r.productosSinCosto() == 1
-                ? "1 producto vendido no tiene costo" : r.productosSinCosto() + " productos vendidos no tienen costo")
-                + " registrado: la ganancia sale más alta de lo real. Registra sus compras en Proveedores.");
+                ? "1 producto vendido no tiene" : r.productosSinCosto() + " productos vendidos no tienen")
+                + " costo: la ganancia sale más alta de lo real.");
         Tablas.mensajeVacio(movimientos, "No entró ni salió dinero en este periodo, aparte de las ventas.");
         Tablas.mensajeVacio(porProveedor, "No hay compras de mercancía en este periodo.");
         Tablas.mensajeVacio(porGasto, "No hay gastos anotados en este periodo.");
@@ -189,8 +196,7 @@ public class DineroSeccion extends VistaSeccion {
 
     private void actualizarAnular() {
         MovimientoDinero m = movimientos.getSelectionModel().getSelectedItem();
-        mostrarSi(anular, movimientos.isVisible());
-        anular.setDisable(m == null || m.anulado() || !m.turnoAbierto());
+        mostrarSi(anular, movimientos.isVisible() && m != null && !m.anulado() && m.turnoAbierto());
     }
 
     private void registrar() {

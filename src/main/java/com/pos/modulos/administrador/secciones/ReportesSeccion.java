@@ -54,10 +54,12 @@ public class ReportesSeccion extends VistaSeccion {
 
     public ReportesSeccion(PanelJefe panel) {
         super(panel, Seccion.REPORTES);
-        FlowPane indicadores = new FlowPane(vendido, tickets, promedio, devoluciones, neto, ganancia);
+        FlowPane indicadores = new FlowPane(vendido, ganancia, tickets);
+        FlowPane otros = new FlowPane(promedio, devoluciones, neto);
         indicadores.getStyleClass().add("rejilla-indicadores");
+        otros.getStyleClass().add("rejilla-indicadores");
         Label explicacion = new Label("Neto = vendido − devoluciones. Ganancia estimada = neto − costo de lo vendido, "
-                + "con el costo que tenía cada producto al cobrarse (las ventas de antes de esta versión usan el costo actual).");
+                + "con el costo que tenía cada producto al cobrarse. Para que salga bien, escribe el costo de cada uno en Productos.");
         explicacion.setWrapText(true);
         explicacion.setMinHeight(Region.USE_PREF_SIZE);
         explicacion.getStyleClass().add("texto-suave");
@@ -69,14 +71,18 @@ public class ReportesSeccion extends VistaSeccion {
         porDia.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Día", (TotalDia d) -> d.dia().format(DIA), false), 10));
         porDia.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Tickets", (TotalDia d) -> Integer.toString(d.tickets()), true), 6));
         porDia.getColumns().add(dinero("Vendido", TotalDia::vendidoCentavos));
-        porDia.getColumns().add(dinero("Devoluciones", TotalDia::devueltoCentavos));
-        porDia.getColumns().add(dinero("Neto", TotalDia::netoCentavos));
+        TableColumn<TotalDia, String> devueltoDia = dinero("Devoluciones", TotalDia::devueltoCentavos);
+        TableColumn<TotalDia, String> netoDia = dinero("Neto", TotalDia::netoCentavos);
+        porDia.getColumns().add(devueltoDia);
+        porDia.getColumns().add(netoDia);
 
         porTrabajador.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Trabajador", TotalTrabajador::nombre, false), 12));
         porTrabajador.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Tickets", (TotalTrabajador t) -> Integer.toString(t.tickets()), true), 6));
         porTrabajador.getColumns().add(dinero("Vendido", TotalTrabajador::vendidoCentavos));
-        porTrabajador.getColumns().add(dinero("Devoluciones", TotalTrabajador::devueltoCentavos));
-        porTrabajador.getColumns().add(dinero("Neto", TotalTrabajador::netoCentavos));
+        TableColumn<TotalTrabajador, String> devueltoSuyo = dinero("Devoluciones", TotalTrabajador::devueltoCentavos);
+        TableColumn<TotalTrabajador, String> netoSuyo = dinero("Neto", TotalTrabajador::netoCentavos);
+        porTrabajador.getColumns().add(devueltoSuyo);
+        porTrabajador.getColumns().add(netoSuyo);
 
         porMetodo.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Forma de pago", TotalMetodo::metodo, false), 14));
         porMetodo.getColumns().add(dinero("Monto", TotalMetodo::montoCentavos));
@@ -85,7 +91,10 @@ public class ReportesSeccion extends VistaSeccion {
         masVendidos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Cantidad",
                 (ProductoVendido p) -> p.unidad().formato(p.cantidad()), true), 7));
         masVendidos.getColumns().add(dinero("Importe", ProductoVendido::importeCentavos));
-        masVendidos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo", ReportesSeccion::textoCosto, true), 10));
+        TableColumn<ProductoVendido, String> costo = Tablas.anchoMinimo(
+                Tablas.columna("Costo", ReportesSeccion::textoCosto, true), 10);
+        masVendidos.getColumns().add(costo);
+        secundarias(devueltoDia, netoDia, devueltoSuyo, netoSuyo, costo);
         masVendidos.getColumns().add(dinero("Ganancia", ProductoVendido::gananciaCentavos));
 
         FlowPane botonesVista = new FlowPane(vista("Por día", porDia), vista("Por trabajador", porTrabajador),
@@ -114,7 +123,8 @@ public class ReportesSeccion extends VistaSeccion {
         FlowPane exportaciones = new FlowPane(excelReporte, excelVentas);
         exportaciones.getStyleClass().add("opciones");
 
-        getChildren().addAll(selector, indicadores, explicacion, notaCosto, botonesVista, listas, exportaciones);
+        getChildren().addAll(selector, indicadores, otros, explicacion, notaCosto, botonesVista, listas, exportaciones);
+        secundario(otros, explicacion, exportaciones);
     }
 
     private static <T> TableColumn<T, String> dinero(String titulo, ToLongFunction<T> valor) {
@@ -191,10 +201,8 @@ public class ReportesSeccion extends VistaSeccion {
         neto.poner(Dinero.formato(r.netoCentavos()), null);
         ganancia.poner(Dinero.formato(r.gananciaCentavos()), null);
         Controles.mostrarMensaje(notaCosto, r.productosSinCosto() == 0 ? null
-                : "Hay ventas o devoluciones sin costo registrado ("
-                + (r.productosSinCosto() == 1 ? "1 producto" : r.productosSinCosto() + " productos")
-                + "): la ganancia estimada usa $0.00 de costo en esos movimientos. "
-                + "Registrar el costo en Productos lo aplica a los cobros siguientes.");
+                : (r.productosSinCosto() == 1 ? "1 producto vendido no tiene" : r.productosSinCosto()
+                        + " productos vendidos no tienen") + " costo: la ganancia sale más alta de lo real.");
         porDia.getItems().setAll(r.porDia());
         porTrabajador.getItems().setAll(r.porTrabajador());
         porMetodo.getItems().setAll(r.porMetodo());

@@ -291,7 +291,7 @@ public abstract class Dialogo<T> {
     }
 
     protected Button boton(String texto, boolean primario, Runnable accion) {
-        Button b = new Button(texto);
+        Button b = Botones.conTecla(texto);
         if (primario) {
             b.getStyleClass().add("primario"); // Enter lo maneja cada campo (no defaultButton: hay diálogos anidados)
         }

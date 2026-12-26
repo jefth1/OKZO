@@ -13,6 +13,7 @@ import com.pos.core.util.Controles;
 import com.pos.core.util.Dinero;
 import com.pos.modulos.administrador.dialogos.Campos.CampoInvalido;
 import com.pos.modulos.comun.Elegible;
+import com.pos.modulos.comun.Desglose;
 import com.pos.modulos.comun.Dialogo;
 import java.util.List;
 import java.util.Objects;
@@ -82,6 +83,8 @@ public class ProductoDialogo extends Dialogo<Producto> {
     private boolean sincronizando;
     private final TextField codigo = new TextField();
     private final TextField nombre = new TextField();
+    /** Categoría, proveedor y mínimo: no hacen falta para empezar a venderlo. */
+    private final Desglose masDatos = new Desglose("PRODUCTO", "Más datos", "Menos datos");
     private final ComboBox<Elegible> categoria = new ComboBox<>();
     private final ComboBox<Elegible> proveedor = new ComboBox<>();
     private final ToggleGroup unidad = new ToggleGroup();
@@ -224,9 +227,6 @@ public class ProductoDialogo extends Dialogo<Producto> {
         }
         rejilla.add(Campos.campo("Código de barras", codigo), 0, 0);
         rejilla.add(Campos.campo("Nombre", nombre), 1, 0);
-        rejilla.add(Campos.campo("Categoría", categoria), 0, 1);
-        rejilla.add(Campos.campo("Proveedor", proveedor, proveedores.isEmpty()
-                ? new Label("Aún no hay proveedores: se agregan en la sección Proveedores.") : null), 1, 1);
         rejilla.add(Campos.campo("Se vende por", chips, ayudaUnidad), 0, 2, 2, 1);
         ayudaUnidad.setWrapText(true);
         rejilla.add(conEtiqueta(etiquetaPrecio, precio), 0, 3);
@@ -244,26 +244,35 @@ public class ProductoDialogo extends Dialogo<Producto> {
         } else {
             rejilla.add(alcohol, 0, 5, 2, 1);
         }
-        rejilla.add(conEtiqueta(etiquetaMinimo, minimo), 0, 7);
+        // Lo que no hace falta para empezar a venderlo, desplegable
+        javafx.scene.layout.VBox suCategoria = Campos.campo("Categoría", categoria);
+        javafx.scene.layout.VBox suProveedor = Campos.campo("Proveedor", proveedor, proveedores.isEmpty()
+                ? new Label("Aún no hay proveedores: se agregan en la sección Proveedores.") : null);
+        javafx.scene.layout.VBox suMinimo = conEtiqueta(etiquetaMinimo, minimo);
+        rejilla.add(masDatos, 0, 8, 2, 1);
+        rejilla.add(suCategoria, 0, 9);
+        rejilla.add(suProveedor, 1, 9);
+        rejilla.add(suMinimo, 0, 10);
+        masDatos.nodos(suCategoria, suProveedor, suMinimo);
         if (pendiente != null) {
             rejilla.add(Campos.campo("Lo que llegó con el alta", inicial, new Label(pendiente.cantidad() > 0
                     ? "Lo capturó " + pendiente.propuestoPor() + ". Entra al inventario al aprobar."
-                    : "No capturó mercancía. Si llegó, escríbela: entra al inventario al aprobar.")), 1, 7);
+                    : "No capturó mercancía. Si llegó, escríbela: entra al inventario al aprobar.")), 0, 7, 2, 1);
         } else if (actual == null && alcance.jefe()) {
             rejilla.add(Campos.campo("Existencia inicial", inicial,
-                    new Label("Lo que tienes hoy en tienda. Después se cambia desde Inventario.")), 1, 7);
+                    new Label("Lo que tienes hoy en tienda. Después se cambia desde Inventario.")), 0, 7, 2, 1);
         } else if (actual == null && alcance.entradas()) {
             rejilla.add(Campos.campo("Lo que llegó", inicial,
-                    new Label("Queda pendiente: entra al inventario cuando el jefe apruebe el producto.")), 1, 7);
+                    new Label("Queda pendiente: entra al inventario cuando el jefe apruebe el producto.")), 0, 7, 2, 1);
         } else if (actual == null) {
             Label sinEntradas = new Label("La mercancía la registra el jefe al aprobarlo.");
             sinEntradas.getStyleClass().add("texto-suave");
             sinEntradas.setWrapText(true);
-            rejilla.add(Campos.campo("Existencia", sinEntradas), 1, 7);
+            rejilla.add(Campos.campo("Existencia", sinEntradas), 0, 7, 2, 1);
         } else {
             Label existencia = new Label(actual.unidad().formato(actual.existencia()));
             existencia.getStyleClass().add("cifra");
-            rejilla.add(Campos.campo("Existencia", existencia, new Label("Se cambia desde Inventario.")), 1, 7);
+            rejilla.add(Campos.campo("Existencia", existencia, new Label("Se cambia desde Inventario.")), 0, 7, 2, 1);
         }
         if (!alcance.datos()) {
             alcohol.setDisable(true); // marcar alcohol es dato del producto («Alta y edición»)
@@ -318,12 +327,11 @@ public class ProductoDialogo extends Dialogo<Producto> {
     /** Con movimientos o en una venta en pausa, la unidad ya no se puede cambiar; sin permiso, la cambia el jefe. */
     private void fijarUnidad(boolean fija) {
         ayudaUnidad.setText(fija
-                ? "Ya tiene movimientos de inventario o está en una venta en pausa: la unidad no se puede cambiar."
+                ? "No se puede cambiar: ya tiene movimientos o está en un ticket pendiente."
                 : !puedePrecio ? "La unidad la cambia el jefe."
                 : pendiente != null && pendiente.cantidad() > 0
                         ? "Revísala bien: lo que llegó con el alta entra en esta unidad."
-                        : "Revísala bien: después del primer movimiento ya no se puede cambiar. Si también lo vendes por six, "
-                                + "caja o cajetilla, da de alta la pieza y agrega el paquete con «Paquetes», en la lista.");
+                        : actual != null ? "" : "Después de la primera venta o entrada ya no se cambia.");
         pieza.setDisable(fija || !puedePrecio);
         kilo.setDisable(fija || !puedePrecio);
     }
@@ -400,6 +408,9 @@ public class ProductoDialogo extends Dialogo<Producto> {
             if (pendientes.contains(c)) {
                 c.getStyleClass().add("campo-a-revisar");
             }
+        }
+        if (pendientes.contains(minimo)) {
+            masDatos.abrirPorAhora();
         }
     }
 
@@ -490,11 +501,15 @@ public class ProductoDialogo extends Dialogo<Producto> {
                             : Contenedor.productos().editar(actual.id(), original, datos);
         } catch (CampoInvalido e) {
             error(e.getMessage());
+            if (e.campo == minimo) {
+                masDatos.abrirPorAhora();
+            }
             e.campo.requestFocus();
             e.campo.selectAll();
         } catch (ProductoService.ProductoDesactualizadoException e) {
             // Con la MISMA versión que comparó el servicio: lo que el jefe no tocó se pone al día; lo que
             // cambió en ambas ventanas conserva su captura y se le pide revisarlo
+            masDatos.abrirPorAhora(); // lo que cambió puede ser su categoría, su proveedor o su mínimo
             recargarOpciones();
             sincronizando = true;
             List<String> ambos;

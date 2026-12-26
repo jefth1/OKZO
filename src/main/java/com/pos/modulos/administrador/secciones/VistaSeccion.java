@@ -1,5 +1,8 @@
 package com.pos.modulos.administrador.secciones;
 
+import javafx.scene.layout.Region;
+import javafx.scene.layout.Priority;
+import com.pos.modulos.comun.Desglose;
 import com.pos.modulos.administrador.dialogos.ImportarDialogo;
 import com.pos.modulos.comun.Archivos;
 import com.pos.modulos.comun.SegundoPlano;
@@ -29,6 +32,8 @@ public abstract class VistaSeccion extends VBox {
 
     protected final PanelJefe panel;
     private final Label mensaje = new Label();
+    /** Despliega lo secundario de la sección; siempre arriba a la derecha. */
+    protected final Desglose verMas;
     /** ¿Es el jefe? Un cajero ve la sección con lo que el jefe le permite (el panel se arma de nuevo cada vez). */
     protected final boolean jefe = com.pos.core.session.Sesion.usuario().esJefe();
     private final java.util.Set<com.pos.core.model.Permiso> permisos = com.pos.app.Contenedor.permisos().deLaSesion();
@@ -46,7 +51,11 @@ public abstract class VistaSeccion extends VBox {
         }
         Label titulo = new Label(seccion.titulo());
         titulo.getStyleClass().add("titulo");
-        cabecera.getChildren().add(titulo);
+        Region espacio = new Region();
+        HBox.setHgrow(espacio, Priority.ALWAYS);
+        verMas = new Desglose(seccion.name());
+        mostrarSi(verMas, false); // aparece si la sección tiene algo secundario
+        cabecera.getChildren().addAll(titulo, espacio, verMas);
         mensaje.setWrapText(true);
         Controles.mostrarMensaje(mensaje, null);
         getChildren().addAll(cabecera, mensaje);
@@ -66,6 +75,18 @@ public abstract class VistaSeccion extends VBox {
     /** El jefe y quien puede cambiar precios y costos ven los costos. */
     protected boolean veCostos() {
         return puede(com.pos.core.model.Permiso.PRECIOS_Y_COSTOS);
+    }
+
+    /** Esto solo se ve con «Ver más». Llamar después de ocultar lo que no permite el jefe. */
+    protected void secundario(Node... nodos) {
+        mostrarSi(verMas, true);
+        verMas.nodos(nodos);
+    }
+
+    /** Columnas que solo se ven con «Ver más». */
+    protected void secundarias(javafx.scene.control.TableColumn<?, ?>... columnas) {
+        mostrarSi(verMas, true);
+        verMas.columnas(columnas);
     }
 
     /** Muestra u oculta un control sin dejar su hueco. */

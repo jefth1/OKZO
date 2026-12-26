@@ -1,5 +1,6 @@
 package com.pos.modulos.administrador.secciones;
 
+import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Inventario.Categoria;
 import com.pos.modulos.administrador.PanelJefe;
@@ -27,9 +28,9 @@ public class CategoriasSeccion extends VistaSeccion {
     private final CheckBox desactivadas = new CheckBox("Ver desactivadas");
     private final TableView<Categoria> tabla = Tablas.nueva(
             "Aún no hay categorías. Crea la primera con «Nueva categoría» (por ejemplo: Lácteos, Botanas).");
-    private final Button renombrar = new Button("Renombrar  Enter");
+    private final Button renombrar = Botones.conTecla("Renombrar  Enter");
     private final Button estado = new Button("Desactivar");
-    private final Button nueva = new Button("Nueva categoría  Ctrl+N");
+    private final Button nueva = Botones.conTecla("Nueva categoría  Ctrl+N");
     private final Map<Long, Integer> productos = new HashMap<>();
 
     public CategoriasSeccion(PanelJefe panel) {
@@ -40,11 +41,10 @@ public class CategoriasSeccion extends VistaSeccion {
         estado.setOnAction(e -> cambiarEstado());
         desactivadas.setOnAction(e -> recargar());
 
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Categoría", Categoria::nombre, false), 14));
+        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Categoría",
+                (Categoria c) -> c.nombre() + (c.activa() ? "" : " (desactivada)"), false), 14));
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Productos activos",
                 c -> Integer.toString(productos.getOrDefault(c.id(), 0)), true), 9.5));
-        tabla.getColumns().add(Tablas.anchoMinimo(
-                Tablas.columna("Estado", c -> c.activa() ? "Activa" : "Desactivada", false), 8));
         VBox.setVgrow(tabla, Priority.ALWAYS);
         tabla.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER) {
@@ -65,6 +65,7 @@ public class CategoriasSeccion extends VistaSeccion {
         HBox acciones = new HBox(renombrar, estado);
         acciones.getStyleClass().add("fila");
         getChildren().addAll(arriba, tabla, acciones);
+        secundario(desactivadas, estado);
         actualizarBotones();
     }
 

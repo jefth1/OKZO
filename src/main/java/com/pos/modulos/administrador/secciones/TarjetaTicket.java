@@ -49,6 +49,8 @@ class TarjetaTicket extends VBox {
     private final TextArea pie = new TextArea();
     private final VBox vista = new VBox();
     private final Button probar = new Button("Imprimir prueba");
+    private final VBox conImpresora = new VBox();
+    private final VBox asiSeVera = new VBox();
     private final Label mensaje = new Label();
     private boolean llenando;
     private LogoTicket logo;
@@ -57,9 +59,7 @@ class TarjetaTicket extends VBox {
     private Papel papelDeLaVista;
 
     TarjetaTicket() {
-        getStyleClass().addAll("tarjeta", "tarjeta-configuracion");
-        Label titulo = new Label("Ticket");
-        titulo.getStyleClass().add("subtitulo");
+        getStyleClass().add("grupo");
         papel.getItems().setAll(Papel.values());
         papel.setConverter(new javafx.util.StringConverter<>() {
             @Override
@@ -105,11 +105,15 @@ class TarjetaTicket extends VBox {
         }
         Label ayudaLogo = texto("PNG o JPG. Las térmicas solo imprimen en negro: se ve mejor un dibujo sencillo.");
         ayudaLogo.getStyleClass().add("texto-suave");
-        getChildren().addAll(titulo, texto("La impresora debe estar instalada en esta computadora. El ticket no es una "
-                        + "factura."), fila(impresora, papel, buscar), automatico, cajon, sinAcentos,
+        // Sin impresora no hay nada más que decidir: lo demás aparece al elegir una
+        conImpresora.getStyleClass().add("grupo");
+        conImpresora.getChildren().addAll(automatico, cajon, sinAcentos,
                 campo("Logo, hasta arriba del ticket", fila(elegirLogo, quitarLogo)), ayudaLogo, conNombre,
-                campo("Datos de la tienda", encabezado), campo("Mensaje final", pie), fila(guardar, probar), mensaje,
-                texto("Así se verá:"), vista);
+                campo("Datos de la tienda", encabezado), campo("Mensaje final", pie));
+        asiSeVera.getStyleClass().add("grupo");
+        asiSeVera.getChildren().addAll(texto("Así se verá:"), vista);
+        getChildren().addAll(texto("La impresora debe estar instalada en esta computadora."), fila(impresora, papel, buscar),
+                conImpresora, fila(guardar, probar), mensaje, asiSeVera);
     }
 
     private static Label texto(String contenido) {
@@ -148,6 +152,12 @@ class TarjetaTicket extends VBox {
                         e.isShiftDown(), true, false, false));
             }
         });
+    }
+
+    /** Cómo está, para verlo sin desplegar el apartado. */
+    String estado() {
+        String i = impresora.getValue();
+        return i == null || i.equals(SIN_IMPRESORA) ? "Sin impresora" : i;
     }
 
     /** Vuelve a leer lo guardado; las impresoras se buscan aparte porque el sistema puede tardar. */
@@ -292,10 +302,12 @@ class TarjetaTicket extends VBox {
         }
         AjustesTicket a = capturado();
         boolean termica = a.papel() != Papel.HOJA;
-        automatico.setDisable(!a.hayImpresora());
-        cajon.setDisable(!a.hayImpresora() || !termica);
-        sinAcentos.setDisable(!a.hayImpresora() || !termica);
-        probar.setDisable(!a.hayImpresora());
+        for (Node n : new Node[] {papel, conImpresora, asiSeVera, probar}) {
+            n.setVisible(a.hayImpresora());
+            n.setManaged(a.hayImpresora());
+        }
+        cajon.setDisable(!termica);
+        sinAcentos.setDisable(!termica);
         try {
             List<LineaTicket> lineas = Contenedor.tickets().muestra(a);
             vista.getChildren().clear();

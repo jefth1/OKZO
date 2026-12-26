@@ -39,7 +39,7 @@ import javafx.scene.layout.VBox;
 public class DineroDialogo extends Dialogo<String> {
 
     /** Gastos que se ofrecen con un toque; los demás se escriben. */
-    private static final int MAX_SUGERENCIAS = 8;
+    private static final int MAX_SUGERENCIAS = 6;
 
     private final boolean desdeCaja;
     private final ToggleGroup tipo = new ToggleGroup();
@@ -66,7 +66,8 @@ public class DineroDialogo extends Dialogo<String> {
 
     /** @param inicial con qué abre: Caja tiene un botón para las entradas y otro para las salidas */
     public DineroDialogo(boolean desdeCaja, TipoDinero inicial) {
-        super("Entrada o salida de dinero");
+        super(!desdeCaja ? "Entrada o salida de dinero" : inicial == TipoDinero.ENTRADA ? "Entrada de dinero"
+                : "Salida de dinero");
         this.desdeCaja = desdeCaja;
         tarjeta.getStyleClass().add("dialogo-ancho");
         leerCaja();
@@ -75,6 +76,7 @@ public class DineroDialogo extends Dialogo<String> {
         for (TipoDinero t : List.of(TipoDinero.SALIDA, TipoDinero.ENTRADA)) {
             tipos.getChildren().add(opcion(t == TipoDinero.SALIDA ? "Salida: sale dinero" : "Entrada: entra dinero", t, tipo));
         }
+        ver(tipos, !desdeCaja); // en Caja ya se eligió con F7 o F8
         Controles.evitarDeseleccion(tipo);
         Controles.evitarDeseleccion(motivo);
         Controles.evitarDeseleccion(origen);

@@ -12,6 +12,12 @@
 .root {
     -fx-font-family: "Nunito", "Noto Sans", "Segoe UI", "System";
     -fx-background-color: -okzo-fondo;
+    /* Las letras de tablas, listas y menús salen de aquí, elegidas o no. No se pinta ".text" con -fx-fill: al soltar el
+       renglón JavaFX lo deja en negro y en modo oscuro no se lee (1.2.3) */
+    -fx-text-background-color: -okzo-texto;
+    -fx-selection-bar: -okzo-superficie-2;
+    -fx-selection-bar-non-focused: -okzo-superficie-2;
+    -fx-selection-bar-text: -okzo-texto;
 }
 
 .label {
@@ -250,6 +256,198 @@
     -fx-border-radius: 999, 999;
 }
 
+/* «Ver más»: siempre el mismo control, sin caja, con una flecha que gira al desplegar */
+.toggle-button.desglose,
+.toggle-button.desglose:selected {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-text-fill: -okzo-texto-suave;
+    -fx-content-display: right;
+    -fx-graphic-text-gap: 0.5em;
+    -fx-alignment: center-left;
+    -fx-padding: 0.6em 0.3em;
+}
+
+.nav-lateral .toggle-button.desglose,
+.nav-pestanas .toggle-button.desglose {
+    -fx-padding: 0.6em 1.1em;
+}
+
+.toggle-button.desglose:hover {
+    -fx-text-fill: -okzo-texto;
+}
+
+.toggle-button.desglose:focused,
+.toggle-button.titulo-apartado:focused {
+    -fx-border-color: -okzo-texto;
+    -fx-border-width: 2;
+    -fx-border-insets: -2;
+}
+
+.flecha-desglose {
+    -fx-shape: "M 0 0 L 5 5 L 10 0 L 8.6 0 L 5 3.6 L 1.4 0 Z";
+    -fx-background-color: -okzo-texto-suave;
+    -fx-min-width: 0.75em;
+    -fx-pref-width: 0.75em;
+    -fx-max-width: 0.75em;
+    -fx-min-height: 0.42em;
+    -fx-pref-height: 0.42em;
+    -fx-max-height: 0.42em;
+}
+
+.toggle-button:selected .flecha-desglose {
+    -fx-rotate: 180;
+}
+
+/* Listas desplegables, menús y casillas con el mismo aspecto que los botones y los campos */
+.combo-box-base,
+.menu-button {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 0.7em;
+    -fx-border-color: -okzo-linea;
+    -fx-border-radius: 0.7em;
+    -fx-text-fill: -okzo-texto;
+}
+
+.combo-box-base:hover,
+.menu-button:hover {
+    -fx-border-color: -okzo-contorno;
+}
+
+.combo-box-base:focused,
+.menu-button:focused {
+    -fx-border-color: -okzo-texto, -okzo-contorno;
+    -fx-border-width: 2, 1;
+    -fx-border-insets: -4, 0;
+    -fx-border-radius: 0.95em, 0.7em;
+}
+
+.menu-button {
+    -fx-font-weight: bold;
+    -fx-padding: 0.35em 0.4em;
+}
+
+.menu-button > .label {
+    -fx-text-fill: -okzo-texto;
+}
+
+.combo-box-base > .arrow-button,
+.menu-button > .arrow-button {
+    -fx-background-color: transparent;
+}
+
+.combo-box-base > .arrow-button > .arrow,
+.menu-button > .arrow-button > .arrow {
+    -fx-background-color: -okzo-texto-suave;
+    -fx-shape: "M 0 0 L 5 5 L 10 0 L 8.6 0 L 5 3.6 L 1.4 0 Z";
+    -fx-padding: 0.2em 0.36em;
+}
+
+.context-menu,
+.combo-box-popup > .list-view {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 0.7em;
+    -fx-border-color: -okzo-linea;
+    -fx-border-radius: 0.7em;
+    -fx-padding: 0.3em;
+}
+
+.menu-item,
+.combo-box-popup .list-cell {
+    -fx-padding: 0.5em 0.9em;
+    -fx-background-radius: 0.5em;
+}
+
+.check-box > .box {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 0.3em;
+    -fx-border-color: -okzo-contorno;
+    -fx-border-radius: 0.3em;
+}
+
+.check-box:selected > .box {
+    -fx-background-color: -okzo-primario;
+    -fx-border-color: -okzo-primario;
+}
+
+.check-box:selected > .box > .mark {
+    -fx-background-color: -okzo-texto-primario;
+}
+
+.check-box:focused > .box {
+    -fx-border-color: -okzo-texto, -okzo-contorno;
+    -fx-border-width: 2, 1;
+    -fx-border-insets: -4, 0;
+    -fx-border-radius: 0.5em, 0.3em;
+}
+
+/* Barras de desplazamiento delgadas y sin flechas */
+.scroll-bar {
+    -fx-background-color: transparent;
+}
+
+.scroll-bar > .thumb {
+    -fx-background-color: -okzo-linea;
+    -fx-background-radius: 999;
+    -fx-background-insets: 0.15em;
+}
+
+.scroll-bar > .thumb:hover,
+.scroll-bar > .thumb:pressed {
+    -fx-background-color: -okzo-contorno;
+}
+
+.scroll-bar > .increment-button,
+.scroll-bar > .decrement-button,
+.scroll-bar > .increment-button > .increment-arrow,
+.scroll-bar > .decrement-button > .decrement-arrow {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+    -fx-shape: null;
+}
+
+.scroll-bar:vertical {
+    -fx-pref-width: 0.85em;
+}
+
+.scroll-bar:horizontal {
+    -fx-pref-height: 0.85em;
+}
+
+/* Configuración: cada apartado es un renglón que se abre */
+.apartado {
+    -fx-padding: 0;
+    -fx-spacing: 0;
+}
+
+.apartado > .grupo {
+    -fx-padding: 0.2em 1.2em 1.2em 1.2em;
+}
+
+.toggle-button.titulo-apartado,
+.toggle-button.titulo-apartado:selected {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-padding: 0;
+    -fx-content-display: graphic-only;
+}
+
+.renglon-apartado {
+    -fx-padding: 0.95em 1.2em;
+    -fx-spacing: 1em;
+    -fx-alignment: center-left;
+}
+
+.renglon-apartado .label {
+    -fx-font-weight: normal;
+}
+
+.renglon-apartado .subtitulo {
+    -fx-font-weight: bold;
+}
+
 /* Botones de elección del asistente (Claro/Oscuro, tamaños…) */
 .chip {
     -fx-background-radius: 999;
@@ -481,32 +679,12 @@
     -fx-border-color: -okzo-contorno;
 }
 
-.titulo-venta {
-    -fx-background-color: -okzo-primario;
-    -fx-padding: 0.35em 0.9em;
-    -fx-spacing: 1.5em;
-    -fx-alignment: center-left;
-}
-
-.titulo-venta .label {
-    -fx-text-fill: -okzo-texto-primario;
-    -fx-font-weight: bold;
-}
-
-.titulo-venta .titulo-ticket {
-    -fx-font-size: 1.2em;
-}
-
 .venta-desplazable {
     -fx-min-height: 0;
 }
 
 .fila-codigo {
     -fx-alignment: center-left;
-}
-
-.etiqueta-codigo {
-    -fx-font-weight: bold;
 }
 
 .pestanas-ticket {
@@ -534,10 +712,40 @@
     -fx-min-height: 8em;
 }
 
-/* La columna que más se mira al cobrar */
+/* En Caja se lee de lejos: renglones altos y letra un poco mayor */
+.tabla-venta .table-row-cell {
+    -fx-cell-size: 3em;
+    -fx-font-size: 1.08em;
+}
+
 .tabla-venta .table-cell.importe {
-    -fx-background-color: -okzo-superficie-2;
     -fx-font-weight: bold;
+}
+
+/* La cantidad del renglón elegido, donde se ve lo que se teclea */
+.cantidad-elegida {
+    -fx-background-color: -okzo-superficie;
+    -fx-background-radius: 0.4em;
+    -fx-border-color: -okzo-contorno;
+    -fx-border-radius: 0.4em;
+    -fx-padding: 0.15em 0.6em;
+    -fx-font-weight: bold;
+}
+
+.cantidad-elegida:escribiendo {
+    -fx-border-color: -okzo-primario;
+    -fx-border-width: 2;
+}
+
+.sin-productos {
+    -fx-alignment: center;
+    -fx-spacing: 0.5em;
+}
+
+.cambio-grande {
+    -fx-font-size: 3em;
+    -fx-font-weight: 900;
+    -fx-text-fill: -okzo-exito;
 }
 
 .pie-caja {
@@ -601,8 +809,9 @@
     -fx-padding: 0.35em 0.6em;
 }
 
-.root:compacta .titulo-venta {
-    -fx-padding: 0.15em 0.6em;
+.root:compacta .modulos-caja .toggle-button.desglose {
+    -fx-font-size: 0.85em;
+    -fx-padding: 0.35em 0.6em;
 }
 
 .root:compacta .campo-escaneo {
@@ -694,49 +903,63 @@
     -fx-font-size: 0.85em;
 }
 
-/* Tabla del ticket y listas: números alineados a la derecha */
+/* Tablas sin rayas ni líneas verticales: solo una línea fina entre renglones. Lo que separa es el espacio */
 .table-view {
     -fx-background-color: -okzo-superficie;
     -fx-border-color: -okzo-linea;
     -fx-background-radius: 0.8em;
     -fx-border-radius: 0.8em;
+    -fx-padding: 1;
+    -fx-table-cell-border-color: transparent;
+    -fx-table-header-border-color: transparent;
+}
+
+.table-view .column-header-background,
+.table-view .column-header,
+.table-view .filler {
+    -fx-background-color: transparent;
 }
 
 .table-view .column-header-background {
-    -fx-background-color: -okzo-superficie-2;
-    -fx-background-radius: 0.8em 0.8em 0 0;
+    -fx-border-color: -okzo-linea;
+    -fx-border-width: 0 0 1 0;
 }
 
 .table-view .column-header .label {
     -fx-text-fill: -okzo-texto-suave;
-    -fx-font-weight: bold;
+    -fx-font-weight: normal;
+    -fx-font-size: 0.92em;
+    -fx-alignment: center-left;
+    -fx-padding: 0.35em 0.75em;
+}
+
+.table-view .column-header.numero .label {
+    -fx-alignment: center-right;
 }
 
 .table-row-cell {
-    -fx-cell-size: 2.4em;
+    -fx-cell-size: 2.7em;
+    -fx-background-color: -okzo-superficie;
+    -fx-background-insets: 0;
+    -fx-border-color: -okzo-linea;
+    -fx-border-width: 0 0 1 0;
+}
+
+.table-row-cell:empty {
+    -fx-border-color: transparent;
 }
 
 /* El renglón elegido se ve igual con o sin foco en la tabla (el foco vive en el escaneo) */
-.table-row-cell:selected,
-.table-view:focused .table-row-cell:selected {
+.table-row-cell:filled:selected,
+.table-view:focused .table-row-cell:filled:selected {
     -fx-background-color: -okzo-superficie-2;
-    -fx-table-cell-border-color: -okzo-contorno;
+    -fx-background-insets: 0;
+    -fx-border-color: -okzo-contorno;
+    -fx-table-cell-border-color: transparent;
 }
 
-.table-row-cell:selected .text,
-.table-row-cell:selected .label {
-    -fx-fill: -okzo-texto;
-    -fx-text-fill: -okzo-texto;
-}
-
-/* La marca "Alcohol" conserva su acento también en el renglón elegido (contraste verificado en ContrasteTest) */
-.table-row-cell:selected .etiqueta-alcohol {
-    -fx-text-fill: -okzo-acento;
-}
-
-/* El relleno del nodo de texto también: la regla de selección pinta ".text" directamente */
-.table-row-cell:selected .etiqueta-alcohol .text {
-    -fx-fill: -okzo-acento;
+.table-row-cell .table-cell {
+    -fx-padding: 0 0.75em;
 }
 
 /* Texto y celdas con marcas (Alcohol, Bajo) a la misma altura dentro del renglón */
@@ -928,12 +1151,6 @@
     -fx-font-size: 0.8em;
 }
 
-.table-row-cell:selected .etiqueta-stock-bajo,
-.table-row-cell:selected .etiqueta-stock-bajo .text {
-    -fx-text-fill: -okzo-aviso;
-    -fx-fill: -okzo-aviso;
-}
-
 /* ---------- Jefe · Inicio, Reportes y Cortes (sección E) ---------- */
 .rejilla-indicadores {
     -fx-hgap: 0.7em;
@@ -965,6 +1182,18 @@
 
 .barra-dia {
     -fx-pref-width: 12em;
+}
+
+.barra-dia > .track,
+.barra-dia > .bar {
+    -fx-background-color: -okzo-superficie-2;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999;
+    -fx-padding: 0.35em;
+}
+
+.barra-dia > .bar {
+    -fx-background-color: -okzo-primario;
 }
 
 .detalle-corte {

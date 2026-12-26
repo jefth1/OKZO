@@ -1,5 +1,5 @@
-1.2.2
-Caja cambió de acomodo: los botones y las teclas son los de Abarrotes Punto de Venta. Buscar ahora es F10; clientes, F2.
-Trae tus productos: en Inventario, «Importar productos…» lee el archivo pdvdata.fdb de ese programa.
-Artículo común (Ctrl+P): cobra algo que no está dado de alta. Mayoreo (F11): ponle el precio en Productos.
-Al cobrar, F1 imprime el ticket y F2 solo registra la venta. Los tickets pendientes se ven en pestañas.
+1.2.3
+Más sencilla: cada pantalla abre con lo necesario. Toca «Ver más» para desplegar lo demás; OKZO recuerda cómo lo dejas.
+En Caja, escanea y teclea cuántos son: la cantidad cambia en su renglón, sin ventanas. El peso también se teclea ahí.
+Los demás botones de Caja están en «Más opciones», y las teclas (F5, F7, F9…) funcionan igual. Al cobrar, el cambio sale en grande.
+Corregido: al elegir otro producto, las letras del anterior ya no se oscurecen.

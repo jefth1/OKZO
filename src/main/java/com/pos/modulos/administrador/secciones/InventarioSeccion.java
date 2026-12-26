@@ -1,5 +1,7 @@
 package com.pos.modulos.administrador.secciones;
 
+import javafx.scene.control.TableColumn;
+import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.dao.ProductoDAO.TipoMovimiento;
 import com.pos.core.model.Inventario.CambioExistencia;
@@ -45,8 +47,8 @@ public class InventarioSeccion extends VistaSeccion {
     private final TableView<Movimiento> historial = Tablas.nueva("Sin movimientos todavía.");
     private final Label tituloHistorial = new Label();
     private final Label alcanceHistorial = new Label();
-    private final Button entrada = new Button("Registrar entrada  Ctrl+E");
-    private final Button ajuste = new Button("Ajustar existencia  Ctrl+J");
+    private final Button entrada = Botones.conTecla("Registrar entrada  Ctrl+E");
+    private final Button ajuste = Botones.conTecla("Ajustar existencia  Ctrl+J");
     private final Button todos = new Button("Ver movimientos de todos");
     private final Button anteriores = new Button("Cargar anteriores");
     /** Mostrar el historial de todos los productos aunque haya uno elegido. */
@@ -80,11 +82,15 @@ public class InventarioSeccion extends VistaSeccion {
 
         productos.getColumns().add(Tablas.anchoMinimo(CeldasProducto.nombre(), 16));
         productos.getColumns().add(Tablas.anchoMinimo(CeldasProducto.existencia(), 9.5));
-        productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Mínimo",
-                p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 7));
+        TableColumn<Producto, String> minimo = Tablas.anchoMinimo(Tablas.columna("Mínimo",
+                p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 7);
+        productos.getColumns().add(minimo);
+        secundarias(minimo);
         if (veCostos()) {
-            productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
-                    p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5));
+            TableColumn<Producto, String> costo = Tablas.anchoMinimo(Tablas.columna("Costo",
+                    p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5);
+            productos.getColumns().add(costo);
+            secundarias(costo);
         }
         productos.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> {
             // Solo al elegir OTRO producto se vuelve a su historial; una recarga (que vuelve a elegir el
@@ -135,7 +141,11 @@ public class InventarioSeccion extends VistaSeccion {
         pieHistorial.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(productos, Priority.ALWAYS);
         VBox.setVgrow(historial, Priority.ALWAYS);
-        getChildren().addAll(busqueda, productos, acciones, cabeceraHistorial, historial, pieHistorial);
+        VBox movimientos = new VBox(cabeceraHistorial, historial, pieHistorial);
+        movimientos.getStyleClass().add("grupo");
+        VBox.setVgrow(movimientos, Priority.ALWAYS);
+        getChildren().addAll(busqueda, productos, acciones, movimientos);
+        secundario(importar, excel, movimientos);
         actualizarBotones();
     }
 
@@ -188,7 +198,8 @@ public class InventarioSeccion extends VistaSeccion {
                     ? (soloBajo.isSelected() && buscar.getText().isBlank()
                             ? "Ningún producto está agotado, en su mínimo ni en negativo. Todo en orden."
                             : "Ningún producto coincide. Prueba con otra búsqueda.")
-                    : jefe ? "No hay productos activos. Dalos de alta en Productos." : "No hay productos activos.");
+                    : jefe ? "Aún no hay productos. Dalos de alta en Productos o tráelos de otro programa: «Ver más» › "
+                            + "«Importar productos…»." : "No hay productos activos.");
             if (elegido != null) {
                 // Se vuelve a elegir y se lleva a la vista: el jefe sigue viendo el producto que movió
                 productos.getItems().stream().filter(p -> p.id() == elegido.id()).findFirst().ifPresent(p -> {

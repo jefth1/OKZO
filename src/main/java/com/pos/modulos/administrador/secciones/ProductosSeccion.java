@@ -1,5 +1,7 @@
 package com.pos.modulos.administrador.secciones;
 
+import javafx.scene.control.TableColumn;
+import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Inventario.Categoria;
 import com.pos.core.model.Inventario.FiltroProductos;
@@ -67,11 +69,13 @@ public class ProductosSeccion extends VistaSeccion {
     /** Puede abrir un producto para cambiarlo: sus datos o su precio. */
     private final boolean puedeEditar = puede(Permiso.ALTA_PRODUCTOS) || puede(Permiso.PRECIOS_Y_COSTOS);
     private final TableView<Producto> tabla = Tablas.nueva("Aún no hay productos. Da de alta el primero con «Nuevo producto».");
-    private final Button editar = new Button("Editar  Enter");
+    private final Button editar = Botones.conTecla("Editar  Enter");
     private final Button estado = new Button("Desactivar");
     /** El six, la caja, la cajetilla: otra forma de vender el mismo producto. */
     private final Button paquetes = new Button("Paquetes (six, caja…)");
     private final Button mayoreo = new Button("Mayoreo");
+    private final FlowPane acciones = new FlowPane();
+    private final FlowPane filtros = new FlowPane();
     private final Map<Long, String> nombresCategoria = new HashMap<>();
     /** Mientras se llena el filtro de categorías no se recarga la tabla en cada cambio. */
     private boolean llenando;
@@ -106,7 +110,7 @@ public class ProductosSeccion extends VistaSeccion {
             }
         });
 
-        Button nuevo = new Button("Nuevo producto  Ctrl+N");
+        Button nuevo = Botones.conTecla("Nuevo producto  Ctrl+N");
         nuevo.getStyleClass().add("primario");
         nuevo.setOnAction(e -> nuevo());
         editar.setOnAction(e -> editar());
@@ -122,25 +126,32 @@ public class ProductosSeccion extends VistaSeccion {
         HBox conEtiqueta = new HBox(etiquetaMostrar, mostrar);
         conEtiqueta.getStyleClass().add("fila");
         conEtiqueta.setAlignment(Pos.CENTER_LEFT);
-        FlowPane filtros = new FlowPane(categoria, conEtiqueta);
+        filtros.getChildren().addAll(categoria, conEtiqueta);
         filtros.getStyleClass().add("opciones");
         filtros.setAlignment(Pos.CENTER_LEFT);
 
         // Anchos mínimos en em: con letra grande en un monitor chico la tabla se desplaza, no corta cifras
-        tabla.getColumns().add(Tablas.anchoMinimo(
-                Tablas.columna("Código", p -> p.codigoBarras() == null ? "—" : p.codigoBarras(), false), 8));
+        TableColumn<Producto, String> codigo = Tablas.anchoMinimo(
+                Tablas.columna("Código", p -> p.codigoBarras() == null ? "—" : p.codigoBarras(), false), 9);
+        TableColumn<Producto, String> suCategoria = Tablas.anchoMinimo(Tablas.columna("Categoría",
+                p -> p.categoriaId() == null ? "—" : nombresCategoria.getOrDefault(p.categoriaId(), "—"), false), 8);
+        tabla.getColumns().add(codigo);
         tabla.getColumns().add(Tablas.anchoMinimo(CeldasProducto.nombre(), 15));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Categoría",
-                p -> p.categoriaId() == null ? "—" : nombresCategoria.getOrDefault(p.categoriaId(), "—"), false), 8));
+        tabla.getColumns().add(suCategoria);
+        secundarias(codigo, suCategoria);
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Precio",
                 p -> Dinero.formato(p.precioCentavos()) + (p.esGranel() ? " / kg" : ""), true), 8.5));
         if (veCostos()) { // un cajero sin «Cambiar precios y costos» no ve costos (el servicio tampoco se los da)
-            tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Costo",
-                    p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5));
+            TableColumn<Producto, String> costo = Tablas.anchoMinimo(Tablas.columna("Costo",
+                    p -> p.costoCentavos() == 0 ? "—" : Dinero.formato(p.costoCentavos()), true), 6.5);
+            tabla.getColumns().add(costo);
+            secundarias(costo);
         }
         tabla.getColumns().add(Tablas.anchoMinimo(CeldasProducto.existencia(), 9));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Mínimo",
-                p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 7));
+        TableColumn<Producto, String> minimo = Tablas.anchoMinimo(Tablas.columna("Mínimo",
+                p -> p.stockMinimo() == 0 ? "—" : p.unidad().formato(p.stockMinimo()), true), 7);
+        tabla.getColumns().add(minimo);
+        secundarias(minimo);
         VBox.setVgrow(tabla, Priority.ALWAYS);
         if (puedeEditar) { // desactivar y exportar siguen siendo del jefe
             tabla.setOnKeyPressed(e -> {
@@ -160,7 +171,7 @@ public class ProductosSeccion extends VistaSeccion {
         Button excel = new Button("Exportar a Excel");
         excel.setOnAction(e -> exportar("productos", destino -> com.pos.app.Contenedor.excel().exportarProductos(destino),
                 n -> n == 1 ? "Se exportó 1 producto." : "Se exportaron " + n + " productos."));
-        FlowPane acciones = new FlowPane(editar, paquetes, mayoreo, estado, excel);
+        acciones.getChildren().addAll(editar, paquetes, mayoreo, estado, excel);
         acciones.getStyleClass().add("opciones");
         mostrarSi(paquetes, puede(Permiso.PRECIOS_Y_COSTOS));
         mostrarSi(mayoreo, puede(Permiso.PRECIOS_Y_COSTOS));
@@ -173,7 +184,11 @@ public class ProductosSeccion extends VistaSeccion {
             Tablas.mensajeVacio(tabla, "Aún no hay productos.");
         }
         getChildren().addAll(busqueda, filtros, tabla, acciones);
-        actualizarBotones();
+        secundario(paquetes, mayoreo, estado, excel);
+        verMas.alCambiar(ver -> {
+            mostrarFiltros();
+            actualizarBotones();
+        });
     }
 
     @Override
@@ -246,6 +261,7 @@ public class ProductosSeccion extends VistaSeccion {
                                     : "No hay productos activos. Da de alta uno con «Nuevo producto» o muestra «Activos y desactivados».");
             seleccionar(elegido);
         });
+        mostrarFiltros();
         actualizarBotones();
         return bien;
     }
@@ -295,8 +311,15 @@ public class ProductosSeccion extends VistaSeccion {
                 puede(Permiso.PRECIOS_Y_COSTOS), veCostos(), puede(Permiso.REGISTRAR_ENTRADAS));
     }
 
+    /** Recogido no se ven, salvo que uno esté puesto: nunca falta un producto en la lista sin saber por qué. */
+    private void mostrarFiltros() {
+        mostrarSi(filtros, verMas.estaAbierto() || mostrar.getValue() != Mostrar.ACTIVOS
+                || categoria.getValue() != null && categoria.getValue().id() != null);
+    }
+
     private void actualizarBotones() {
         Producto p = seleccionado();
+        acciones.setVisible(p != null || verMas.estaAbierto()); // conserva su lugar: la lista no brinca al elegir
         editar.setText(jefe && p != null && p.porAprobar() && p.activo() ? "Revisar y aprobar  Enter" : "Editar  Enter");
         editar.setDisable(p == null);
         estado.setDisable(p == null);

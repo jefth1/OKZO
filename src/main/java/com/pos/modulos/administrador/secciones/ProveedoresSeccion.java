@@ -1,5 +1,7 @@
 package com.pos.modulos.administrador.secciones;
 
+import javafx.scene.control.TableColumn;
+import com.pos.modulos.comun.Botones;
 import com.pos.app.Contenedor;
 import com.pos.core.model.Contacto;
 import com.pos.core.model.DiasVisita;
@@ -52,9 +54,9 @@ public class ProveedoresSeccion extends VistaSeccion {
 
     private final Label hoyVienen = new Label();
     private final CheckBox desactivados = new CheckBox("Ver desactivados");
-    private final Button compra = new Button("Registrar compra  Ctrl+E");
-    private final Button nuevo = new Button("Nuevo proveedor  Ctrl+N");
-    private final Button editar = new Button("Editar  Enter");
+    private final Button compra = Botones.conTecla("Registrar compra  Ctrl+E");
+    private final Button nuevo = Botones.conTecla("Nuevo proveedor  Ctrl+N");
+    private final Button editar = Botones.conTecla("Editar  Enter");
     private final Button estado = new Button("Desactivar");
     private final TableView<Contacto> tabla = Tablas.nueva("");
     private final TableView<ProductoDeProveedor> productos = Tablas.nueva("");
@@ -82,13 +84,19 @@ public class ProveedoresSeccion extends VistaSeccion {
 
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Nombre",
                 (Contacto c) -> c.nombre() + (c.activo() ? "" : " (desactivado)"), false), 13));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Viene", (Contacto c) -> DiasVisita.texto(c.diasVisita()), false), 9));
+        TableColumn<Contacto, String> viene = Tablas.anchoMinimo(
+                Tablas.columna("Viene", (Contacto c) -> DiasVisita.texto(c.diasVisita()), false), 9);
+        tabla.getColumns().add(viene);
         tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Próxima visita", this::proximaVisita, false), 8));
-        tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Última compra",
-                (Contacto c) -> fecha(cifras(c).ultimaCompra()), false), 8));
+        TableColumn<Contacto, String> ultima = Tablas.anchoMinimo(Tablas.columna("Última compra",
+                (Contacto c) -> fecha(cifras(c).ultimaCompra()), false), 8);
+        tabla.getColumns().add(ultima);
+        secundarias(viene, ultima);
         if (veCostos()) {
-            tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Este mes",
-                    (Contacto c) -> Dinero.formato(cifras(c).mesCentavos()), true), 7.5));
+            TableColumn<Contacto, String> mes = Tablas.anchoMinimo(Tablas.columna("Este mes",
+                    (Contacto c) -> Dinero.formato(cifras(c).mesCentavos()), true), 7.5);
+            tabla.getColumns().add(mes);
+            secundarias(mes);
             tabla.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Se le debe",
                     (Contacto c) -> cifras(c).porPagarCentavos() == 0 ? "—" : Dinero.formato(cifras(c).porPagarCentavos()), true), 7.5));
         } else {
@@ -131,11 +139,13 @@ public class ProveedoresSeccion extends VistaSeccion {
         accionesCompra.managedProperty().bind(verCompras.selectedProperty());
         StackPane listas = new StackPane(productos, compras);
         VBox.setVgrow(listas, Priority.ALWAYS);
-        detalle = new VBox(titulo, resumen, pestanas, listas, accionesCompra);
+        VBox cuanto = new VBox(resumen); // en su caja: el resumen también se oculta solo cuando no hay qué decir
+        detalle = new VBox(titulo, cuanto, pestanas, listas, accionesCompra);
         detalle.getStyleClass().add("grupo");
         VBox.setVgrow(detalle, Priority.ALWAYS);
         VBox.setVgrow(tabla, Priority.ALWAYS);
         getChildren().addAll(hoyVienen, arriba, tabla, detalle);
+        secundario(editar, estado, desactivados, cuanto);
     }
 
     private void prepararDetalle() {
@@ -146,21 +156,28 @@ public class ProveedoresSeccion extends VistaSeccion {
         resumen.setMinHeight(Region.USE_PREF_SIZE);
         productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Producto", (ProductoDeProveedor p) -> p.producto().nombre(), false), 15));
         productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Hay", (ProductoDeProveedor p) -> existencia(p.producto()), true), 9));
-        productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Última compra",
-                (ProductoDeProveedor p) -> fecha(p.ultimaCompra()), false), 8));
-        productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Han llegado",
-                (ProductoDeProveedor p) -> p.producto().unidad().formato(p.cantidadComprada()), true), 7));
+        TableColumn<ProductoDeProveedor, String> ultima = Tablas.anchoMinimo(Tablas.columna("Última compra",
+                (ProductoDeProveedor p) -> fecha(p.ultimaCompra()), false), 8);
+        TableColumn<ProductoDeProveedor, String> llegaron = Tablas.anchoMinimo(Tablas.columna("Han llegado",
+                (ProductoDeProveedor p) -> p.producto().unidad().formato(p.cantidadComprada()), true), 7);
+        productos.getColumns().add(ultima);
+        productos.getColumns().add(llegaron);
+        secundarias(ultima, llegaron);
         if (veCostos()) {
             productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Último costo", (ProductoDeProveedor p) ->
                     p.ultimoCostoCentavos() == 0 ? "—" : Dinero.formato(p.ultimoCostoCentavos()), true), 7.5));
-            productos.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Gastado",
-                    (ProductoDeProveedor p) -> Dinero.formato(p.gastadoCentavos()), true), 8));
+            TableColumn<ProductoDeProveedor, String> gastado = Tablas.anchoMinimo(Tablas.columna("Gastado",
+                    (ProductoDeProveedor p) -> Dinero.formato(p.gastadoCentavos()), true), 8);
+            productos.getColumns().add(gastado);
+            secundarias(gastado);
         }
         compras.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Fecha", (Compra c) -> fecha(c.fecha()), false), 6.5));
         compras.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Qué se compró", ProveedoresSeccion::queSeCompro, false), 17));
         compras.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Total", (Compra c) -> Dinero.formato(c.totalCentavos()), true), 8));
         compras.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Pago", ProveedoresSeccion::textoPago, false), 10));
-        compras.getColumns().add(Tablas.anchoMinimo(Tablas.columna("Quién", Compra::usuario, false), 7));
+        TableColumn<Compra, String> quien = Tablas.anchoMinimo(Tablas.columna("Quién", Compra::usuario, false), 7);
+        compras.getColumns().add(quien);
+        secundarias(quien);
         compras.getSelectionModel().selectedItemProperty().addListener((o, a, n) -> actualizarAccionesDeCompra());
         agregarProductos.setOnAction(e -> agregarProductos());
         pagar.setOnAction(e -> pagar());

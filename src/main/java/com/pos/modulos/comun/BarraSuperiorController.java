@@ -12,13 +12,13 @@ public class BarraSuperiorController {
 
     @FXML private Label nombreTienda;
     @FXML private Label seccion;
-    @FXML private Label usuario;
+    @FXML private javafx.scene.control.MenuButton usuario;
     @FXML private javafx.scene.layout.VBox raiz;
     @FXML private javafx.scene.layout.HBox fila;
     @FXML private javafx.scene.layout.FlowPane identidad;
     @FXML private javafx.scene.layout.FlowPane acciones;
     @FXML private javafx.scene.control.Button cambiarPantalla;
-    @FXML private javafx.scene.control.Button cerrarSesion;
+    @FXML private javafx.scene.control.MenuItem cerrarSesion;
     /** La identidad ocupa sola su fila (las acciones bajaron): lleva fondo de superficie para el contraste. */
     private static final javafx.css.PseudoClass SOLA = javafx.css.PseudoClass.getPseudoClass("sola");
     /** Esta barra está en la caja (no en el panel del jefe). */
@@ -29,9 +29,8 @@ public class BarraSuperiorController {
         Usuario u = Sesion.usuario();
         nombreTienda.setText(Contenedor.configuracion().nombreTienda());
         enCaja = Navegador.vistaEnCarga() != com.pos.app.Vista.PANEL_ADMINISTRADOR;
-        usuario.setText(enCaja ? "Le atiende: " + u.nombre() : u.nombre() + " · " + u.rol().etiqueta());
+        usuario.setText(enCaja ? "Le atiende: " + u.nombre() : u.nombre());
         cerrarSesion.setVisible(!enCaja); // Caja tiene «Salir» en su fila de módulos
-        cerrarSesion.setManaged(!enCaja);
         seccion.setVisible(!enCaja); // Caja lo dice en su fila de módulos: aquí se ahorra un renglón
         seccion.setManaged(!enCaja);
         actualizarCambiarPantalla();
